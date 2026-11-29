@@ -1,0 +1,66 @@
+# .gitignore de CryptoLab
+#
+# Qué no se sube al repositorio y por qué.
+# Ojo: ignorar un archivo no es un control de seguridad. Si un secreto llega a
+# un commit, lo detecta Gitleaks en el pre-commit (plan maestro, sección 9).
+
+# --- macOS ---
+# Metadatos de Finder: cambian solos y no aportan nada.
+.DS_Store
+
+# --- .NET: resultados de compilación y pruebas ---
+# Se regeneran con dotnet build y dotnet test; versionarlos solo agrega ruido.
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# --- Editores ---
+.idea/
+# De VS Code solo se comparten las extensiones recomendadas para el curso.
+.vscode/*
+!.vscode/extensions.json
+
+# --- Agentes ---
+# Configuración personal de Claude Code (permisos locales). La del equipo,
+# .claude/settings.json, sí se versiona.
+.claude/settings.local.json
+
+# --- Node y Playwright (tests/e2e) ---
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+# Estado de sesión que Playwright guarda para no iniciar sesión en cada prueba:
+# contiene cookies válidas, así que no se sube.
+playwright/.auth/
+
+# --- Bases de datos locales (SQLite) ---
+# Contienen usuarios, passkeys y transferencias de prueba.
+*.db
+*.db-shm
+*.db-wal
+
+# --- Secretos, claves y certificados ---
+# Nunca en Git (plan maestro, sección 8). Los User Secrets de .NET ya viven
+# fuera del repositorio. Si hace falta un archivo de ejemplo, se versiona con
+# otro nombre (por ejemplo .env.example) y sin valores reales.
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+appsettings.*.local.json
+
+# --- Reportes de seguridad ---
+# Pueden incluir fragmentos de código y hallazgos sensibles (plan maestro, sección 11).
+security/reports/
+
+# --- Cobertura y logs ---
+coverage/
+*.coverage
+*.log
