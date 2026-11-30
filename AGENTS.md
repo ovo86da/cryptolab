@@ -29,7 +29,7 @@ Decididas el 2026-11-29 (bitácora, "Reglas para el código").
 3. **Cada decisión de seguridad lleva su comentario.** Qué protege, qué ataque evita y dónde se explica: la diapositiva del curso, el RFC o la guía de OWASP. Por ejemplo: por qué se compara en tiempo constante, por qué la cookie es `HttpOnly`, por qué se valida `aud`.
 4. **Los valores de seguridad llevan su fuente.** Iteraciones, tiempos de sesión, tamaños de clave o límites de intentos se documentan con el valor y de dónde sale.
 5. **Documentación XML.** Las clases y los métodos públicos llevan comentarios `///`, con `<summary>` y, cuando hace falta, `<remarks>` con la explicación.
-6. **Encabezado por archivo.** Cada archivo empieza con un comentario breve: qué hace y qué parte del flujo cubre (registro de passkey, canje del código, validación de la transferencia).
+6. **Encabezado por archivo.** Cada archivo empieza con un comentario breve: qué hace y qué parte del flujo cubre (registro de passkey, canje del código, validación de la transferencia). Un archivo que viene de una plantilla recibe su encabezado en español cuando una tarea lo modifica.
 7. **Pruebas que se explican solas.** Cada prueba negativa describe en un comentario el ataque que simula y qué debe pasar.
 8. **Sin comentarios vacíos.** Nada de comentarios obvios ni código comentado; si algo se deja a medias, se marca con `TODO` y el id de la tarea.
 
