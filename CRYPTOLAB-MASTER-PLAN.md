@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
 **Versión:** 0.4 · 30 de noviembre de 2026  
-**Estado:** arquitectura aprobada en el ADR 0001, condicionada a una POC. Entrevista de requisitos cerrándose; faltan la POC y la implementación.
+**Estado:** requisitos aprobados. Arquitectura aceptada en el ADR 0001; la POC 0001 cumplió su condición. Siguiente: threat model.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -161,7 +161,7 @@ Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrec
 
 ## 13. Próximos pasos y decisiones pendientes
 1. Preparar el entorno .NET 10 nativo en la Mac: SDK, editor, NuGet, HTTPS, Node y Playwright.
-2. Entrevista formal de requisitos en Claude Code, con el prompt de la diapositiva 102; generar `requirements.md` y `user-stories.md` y guardar el transcript en `prompts/`.
+2. Entrevista formal de requisitos en Claude Code, con el prompt de la diapositiva "El punto de partida: un prompt y una entrevista"; generar `requirements.md` y `user-stories.md` y guardar el transcript en `prompts/`.
 3. POC de passkeys de Identity en el servidor OpenIddict, condición del ADR 0001; resultado en `docs/poc/`.
 4. Threat model con STRIDE sobre los límites navegador → web, web → servidor de identidad y web → API; casos de abuso.
 5. Contratos (`openapi.yaml`, registro de clientes OIDC) y plan de tareas.
@@ -195,6 +195,7 @@ No se han ejecutado estas POC ni verificado herramientas en este documento. No i
 - **0.4 · 30 de noviembre de 2026:**
   - Entorno del instructor: se quita "la demostración corre de forma nativa", que contradecía la bitácora. Contenedores cuando sea posible; devcontainer o SDK instalado se decide después de la POC; Mailpit en Docker.
   - §8: excepción de las claves en archivos `.key` en el laboratorio.
+  - Estado actualizado tras la POC 0001. §13 cita la diapositiva del prompt por su título, porque los números cambian.
 - **0.3 · 29 de noviembre de 2026:**
   - Se quita Linux CachyOS: el entorno del instructor es solo macOS.
   - La práctica pasa a ser una demostración del instructor, sin retos; los estudiantes reciben el repositorio completo en lugar de un Starter.
