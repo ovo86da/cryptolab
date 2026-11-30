@@ -1,0 +1,426 @@
+# Contrato de la API de cuentas y transferencias de CryptoLab (CryptoLab.Api).
+# Paso 5 del plan maestro. Fuentes: docs/requirements.md 1.3, docs/user-stories.md 1.1,
+# docs/threat-model.md 0.4 y docs/oidc-client-registration.md.
+# La API valida el access token JWT del servidor de identidad (RS-20, RS-58) y vuelve a
+# validar todo lo de negocio (RS-25): la interfaz puede avisar antes, pero eso no es un control.
+openapi: 3.1.0
+info:
+  title: CryptoLab API de cuentas y transferencias
+  version: 1.0.0
+  description: |
+    API de laboratorio de un banco ficticio. Solo datos ficticios.
+
+    **Autenticación.** Todas las operaciones exigen `Authorization: Bearer <access token>`,
+    emitido por el servidor de identidad (`https://localhost:7101/`) para la audiencia
+    `cryptolab-api` con el scope `cryptolab_api`. El token va sin cifrar (RS-58). La API valida
+    `iss`, `aud`, `exp`, la firma y el scope (RS-20). El dueño de cada cuenta se decide con el
+    claim `sub` del token, nunca con un dato del cuerpo.
+
+    **Montos.** Siempre enteros en centavos de USD (`int64`), nunca decimales (RS-26).
+    La interfaz los muestra como `USD 1.234,56` (RNF-01).
+
+    **Errores.** `application/problem+json` (RFC 9457). Los mensajes no revelan si existe
+    una cuenta ajena (RS-30, RS-33) ni detalles internos (RS-56).
+
+    **Reautenticación por monto (step-up).** Ver la operación `createTransfer` y la sección
+    "Reautenticación" de `docs/oidc-client-registration.md`.
+
+    No existe ninguna operación para editar o borrar movimientos, ni para agregar dinero
+    (RF-24, RS-30).
+  license:
+    name: Solo para el curso
+servers:
+  - url: https://localhost:7103
+    description: Puerto fijo local (pregunta abierta 8). Publicado solo en 127.0.0.1 (RNF-10).
+security:
+  - bearerAuth: [cryptolab_api]
+
+paths:
+  /v1/accounts:
+    get:
+      operationId: listAccounts
+      summary: Ver las cuentas propias con su saldo (RF-25)
+      tags: [Cuentas]
+      responses:
+        '200':
+          description: Las cuentas del usuario del token (corriente y ahorro).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/accounts/{accountId}/movements:
+    get:
+      operationId: listMovements
+      summary: Historial de movimientos de una cuenta propia (RF-30)
+      description: |
+        Del más reciente al más antiguo, paginado. Si la cuenta no es del usuario, responde
+        404, igual que si no existiera (RS-30, US-16 ❌3).
+      tags: [Cuentas]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Una página de movimientos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MovementPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/recipients/{accountNumber}:
+    get:
+      operationId: lookupRecipient
+      summary: Titular enmascarado de una cuenta de destino (RF-27)
+      description: |
+        Devuelve el titular enmascarado (por ejemplo, "Br*** T.") para el resumen antes de
+        confirmar una transferencia a un tercero. Tiene un límite de frecuencia por usuario
+        (`sub`), exista o no la cuenta: 10 consultas por minuto en una ventana fija (RS-33,
+        pregunta 15). Si el número no existe, el error es genérico (404 con el mismo cuerpo
+        para cualquier número). Los números de cuenta no son secretos (RS-50).
+      tags: [Transferencias]
+      parameters:
+        - name: accountNumber
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/AccountNumber' }
+      responses:
+        '200':
+          description: La cuenta existe y puede recibir transferencias.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recipient' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Destino no disponible. Mismo cuerpo exista o no la cuenta.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                type: https://cryptolab.test/problems/destination-unavailable
+                title: El destino no está disponible.
+                status: 404
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/transfers:
+    post:
+      operationId: createTransfer
+      summary: Transferir entre cuentas propias o a un tercero (RF-26, RF-27)
+      description: |
+        **Validaciones, en este orden (RS-25):** autenticación → dueño de la cuenta de origen →
+        formato del monto → cuenta de destino (existe y es distinta del origen) → límites →
+        saldo. El débito, el crédito, el movimiento, la revisión de los límites, la clave de
+        idempotencia y el consumo de la reautenticación van en una sola transacción, dentro de
+        la sección serializada por titular (RS-28). El saldo se descuenta con una condición en
+        la misma sentencia (`... WHERE BalanceCents >= @amount`, pregunta 9).
+
+        **Entre cuentas propias:** sin límites a terceros y sin reautenticación (RF-26).
+
+        **A un tercero:** máximo USD 5.000 por operación y USD 10.000 por usuario en una
+        ventana móvil de 24 horas (RS-27). Si las transferencias a terceros sin
+        reautenticación de las últimas 24 horas más esta superan USD 1.000, se exige
+        reautenticación (RF-29).
+
+        **Reautenticación (RFC 9470, RS-14, RS-18).** Si hace falta y la petición no trae una
+        reautenticación válida para esta operación, la API:
+
+        1. guarda un *desafío de step-up* ligado al usuario, a la `Idempotency-Key` y al hash de
+           (origen, destino, monto), con la hora del desafío;
+        2. responde `401` con
+           `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=0`.
+
+        La web pide entonces un inicio de sesión nuevo con `prompt=login` y `max_age=0`,
+        comprueba que el `sub` del ID token nuevo es el de la sesión (US-19 ❌10) y repite la
+        **misma** petición, con la misma `Idempotency-Key`, usando el access token nuevo.
+        La API acepta la reautenticación solo si:
+
+        - el `sub` del token es el dueño de la cuenta de origen;
+        - el claim `auth_time` del token es posterior a la hora del desafío y tiene menos de
+          2 minutos;
+        - existe un desafío pendiente con la misma clave y el mismo hash (si cambió el destino o
+          el monto, no hay desafío que coincida y responde otra vez `401`: *dynamic linking*);
+        - esa reautenticación (`sub` + `auth_time`) no se usó antes. Se marca como consumida en
+          la misma transacción.
+
+        Una transferencia reautenticada no suma al acumulado de RF-29.
+
+        **Idempotencia (RF-28, RS-29).** La web genera la clave (UUID) al mostrar la
+        confirmación. Índice único (usuario, clave); la clave dura 24 horas.
+        - Misma clave y mismos campos: devuelve el resultado guardado, con el mismo código,
+          incluidos los rechazos de negocio, y el encabezado `Idempotent-Replayed: true`.
+        - Misma clave mientras la primera sigue en proceso: `409`.
+        - Misma clave con otros campos: `422` (`idempotency-key-mismatch`).
+        - Una clave de otro usuario es independiente: nunca devuelve su resultado.
+      tags: [Transferencias]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID que genera la web al mostrar la confirmación (RF-28).
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferRequest' }
+            example:
+              sourceAccountId: 0b7c2f1e-6a4d-4c1b-9b8e-2f3a4d5e6f70
+              destinationAccountNumber: '4815162342'
+              amountCents: 5000
+              description: Almuerzo
+      responses:
+        '201':
+          description: Transferencia hecha. También se devuelve al reintentar con la misma clave.
+          headers:
+            Idempotent-Replayed:
+              description: '`true` si es el resultado guardado de una petición anterior.'
+              schema: { type: boolean }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: |
+            Token inválido, o hace falta reautenticarse para esta operación. En el segundo caso
+            lleva `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=0`
+            y el problema `step-up-required`.
+          headers:
+            WWW-Authenticate:
+              schema: { type: string }
+              example: Bearer error="insufficient_user_authentication", error_description="Confirma tu identidad para esta transferencia.", max_age=0
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                type: https://cryptolab.test/problems/step-up-required
+                title: Confirma tu identidad para esta transferencia.
+                status: 401
+        '404':
+          description: La cuenta de origen no es del usuario (o no existe). Mismo cuerpo que una inexistente (RS-25, RS-30).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: La misma `Idempotency-Key` sigue en proceso (RS-29).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: |
+            Rechazo de negocio. `type` es uno de:
+            `same-account`, `destination-unavailable`, `per-transfer-limit`, `daily-limit`,
+            `insufficient-funds`, `idempotency-key-mismatch`. Se guarda con la clave de
+            idempotencia y queda en la auditoría (RS-38).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                type: https://cryptolab.test/problems/daily-limit
+                title: Superas el límite diario de transferencias a terceros.
+                status: 422
+
+  /v1/activity:
+    get:
+      operationId: listActivity
+      summary: Eventos de auditoría propios de la API (RF-23, Si da el tiempo)
+      description: |
+        Solo los eventos del usuario del token (RS-42): transferencias aceptadas y rechazadas.
+        Los eventos de identidad los muestra el servidor de identidad en la gestión de la
+        cuenta (pregunta 17). No hay operaciones para editar ni borrar eventos (RS-38).
+      tags: [Actividad]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Una página de eventos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: oauth2
+      description: |
+        Access token JWT (`typ` `at+jwt`, por verificar) del servidor de identidad, sin cifrar.
+        Claims que usa la API: `iss`, `aud` (`cryptolab-api`), `exp`, `scope`, `sub`,
+        `auth_time` y `amr`. Solo lo obtiene la web (BFF): el navegador nunca lo ve (RS-20).
+      flows:
+        authorizationCode:
+          authorizationUrl: https://localhost:7101/connect/authorize
+          tokenUrl: https://localhost:7101/connect/token
+          refreshUrl: https://localhost:7101/connect/token
+          scopes:
+            cryptolab_api: Cuentas y transferencias del usuario.
+
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, format: int32, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, format: int32, minimum: 1, maximum: 50, default: 20 }
+
+  responses:
+    Unauthorized:
+      description: Falta el token, o es inválido (vencido, otro emisor, otra audiencia, sin el scope, firma alterada, `alg` none). US-18 ❌10.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No existe o no es del usuario; no se distingue (RS-30).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: |
+        Datos inválidos (RS-26): monto que no es un entero, menor a 1 centavo, negativo, en
+        notación científica o que desborda `int64`; descripción de más de 140 caracteres;
+        falta `Idempotency-Key`. `type` `validation`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Se superó el límite de frecuencia (RS-33).
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    AccountNumber:
+      type: string
+      description: Número ficticio y no secuencial de 10 dígitos (RF-24). No es un control de seguridad (RS-50).
+      pattern: '^[0-9]{10}$'
+      example: '4815162342'
+
+    Money:
+      type: integer
+      format: int64
+      description: Monto en centavos de USD. `150050` es USD 1.500,50 (RS-26).
+
+    Account:
+      type: object
+      required: [id, number, kind, balanceCents, currency]
+      properties:
+        id: { type: string, format: uuid }
+        number: { $ref: '#/components/schemas/AccountNumber' }
+        kind: { type: string, enum: [checking, savings], description: Corriente o ahorro. }
+        balanceCents: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, const: USD }
+
+    Movement:
+      type: object
+      required: [id, occurredAt, kind, amountCents, counterparty, balanceAfterCents]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time, description: En UTC; la web la muestra en la hora local (RNF-01). }
+        kind: { type: string, enum: [debit, credit], description: Cargo o abono. }
+        amountCents: { $ref: '#/components/schemas/Money' }
+        counterparty:
+          type: object
+          required: [maskedHolder, accountLast4]
+          properties:
+            maskedHolder: { type: string, example: Br*** T. }
+            accountLast4: { type: string, pattern: '^[0-9]{4}$' }
+        balanceAfterCents: { $ref: '#/components/schemas/Money' }
+        description:
+          type: [string, 'null']
+          maxLength: 140
+          description: Texto del usuario. La web lo muestra codificado (RS-34).
+
+    MovementPage:
+      type: object
+      required: [items, page, pageSize, hasMore]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Movement' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        hasMore: { type: boolean }
+
+    Recipient:
+      type: object
+      required: [accountNumber, maskedHolder]
+      properties:
+        accountNumber: { $ref: '#/components/schemas/AccountNumber' }
+        maskedHolder: { type: string, example: Br*** T. }
+
+    TransferRequest:
+      type: object
+      additionalProperties: false
+      required: [sourceAccountId, destinationAccountNumber, amountCents]
+      properties:
+        sourceAccountId: { type: string, format: uuid }
+        destinationAccountNumber: { $ref: '#/components/schemas/AccountNumber' }
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Entero en centavos. Un valor con decimales (`50.5`) o en notación científica
+            (`1e5`) se rechaza con 400 (RS-26; que el deserializador lo rechace: por verificar
+            en la tarea T13, prueba US-18 ❌4).
+        description:
+          type: [string, 'null']
+          maxLength: 140
+          description: Opcional (RF-31, Si da el tiempo).
+
+    TransferResult:
+      type: object
+      required: [transferId, sourceAccountId, destinationAccountNumber, amountCents, sourceBalanceAfterCents, createdAt, kind, stepUpUsed]
+      properties:
+        transferId: { type: string, format: uuid }
+        sourceAccountId: { type: string, format: uuid }
+        destinationAccountNumber: { $ref: '#/components/schemas/AccountNumber' }
+        amountCents: { $ref: '#/components/schemas/Money' }
+        sourceBalanceAfterCents: { $ref: '#/components/schemas/Money' }
+        createdAt: { type: string, format: date-time }
+        kind: { type: string, enum: [own-accounts, third-party] }
+        stepUpUsed:
+          type: boolean
+          description: Si se usó una reautenticación; si es `true`, no suma al acumulado de RF-29.
+
+    ActivityEvent:
+      type: object
+      required: [occurredAt, type, result, correlationId]
+      properties:
+        occurredAt: { type: string, format: date-time }
+        type: { type: string, example: transfer.rejected }
+        result: { type: string, example: daily-limit }
+        correlationId: { type: string }
+
+    ActivityPage:
+      type: object
+      required: [items, page, pageSize, hasMore]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        hasMore: { type: boolean }
+
+    Problem:
+      type: object
+      description: RFC 9457. Nunca lleva trazas, consultas ni secretos (RS-39, RS-56).
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        correlationId: { type: string, description: El mismo id de la auditoría y del log del operador (RS-38). }

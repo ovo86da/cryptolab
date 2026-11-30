@@ -1,6 +1,7 @@
 # Requisitos de CryptoLab
 
-- **Versión:** 1.2 · 30 de noviembre de 2026. Incorpora las decisiones del [threat model](threat-model.md) 0.4, aprobadas por el instructor: RF-22, RS-12, RS-14, RS-19, RS-22, RS-24, RS-35, RS-38, RS-51, RNF-10, los requisitos nuevos RS-53, RS-54 y RS-56 a RS-58, las limitaciones RS-59 a RS-62 y las preguntas 17 a 19. RS-55 no se usa: la CSP completa se descartó.
+- **Versión:** 1.3 · 30 de noviembre de 2026. Responde las preguntas abiertas de diseño 6 a 12, 14, 15 y 17 a 19 (paso 5, [`prompts/03-design-contracts.md`](../prompts/03-design-contracts.md)). No cambia ningún requisito.
+- **Versión 1.2** · 30 de noviembre de 2026. Incorpora las decisiones del [threat model](threat-model.md) 0.4, aprobadas por el instructor: RF-22, RS-12, RS-14, RS-19, RS-22, RS-24, RS-35, RS-38, RS-51, RNF-10, los requisitos nuevos RS-53, RS-54 y RS-56 a RS-58, las limitaciones RS-59 a RS-62 y las preguntas 17 a 19. RS-55 no se usa: la CSP completa se descartó.
 - **Versión 1.1** · 30 de noviembre de 2026. Incorporó los resultados de la [POC 0001](poc/0001-passkeys-openiddict.md): RF-09, RF-11, RS-03, RS-10, RS-12, RS-14, RS-21, RS-22, RS-23, RS-24 y las preguntas de la POC.
 - **Estado:** aprobado por el instructor el 30 de noviembre de 2026, después de revisar este documento (etapa `stage-01-requirements`). Los cambios de la versión 1.2 los decidió el instructor al revisar el threat model, el mismo día.
 - **Origen:** entrevista con el agente en Claude Code, con el prompt [`prompts/01-requirements-interview.md`](../prompts/01-requirements-interview.md).
@@ -306,16 +307,18 @@ Todas quedaron resueltas por la [POC 0001](poc/0001-passkeys-openiddict.md) el 3
 
 ### Para el diseño y el contrato
 
-6. Valores exactos del bloqueo progresivo, y número de fallos de TOTP que obligan a cambiar la contraseña (RS-04, RS-05).
-7. Vida del access token y del refresh token (RS-19, RS-20).
-8. Puertos fijos de los tres componentes (RNF-10, RS-12).
-9. Si el saldo se descuenta con una condición en la sentencia o con una columna de versión (RS-28).
-10. Si la API recibe el monto en centavos o como decimal estricto (RS-26).
-11. Cómo se vuelve al estado inicial (RF-02).
-12. Cómo implementar la reautenticación con RFC 9470 y la idea de RFC 9396 (RS-14, RS-18).
+Resueltas en el paso 5 el 30 de noviembre de 2026, salvo la 13. El detalle está en [`oidc-client-registration.md`](oidc-client-registration.md), [`openapi.yaml`](../openapi.yaml) y [`implementation-plan.md`](implementation-plan.md).
+
+6. ~~Valores exactos del bloqueo progresivo, y número de fallos de TOTP que obligan a cambiar la contraseña (RS-04, RS-05).~~ **Resuelta:** 5 fallos bloquean la cuenta; el bloqueo dura 1, 5, 15 y 60 minutos (tope) según cuántas veces se bloqueó desde el último inicio exitoso. 5 fallos de TOTP desde el último inicio exitoso obligan a cambiar la contraseña (RS-05).
+7. ~~Vida del access token y del refresh token (RS-19, RS-20).~~ **Resuelta:** access token de 5 minutos (1 minuto en el perfil de demostración); margen de renovación de 60 segundos (15 en la demostración); refresh token rotativo de 8 horas, que el servidor de identidad no renueva si pasaron 8 horas desde `auth_time`. La cookie del servidor de identidad vence a los 15 minutos de inactividad y a las 8 horas, igual que la de la web.
+8. ~~Puertos fijos de los tres componentes (RNF-10, RS-12).~~ **Resuelta:** servidor de identidad 7101, web 7102, API 7103, página de ataque 7199 (y `http://127.0.0.1:7198`), Mailpit 1025 (SMTP) y 8025 (interfaz), todos en `127.0.0.1`.
+9. ~~Si el saldo se descuenta con una condición en la sentencia o con una columna de versión (RS-28).~~ **Resuelta:** con una condición en la misma sentencia (`... WHERE BalanceCents >= @amount`), como ya decía la bitácora (pregunta 21 de la entrevista).
+10. ~~Si la API recibe el monto en centavos o como decimal estricto (RS-26).~~ **Resuelta:** entero en centavos (`amountCents`, `int64`) en la API y en la base.
+11. ~~Cómo se vuelve al estado inicial (RF-02).~~ **Resuelta:** el comando `reset` de la herramienta local borra las bases; al arrancar en Development, cada componente crea el esquema con `EnsureCreated` y carga el *seed*. Los `.key` no se tocan.
+12. ~~Cómo implementar la reautenticación con RFC 9470 y la idea de RFC 9396 (RS-14, RS-18).~~ **Resuelta:** la API responde `401` con `insufficient_user_authentication` y `max_age=0` (RFC 9470) y guarda un desafío ligado a la clave de idempotencia y al hash de (origen, destino, monto). La web pide `prompt=login&max_age=0`, comprueba el `sub` del ID token nuevo y repite la misma petición con el access token nuevo. La API acepta un `auth_time` posterior al desafío y de menos de 2 minutos, y lo consume una vez. Solo usa claims estándar (`sub`, `auth_time`); ver la sección 6 de `oidc-client-registration.md`.
 13. Que el tiempo de respuesta del registro, de "Olvidé mi contraseña" y del inicio de sesión no delate si la cuenta existe (RS-31, RS-32, RS-60).
-14. Cómo evitar la espera de hasta 30 segundos por el siguiente código TOTP en las pruebas, por ejemplo controlando el reloj en las de integración (RS-06, RNF-09).
-15. Los valores del limitador de frecuencia en la consulta del destino (RS-33).
+14. ~~Cómo evitar la espera de hasta 30 segundos por el siguiente código TOTP en las pruebas, por ejemplo controlando el reloj en las de integración (RS-06, RNF-09).~~ **Resuelta:** el servidor acepta los pasos −1, 0 y +1, cada uno una vez y nunca uno anterior al último aceptado. Las pruebas de integración controlan el reloj con una subclase propia de `TimeProvider`; las E2E calculan con `otpauth` el código del paso siguiente.
+15. ~~Los valores del limitador de frecuencia en la consulta del destino (RS-33).~~ **Resuelta:** ventana fija de 10 consultas por minuto por usuario; la siguiente responde 429 con `Retry-After`.
 
 ### Del entorno, ya registrado en la bitácora
 
@@ -323,9 +326,9 @@ Todas quedaron resueltas por la [POC 0001](poc/0001-passkeys-openiddict.md) el 3
 
 ### Del threat model, para el diseño
 
-17. Dónde va la auditoría: una tabla en cada base o una sola (RS-38).
-18. Si el bloqueo de Identity también frena el inicio de sesión con passkey (RS-04, RS-59).
-19. Qué guarda OpenIddict 7.10.0 en sus tablas de tokens y autorizaciones, y si una copia de la base expone algo útil (threat model, T-93).
+17. ~~Dónde va la auditoría: una tabla en cada base o una sola (RS-38).~~ **Resuelta:** una tabla en cada base, con la misma estructura y el mismo id de correlación: los eventos de identidad en la del servidor de identidad y los de transferencias en la de la API. "Actividad reciente" (RF-23) muestra los de identidad en la gestión de la cuenta y los de transferencias en la web, con `GET /v1/activity`.
+18. ~~Si el bloqueo de Identity también frena el inicio de sesión con passkey (RS-04, RS-59).~~ **Resuelta:** sí: una cuenta bloqueada está bloqueada para todos los métodos. Si Identity no lo hace para la passkey (por verificar en T06), lo comprueba el `SignInManager` propio.
+19. ~~Qué guarda OpenIddict 7.10.0 en sus tablas de tokens y autorizaciones, y si una copia de la base expone algo útil (threat model, T-93).~~ **Resuelta como tarea:** no se usan tokens de referencia; T05 comprueba en la base qué guardan las tablas. Si guardan el contenido de los refresh tokens, se documenta como hallazgo (T-93).
 
 ### Ya verificado, con la fuente en la bitácora
 
@@ -366,7 +369,7 @@ Todas quedaron resueltas por la [POC 0001](poc/0001-passkeys-openiddict.md) el 3
 |---|---|---|
 | ADR 0001 | Agregar OpenID Connect Back-Channel Logout 1.0 entre el servidor de identidad y la web, y que el ticket del `SessionStore` guarde el usuario y el `sid` (RS-19, RS-24). Hoy el ADR solo menciona "cookie con `SessionStore` y refresh tokens revocables". Se actualiza después de la POC de Back-Channel Logout. | Resuelto por la POC 0001: los ADR no se editan para agregar decisiones; la propagación va en el [ADR 0002](adr/0002-logout-propagation.md), con la versión simple. |
 | ADR 0001 | Agregar en "Consecuencias" el flujo servidor de identidad → web (Back-Channel Logout) como un límite de confianza más del threat model, junto a navegador → web y web → API. | No aplica por ahora: con la versión simple no hay flujo servidor de identidad → web ([ADR 0002](adr/0002-logout-propagation.md)). |
-| ADR 0001 | Revisar el ADR contra estos requisitos, como pide la bitácora. No se encontró ninguna contradicción: los requisitos se apoyan en las tres piezas del ADR. | Pendiente |
+| ADR 0001 | Revisar el ADR contra estos requisitos, como pide la bitácora. No se encontró ninguna contradicción: los requisitos se apoyan en las tres piezas del ADR. | Hecho |
 | Plan maestro y bitácora | Mailpit en Docker, la preferencia por contenedores, el devcontainer como pendiente y la excepción de los archivos `.key`. | Ya aplicado por el instructor (plan maestro 0.4) |
 | Bitácora | La fila "OIDC, SAML y webhooks solo en la teoría". | Ya corregida por el instructor |
 | Bitácora | Pasar a **Decidido** las filas que siguen como Propuesto y que esta entrevista confirmó: alcance base, TOTP en vez de SMS, extras (reautenticación por monto, gestión de passkeys con cierre de sesiones, límite de intentos, dato cifrado en reposo), idempotencia, concurrencia y auditoría, sesión con `SessionStore`, SQLite (S-1), app móvil (S-6) y healer de Playwright (S-4). | Sugerido |
