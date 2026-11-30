@@ -1,0 +1,32 @@
+#!/bin/sh
+# Pre-commit de CryptoLab: busca secretos en los cambios preparados con Gitleaks
+# (plan maestro §9, regla 8 de AGENTS.md). Es bloqueante: si encuentra un secreto,
+# o si no puede escanear, el commit no se hace. Un escaneo que no corrió no es un
+# escaneo limpio. Vale igual para Claude Code, Cursor o un commit a mano.
+#
+# Imagen aprobada por el instructor el 2026-11-30: Gitleaks v8.30.1, fijada por el
+# digest del índice multiplataforma (amd64 y arm64) para que no cambie sin aviso.
+set -eu
+
+IMAGE="zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  echo "pre-commit: Docker no está disponible, así que Gitleaks no puede escanear." >&2
+  echo "pre-commit: inicia Docker y vuelve a intentar el commit." >&2
+  exit 1
+fi
+
+repo_root=$(git rev-parse --show-toplevel)
+
+# --network none: el escaneo no necesita red.
+# GIT_CONFIG_*: marca el repositorio montado como seguro para el git del contenedor,
+# que lo ve con otro dueño ("dubious ownership").
+# --redact: si encuentra un secreto, no lo imprime en la terminal.
+if ! docker run --rm --network none \
+  -v "$repo_root:/repo" -w /repo \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+  "$IMAGE" git --pre-commit --staged --redact --no-banner /repo; then
+  echo "pre-commit: Gitleaks encontró un posible secreto, o no pudo escanear. Commit bloqueado." >&2
+  echo "pre-commit: quita el secreto de los cambios preparados; no uses --no-verify." >&2
+  exit 1
+fi
