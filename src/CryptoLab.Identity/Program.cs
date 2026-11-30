@@ -1,9 +1,11 @@
 // Servidor de identidad de CryptoLab (ADR 0001). En T01 es la plantilla
 // "blazor -au Individual" de .NET 10, como en la POC 0001, sin los paquetes que no
 // están aprobados (página de errores de EF y migraciones). La sesión, OpenIddict,
-// las contraseñas, el TOTP y las passkeys llegan de T04 a T08.
+// las contraseñas, el TOTP y las passkeys llegan de T04 a T08. En Development crea su
+// base en data/ al arrancar (T02), para que "reset" vuelva al estado inicial (RF-02).
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -41,6 +43,17 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    // Esquema con EnsureCreated, como la POC 0001: sin migraciones ni dotnet-ef, que no
+    // están aprobados. Después de "reset" (RF-02) la base no existe y se crea aquí; el
+    // seed de usuarios llega en T12. SQLite no crea la carpeta, así que se crea antes.
+    var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dataSource))!);
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();
+}
 
 if (!app.Environment.IsDevelopment())
 {
