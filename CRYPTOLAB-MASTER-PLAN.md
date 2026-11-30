@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
-**Versión:** 0.4 · 30 de noviembre de 2026  
-**Estado:** requisitos aprobados. Arquitectura aceptada en el ADR 0001; la POC 0001 cumplió su condición. Siguiente: threat model.
+**Versión:** 0.5 · 30 de noviembre de 2026  
+**Estado:** requisitos 1.2 aprobados. Arquitectura en los ADR 0001 y 0002; la POC 0001 cumplió su condición. Threat model y casos de abuso aprobados (paso 4). Siguiente: contratos y plan de tareas.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -85,7 +85,7 @@ Probar Docker Desktop MCP Toolkit como gateway local con perfil cryptolab, servi
 
 Credenciales: OAuth de alcance limitado cuando proceda, token granular con expiración o API key específica. GitHub: repositorio de laboratorio, lectura de contents/issues/PR inicialmente, sin administración ni workflows; escritura solo con aprobación y necesidad demostrada. Secret Store de Docker para MCP; Keychain o gestor dedicado para aplicaciones/scripts; secretos CI o federación OIDC cuando esté soportada. Nunca en prompts, Git, logs, frontend ni variables globales compartidas. .NET User Secrets no cifra y no constituye un vault. No usar credenciales empresariales. Revocar tras laboratorio. Probar acceso autorizado, denegación de escritura y repositorios ajenos, revocación y tratamiento de contenido no confiable. No realizar operaciones destructivas reales.
 
-Excepción del laboratorio: la clave maestra de la semilla TOTP y el pepper van en archivos `.key` aparte, fuera de la base de datos y de Git, solo para mostrar el patrón; en producción irían en un KMS o un HSM (bitácora). No desplegar inicialmente AgentGateway, Obot, OpenBao ni LiteLLM; mencionarlos como alternativas empresariales. No requerir LLM Gateway adicional para el laboratorio. Verificar documentación oficial antes de configurar.
+Excepción del laboratorio: la clave maestra de la semilla TOTP y el pepper van en archivos `.key` aparte, fuera de la base de datos y de Git, solo para mostrar el patrón; en producción irían en un KMS o un HSM (bitácora). Las claves de firma de OpenIddict y el anillo de Data Protection son efímeros en el laboratorio (requisitos RS-57 y RS-58). No desplegar inicialmente AgentGateway, Obot, OpenBao ni LiteLLM; mencionarlos como alternativas empresariales. No requerir LLM Gateway adicional para el laboratorio. Verificar documentación oficial antes de configurar.
 
 ## 9. Automatización de seguridad (enfoque aprobado; eventos exactos pendientes de POC)
 | Evento | Control candidato | Comportamiento |
@@ -192,6 +192,7 @@ No se han ejecutado estas POC ni verificado herramientas en este documento. No i
 - https://www.rfc-editor.org/rfc/rfc8252.html
 
 ## Historial de cambios
+- **0.5 · 30 de noviembre de 2026:** estado tras el threat model (paso 4); §8, claves efímeras de OpenIddict y de Data Protection.
 - **0.4 · 30 de noviembre de 2026:**
   - Entorno del instructor: se quita "la demostración corre de forma nativa", que contradecía la bitácora. Contenedores cuando sea posible; devcontainer o SDK instalado se decide después de la POC; Mailpit en Docker.
   - §8: excepción de las claves en archivos `.key` en el laboratorio.
