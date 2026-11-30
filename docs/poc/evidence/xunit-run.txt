@@ -1,0 +1,21 @@
+# Salida de 'dotnet test tests/Poc.IdentityServer.Tests --logger "console;verbosity=normal"', 2026-11-30.
+# xUnit 2.9.3, SDK .NET 10.0.404.
+
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Default_UserVerificationRequirement_IsRequired [6 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.TamperedKeyVersion_DoesNotVerify [75 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.WrongPassword_Fails [134 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Authentication_WithoutUserVerification_IsRejectedByServer [451 ms]
+  Passed Poc.IdentityServer.Tests.OriginValidationTests.Default_RejectsWebOrigin_WhenSubmittedFromTheIdentityServerPage [458 ms]
+  Passed Poc.IdentityServer.Tests.OriginValidationTests.Default_AcceptsWebOrigin_WhenTheRequestOriginHeaderMatches [9 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Authentication_WithoutUserVerification_IsAccepted_WhenConfiguredAsPreferred [9 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Registration_WithUserVerified_IsAccepted [3 ms]
+  Passed Poc.IdentityServer.Tests.OriginValidationTests.ExplicitAllowList_RejectsWebOrigin_EvenWhenTheRequestOriginHeaderMatches [4 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Options_SentToTheBrowser_AskForRequiredUserVerification [3 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Registration_WithoutUserVerification_IsRejectedByServer [5 ms]
+  Passed Poc.IdentityServer.Tests.UserVerificationTests.Authentication_WithUserVerified_IsAccepted [3 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.UserManager_RehashesWith220k_AndKeepsTheHashEncrypted [331 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.Hash_Stored_IsEncrypted_NotTheIdentityFormat [62 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.EncryptedHash_CopiedToAnotherUser_DoesNotVerify [125 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.PepperRotation_ReturnsSuccessRehashNeeded_ForOldKeyVersion [127 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.Verify_With100kStoredAnd220kConfigured_ReturnsSuccessRehashNeeded [98 ms]
+  Passed Poc.IdentityServer.Tests.PepperedPasswordHasherTests.Hash_WithoutThePepperKey_DoesNotVerify [62 ms]

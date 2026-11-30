@@ -1,6 +1,6 @@
 # ADR 0001: Arquitectura de la aplicación web, la API y la autenticación
 
-- **Estado:** Aceptada el 2026-11-29, condicionada a la POC de passkeys en el servidor de identidad.
+- **Estado:** Aceptada el 2026-11-29. Condición cumplida por la [POC 0001](../poc/0001-passkeys-openiddict.md) el 2026-11-30.
 - **Fecha:** 2026-11-29
 - **Decide:** el instructor (David)
 - **Relacionado:** [bitácora de decisiones](../decision-log.md)

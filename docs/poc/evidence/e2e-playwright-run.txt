@@ -1,0 +1,40 @@
+# Salida de 'npx playwright test' (tests/e2e), ejecución completa con servidores nuevos, 2026-11-30.
+# Chrome 158.0.8127.37 (channel: chrome), Playwright 1.65.1. Sin contraseñas, códigos, semillas ni tokens.
+
+
+Running 12 tests using 1 worker
+
+  ✓   1 tests/check1-login-paths.spec.ts:10:1 › 1a: passkey registrada en el servidor de identidad e inicio de sesión desde la web (4.2s)
+  ✓   2 tests/check1-login-paths.spec.ts:22:1 › 1b: contraseña y TOTP, con LoginWith2fa conservando la URL de regreso a /connect/authorize (9.1s)
+[check1c] ReturnUrl esperado: /connect/authorize?<11 parámetros>
+[check1c] ReturnUrl en el enlace: /connect/authorize?<1 parámetros>
+  ✓   3 tests/check1-login-paths.spec.ts:51:1 › 1c (hallazgo): el enlace a "código de recuperación" de LoginWith2fa pierde la URL de regreso (912ms)
+[check2a] amr=["hwk"] auth_time=1796064122
+[check2a] prompt=login: auth_time 1796064122 -> 1796064128
+[check2a] max_age=0: auth_time 1796064128 -> 1796064130
+  ✓   4 tests/check2-claims-auth-time.spec.ts:29:1 › 2a: passkey: amr, auth_time, SSO sin forzar, prompt=login y max_age=0 (8.9s)
+[check2b] amr=["mfa"] auth_time=1796064151
+[check2b] prompt=login: auth_time 1796064151 -> 1796064180
+  ✓   5 tests/check2-claims-auth-time.spec.ts:76:1 › 2b: contraseña y TOTP: amr y auth_time con prompt=login (50.6s)
+[check3a] cookies con las dos sesiones: __Host-poc-idp, __Host-poc-idp-af, __Host-poc-web, __Host-poc-web-af, __Host-poc-webC1, __Host-poc-webC2, __Host-poc-webC3, poc-web-correlation.<id>, poc-web-nonce.<id>
+  ✓   6 tests/check3-origin-cookies.spec.ts:56:1 › 3a: flujo completo web → servidor de identidad → passkey → web, y cookies que no se pisan (4.2s)
+[check3b] log del servidor de identidad: Passkey assertion failed: The authenticator response had an invalid origin 'https://localhost:7102'.
+  ✓   7 tests/check3-origin-cookies.spec.ts:104:1 › 3b: la passkey pedida desde el origin de la web se rechaza por el origin (885ms)
+  ✓   8 tests/check3-origin-cookies.spec.ts:131:1 › 3b-control: el mismo procedimiento desde el origin del servidor de identidad sí inicia sesión (832ms)
+  ✓   9 tests/check4-revocation.spec.ts:18:1 › 4-control: sin revocar, la web renueva el access token y sigue con sesión (16.0s)
+[check4] tokens revocados: 4; la web cerró la sesión ~12 s después de revocar
+[check4] log de la web: La renovación falló (400, error=invalid_grant): se cierra la sesión de la web.
+  ✓  10 tests/check4-revocation.spec.ts:30:1 › 4-simple: refresh token revocado en el servidor de identidad → la web cierra la sesión al renovar (15.9s)
+[check5-registro] mensaje en pantalla: Error: No passkey was provided by the authenticator.
+[check5-registro] credenciales creadas en el autenticador: 0
+[check5-registro] log del servidor: []
+  ✓  11 tests/check5-user-verification.spec.ts:17:1 › 5-registro: autenticador sin verificación de usuario (604ms)
+[check5-autenticación] mensaje en pantalla: Error: No passkey was provided by the authenticator.
+[check5-autenticación] log del servidor: []
+  ✓  12 tests/check5-user-verification.spec.ts:35:1 › 5-autenticación: passkey registrada con UV y luego usada sin UV (921ms)
+
+  12 passed (2.0m)
+
+# Agregada después de la ejecución completa: preparación de la comprobación 6 (tests/check6-aaguid-page.spec.ts).
+[check6] autenticador virtual de Chrome: fmt=none aaguid=01020304-0506-0708-0102-030405060708
+  ✓  1 tests/check6-aaguid-page.spec.ts:6:1 › 6-preparación: la página de detalles muestra formato y AAGUID de la passkey

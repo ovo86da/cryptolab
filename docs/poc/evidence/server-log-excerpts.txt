@@ -1,0 +1,15 @@
+# Extractos de los logs de los servidores de la ejecución completa (artifacts/logs/, no versionados).
+# Se revisó que no tengan tokens (eyJ), contraseñas, semillas Base32, otpauth, refresh_token ni code_verifier.
+
+## Comprobación 3b: servidor de identidad (Microsoft.AspNetCore.Identity, nivel Debug)
+dbug: Microsoft.AspNetCore.Identity.SignInManager[9]
+      Passkey assertion failed: The authenticator response had an invalid origin 'https://localhost:7102'.
+
+## Comprobación 4: web (Poc.Web.CookieOidcRefresher)
+warn: Poc.Web.CookieOidcRefresher[0]
+      La renovación falló (400, error=invalid_grant): se cierra la sesión de la web.
+info: Poc.Revocation[0]
+      Revocados 4 tokens del usuario <id>.
+
+## Comprobación 2a con Poc:FixPasskeyAmr=false (Identity tal como viene, sin PocSignInManager corrigiendo amr)
+[check2a] amr=["pwd"]  ← salida de la prueba 2a, que falla: espera ["hwk"] y recibe ["pwd"]
