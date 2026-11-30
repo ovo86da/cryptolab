@@ -1,10 +1,10 @@
 # Casos de abuso de CryptoLab
 
-- **Versión:** 0.3 · 30 de noviembre de 2026
-- **Estado:** acompaña al [threat model](threat-model.md) 0.3, con la revisión del subagente `threat-model-reviewer` y las decisiones del instructor del 2026-11-30.
+- **Versión:** 0.4 · 30 de noviembre de 2026
+- **Estado:** aprobado junto con el [threat model](threat-model.md) 0.4, el 30 de noviembre de 2026. Las pruebas citadas son las de las [historias de usuario 1.1](user-stories.md).
 - **Fuentes:** [requisitos 1.1](requirements.md), [historias de usuario 1.0](user-stories.md), [ADR 0002](adr/0002-logout-propagation.md) y [POC 0001](poc/0001-passkeys-openiddict.md).
 
-Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat model que se puede demostrar o probar; varias amenazas parecidas comparten un caso. Las amenazas con el estado "Hueco" llevan su número de hueco (H-nn): su prueba todavía no existe en las historias.
+Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat model que se puede demostrar o probar; varias amenazas parecidas comparten un caso. Cuando una amenaza no tiene prueba propia por decisión del instructor, el caso lo dice.
 
 "En la demostración" dice si el caso aparece en la tabla "Demostración en clase" de los requisitos.
 
@@ -25,7 +25,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** con esa cookie, pide a través de la web una transferencia de USD 2.000 a una cuenta suya, sin reautenticarse. No tiene el access token (RS-20), así que no puede ir directo a la API.
 - **Qué debe pasar:** la API responde pidiendo reautenticación (*step-up*) y no transfiere, aunque el `auth_time` del inicio de sesión sea de hace segundos: el inicio de sesión no cuenta como reautenticación.
 - **Requisitos:** RF-29, RS-14, RS-18.
-- **Prueba:** US-19 ❌5, que no fija que la sesión sea recién creada; la prueba con una sesión de menos de 2 minutos falta: H-05k. Amenaza T-02.
+- **Prueba:** US-19 ❌5, ❌9 (sesión de menos de 2 minutos). Amenaza T-02.
 - **En la demostración:** sí ("Transferir USD 2.000 a `bruno`").
 
 ### AC-03: Partir el monto para no llegar al umbral
@@ -54,14 +54,14 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
   2. Envía dos acciones **al mismo tiempo** con la misma reautenticación, esperando que las dos lean "sin usar" antes de que alguna la marque.
 - **Qué debe pasar:** en los dos casos, solo una acción pasa.
 - **Requisitos:** RS-14.
-- **Prueba:** US-03 ❌7 y US-19 ❌8 (secuenciales). La prueba en paralelo falta: H-05d. Amenaza T-44.
+- **Prueba:** US-03 ❌7 y US-19 ❌8 (secuenciales); en paralelo, US-03 ❌10 y US-19 ❌11 (*Si da el tiempo*). Amenaza T-44.
 - **En la demostración:** no.
 
 ### AC-06: Seguir dentro de la web después de que la víctima revoca
 
 - **Atacante y punto de partida:** la sesión robada de `ana` en la web.
 - **Pasos:** `ana` elimina una passkey (o elige "Cerrar las demás sesiones") desde su dispositivo. El atacante sigue usando la web.
-- **Qué debe pasar:** la sesión del atacante en el servidor de identidad cae de inmediato. En la web sigue hasta que vence su access token (1 minuto en el perfil de demostración): en ese momento la renovación falla con `invalid_grant` y la web borra la cookie. En esa ventana el atacante puede transferir bajo el umbral. Es el riesgo que acepta el ADR 0002; con Back-Channel Logout (RS-24, Solo documentado) caería de inmediato.
+- **Qué debe pasar:** la sesión del atacante en el servidor de identidad cae de inmediato. En la web sigue hasta que vence su access token (1 minuto en el perfil de demostración): en ese momento la renovación falla con `invalid_grant` y la web borra la cookie. En esa ventana el atacante puede transferir bajo el umbral. Es el riesgo que acepta el ADR 0002; con Back-Channel Logout (RS-24, Solo documentado) caería de inmediato. Como se revocan todos los refresh tokens (RS-22), la sesión de `ana` en la web también vuelve a pasar por el servidor de identidad.
 - **Requisitos:** RS-22, RS-23.
 - **Prueba:** US-14 ❌5, US-04 punto 4. Amenaza T-04.
 - **En la demostración:** sí ("Eliminar una passkey con dos sesiones abiertas").
@@ -84,8 +84,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
   1. La página envía a la web un formulario oculto con un POST de transferencia de USD 50 a una cuenta del atacante. Como la página es *same-site* (RS-43), el navegador agrega la cookie de `ana`.
   2. Si la web usa componentes interactivos de servidor, la página abre el WebSocket del circuito con la cookie de `ana` y envía los eventos de la transferencia.
 - **Qué debe pasar:** la web rechaza el POST porque no trae el token antiforgery, y rechaza la conexión porque el origin no es el suyo (**por verificar** cómo en Blazor). No hay movimiento.
-- **Requisitos:** requisito nuevo propuesto en H-01.
-- **Prueba:** falta (H-01). Amenazas T-06 y T-32.
+- **Requisitos:** RS-53.
+- **Prueba:** US-18 ❌11 (el POST). La conexión interactiva se verifica al implementar. Amenazas T-06 y T-32.
 - **En la demostración:** no hoy. Se propone sumarlo: la página de ataque ya existe para RS-12.
 
 ### AC-09: Clic engañado en la confirmación (clickjacking)
@@ -93,8 +93,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** la misma página de ataque.
 - **Pasos:** carga la pantalla de confirmación de la web en un `iframe` transparente, encima de un botón "Reclamar premio". `ana` pulsa.
 - **Qué debe pasar:** el navegador no carga la web dentro del `iframe`, por `frame-ancestors 'none'`.
-- **Requisitos:** requisito nuevo propuesto en H-02.
-- **Prueba:** falta (H-02). Amenazas T-07 y T-32.
+- **Requisitos:** RS-54.
+- **Prueba:** US-18 ❌12. Amenazas T-07 y T-32.
 - **En la demostración:** no.
 
 ### AC-10: Pedir la passkey desde otro origin
@@ -107,7 +107,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
   4. Desde `127.0.0.1`, intenta lo mismo.
 - **Qué debe pasar:** el servidor rechaza la respuesta porque `clientDataJSON.origin` no está en la lista fija de `ValidateOrigin`, aunque coincida con el header. Sin la lista, Identity la aceptaría (POC, sorpresa S2). Desde `127.0.0.1`, el navegador ni siquiera ofrece la passkey.
 - **Requisitos:** RS-12.
-- **Prueba:** US-02 ❌6. La de integración con el header coincidente falta: H-05l. Amenazas T-21 y T-22.
+- **Prueba:** US-02 ❌5 (integración, con el header coincidente), ❌6. Amenazas T-21 y T-22.
 - **En la demostración:** sí (dos filas).
 
 ### AC-11: Redirigir al usuario a un sitio falso después del inicio de sesión
@@ -115,8 +115,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** un enlace al servidor de identidad real, con `ReturnUrl=https://sitio-falso.example`.
 - **Pasos:** `ana` abre el enlace, ve el dominio correcto e inicia sesión. El atacante espera que la redirección la lleve a su sitio, que le pide "otra vez" el TOTP.
 - **Qué debe pasar:** el servidor de identidad ignora la URL absoluta y vuelve a una ruta local. Lo mismo con el enlace corregido de `LoginWith2fa` a `LoginWithRecoveryCode` (RF-09).
-- **Requisitos:** RF-06, RF-09.
-- **Prueba:** falta (H-05f). Amenaza T-29.
+- **Requisitos:** RF-06, RF-09, RF-21.
+- **Prueba:** US-01 ❌10, US-12 ❌6 (`post_logout_redirect_uri`). Amenaza T-29.
 - **En la demostración:** no.
 
 ### AC-12: Hacer que la víctima opere en la cuenta del atacante (CSRF de inicio de sesión)
@@ -125,7 +125,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** lleva el navegador de `ana` a `https://localhost:<web>/signin-oidc?code=<código del atacante>&state=<cualquiera>`.
 - **Qué debe pasar:** la web rechaza el callback porque no hay una cookie de correlación que coincida con el `state`, y `ana` no queda con la sesión del atacante.
 - **Requisitos:** ninguno lo dice explícito; lo hace el handler OIDC (framework, por verificar). RF-06 es el flujo.
-- **Prueba:** falta (H-05i). Amenaza T-31.
+- **Prueba:** sin prueba propia: la cubre el handler OIDC (decisión del instructor). Amenaza T-31.
 - **En la demostración:** no.
 
 ## Credenciales
@@ -145,7 +145,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** prueba contraseñas; con la correcta, prueba códigos TOTP; y también falla reautenticaciones.
 - **Qué debe pasar:** cada fallo cuenta para el mismo límite; la cuenta se bloquea por un tiempo que crece, y durante el bloqueo se rechaza incluso el valor correcto.
 - **Requisitos:** RS-04, RS-15.
-- **Prueba:** US-01 ❌6 (TOTP), US-05 ❌7 (reautenticación). La de contraseñas falta: H-05a. Amenazas T-16 y T-17.
+- **Prueba:** US-01 ❌9 (contraseña), ❌6 (TOTP); US-05 ❌7 (reautenticación). Amenazas T-16 y T-17.
 - **En la demostración:** no.
 
 ### AC-15: Reutilizar un código TOTP capturado
@@ -157,16 +157,16 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
   3. Lo usa para reautenticarse justo después de que ella entró.
 - **Qué debe pasar:** el código vale una sola vez; en paralelo, solo se acepta una petición.
 - **Requisitos:** RS-06.
-- **Prueba:** US-01 ❌4, US-05 ❌6. La prueba en paralelo falta: H-05b. Amenazas T-18 y T-19.
+- **Prueba:** US-01 ❌4, US-05 ❌6; en paralelo, US-01 ❌11 (*Si da el tiempo*). Amenazas T-18 y T-19.
 - **En la demostración:** sí ("Reutilizar un código TOTP").
 
 ### AC-16: Reenviar una respuesta de passkey (*replay*)
 
 - **Atacante y punto de partida:** una respuesta de passkey de `ana` que ya se usó, y la cookie de estado del challenge que la acompañó. Por TLS, solo las obtiene una extensión maliciosa en el navegador de `ana`; en la práctica, es una prueba de integración.
 - **Pasos:** reenvía la respuesta al servidor de identidad; primero sola, y después junto con la cookie de estado original.
-- **Qué debe pasar:** se rechaza en los dos casos, porque el challenge ya se consumió. El segundo caso se comprueba en la POC 0002 (H-05c): si se acepta, hace falta guardar en el servidor los challenges consumidos.
+- **Qué debe pasar:** se rechaza en los dos casos, porque el challenge ya se consumió. Si la prueba de integración muestra que el segundo caso se acepta, se documenta como hallazgo de seguridad.
 - **Requisitos:** RS-12.
-- **Prueba:** US-02 ❌4 (solo el primer caso). Amenaza T-23.
+- **Prueba:** US-02 ❌4 (sin la cookie) y ❌8 (con la cookie, integración). Amenaza T-23.
 - **En la demostración:** sí ("Reenviar una respuesta de passkey").
 
 ### AC-17: Autenticador sin verificación de usuario y firma alterada
@@ -174,8 +174,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** un autenticador que no verifica al usuario (el virtual con `isUserVerified: false`), o una respuesta capturada que modifica.
 - **Pasos:** responde al challenge con UV = 0; o cambia un byte de la firma.
 - **Qué debe pasar:** Chrome bloquea la ceremonia con UV = 0; si la respuesta llega igual al servidor (prueba de integración), se rechaza. La firma alterada se rechaza.
-- **Requisitos:** RS-10. La firma la verifica Identity (por verificar); se propone decirlo en RS-12 ("Cambios propuestos" del threat model).
-- **Prueba:** US-02 ❌3 (navegador) y la prueba de integración que exige RS-10; US-02 ❌7. Amenazas T-24 y T-25.
+- **Requisitos:** RS-10, RS-12.
+- **Prueba:** US-02 ❌3 (E2E e integración), ❌7. Amenazas T-24 y T-25.
 - **En la demostración:** sí, UV = 0 con el autenticador virtual. La firma alterada, no.
 
 ### AC-18: Agregar una passkey propia con la sesión robada
@@ -202,7 +202,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** la web lo manda a `/connect/authorize` con `prompt=login`. En vez de autenticarse, vuelve directo a esa URL, o altera la marca con la hora del desafío.
 - **Qué debe pasar:** el servidor de identidad vuelve a mostrar la página de inicio de sesión, y no emite un código hasta que haya una autenticación posterior al pedido.
 - **Requisitos:** RS-14.
-- **Prueba:** falta (H-05e). La POC lo probó, pero su código es desechable. Amenaza T-34.
+- **Prueba:** US-05 ❌8. Amenaza T-34.
 - **En la demostración:** no.
 
 ### AC-21: Quitarle el TOTP a la cuenta
@@ -245,8 +245,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 
 - **Atacante y punto de partida:** una lista de correos `@cryptolab.test`.
 - **Pasos:** prueba cada uno en el registro y en "Olvidé mi contraseña".
-- **Qué debe pasar:** la pantalla responde igual exista o no la cuenta. El tiempo de respuesta y el inicio de sesión (mensaje de bloqueo) quedan como pregunta de diseño y limitación (H-11).
-- **Requisitos:** RS-31, RS-32.
+- **Qué debe pasar:** la pantalla responde igual exista o no la cuenta. El tiempo de respuesta es la pregunta abierta 13, y el inicio de sesión es la limitación RS-60.
+- **Requisitos:** RS-31, RS-32, RS-60.
 - **Prueba:** US-09 ❌3, US-10 ❌3. Amenazas T-38 y T-39.
 - **En la demostración:** no.
 
@@ -285,7 +285,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** USD 6.000 en una operación; después tres de USD 4.000; una transferencia a las 23:59 y otra a las 00:01; desde `bruno`, USD 1.500.
 - **Qué debe pasar:** se rechazan por el límite por operación, por el diario (la tercera de USD 4.000), por la ventana móvil (la de las 00:01 suma la de las 23:59) y por saldo insuficiente.
 - **Requisitos:** RS-25, RS-27.
-- **Prueba:** US-18 ❌6 (por operación), ❌7 y US-17 ❌2 (saldo). El diario secuencial y la ventana móvil faltan: H-05n. Amenaza T-56.
+- **Prueba:** US-18 ❌6 (por operación), ❌13 (diario y ventana móvil), ❌7 y US-17 ❌2 (saldo). Amenaza T-56.
 - **En la demostración:** sí.
 
 ### AC-30: Carreras contra el saldo, el límite y el umbral
@@ -339,7 +339,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** llama a la API con un access token vencido, con un ID token, con un token de otro emisor o de otra audiencia, sin el scope, con la firma alterada o con `alg: none`.
 - **Qué debe pasar:** la API los rechaza con 401, sin detalles.
 - **Requisitos:** RS-20.
-- **Prueba:** falta (H-05g). Amenazas T-53 y T-63.
+- **Prueba:** US-18 ❌10. Amenazas T-53 y T-63.
 - **En la demostración:** no.
 
 ## Almacenes y operación
@@ -351,18 +351,18 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
   1. Busca las semillas TOTP y los códigos de recuperación.
   2. Prueba un diccionario contra los hashes.
   3. Copia el hash cifrado de `ana` a la fila de `bruno`, y la semilla de un usuario suyo a la fila de `ana`.
-- **Qué debe pasar:** las semillas están cifradas y los códigos guardados con hash; sin el pepper no hay un hash PBKDF2 sobre el que probar; los datos copiados a otra fila no verifican, por el dato asociado. Que la escritura permita agregar una passkey propia es la limitación propuesta en H-12.
+- **Qué debe pasar:** las semillas están cifradas y los códigos guardados con hash; sin el pepper no hay un hash PBKDF2 sobre el que probar; los datos copiados a otra fila no verifican, por el dato asociado. Que la escritura permita agregar una passkey propia es la limitación RS-61.
 - **Requisitos:** RS-02, RS-03, RS-07, RS-09, RS-35.
-- **Prueba:** US-22 punto 1, ❌2, ❌3; US-24 punto 4. La de la semilla copiada falta: H-05j. Amenazas T-64 a T-68.
+- **Prueba:** US-22 punto 1, ❌2, ❌3, ❌10; US-24 punto 4. Amenazas T-64 a T-68.
 - **En la demostración:** sí ("Mostrar la base de datos").
 
 ### AC-37: Que la app arranque con otra clave
 
 - **Atacante y punto de partida:** puede borrar o reemplazar un archivo `.key`.
 - **Pasos:** borra el archivo del pepper, o deja uno sin la versión que usa la base, y espera que la app genere una clave nueva en silencio. O ejecuta el comando de generación sobre un `.key` que ya existe. O, como otro usuario de la Mac, intenta leer un `.key` creado con permisos abiertos.
-- **Qué debe pasar:** la app no arranca y nunca genera una clave; el log del operador dice qué archivo o versión falta, sin el material. El comando se niega a sobrescribir y crea los archivos con `600` (en Windows, con una ACL solo de la cuenta actual); la app no arranca con un `.key` más abierto.
+- **Qué debe pasar:** la app no arranca y nunca genera una clave; el log del operador dice qué archivo o versión falta, sin el material. El comando se niega a sobrescribir y crea los archivos con `600`; en macOS y Linux, la app no arranca con un `.key` más abierto. En Windows no se comprueban los permisos (limitación de RS-35).
 - **Requisitos:** RS-35, RS-36.
-- **Prueba:** US-22 ❌6, ❌8, ❌9. Sobrescribir y permisos faltan: H-05q y H-05o. Amenazas T-73, T-74 y T-92.
+- **Prueba:** US-22 ❌6, ❌8, ❌9, ❌11 (macOS y Linux), ❌12. Amenazas T-73, T-74 y T-92.
 - **En la demostración:** no.
 
 ### AC-38: Leer secretos en los logs o falsificar líneas
@@ -379,8 +379,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** un equipo en la misma red que la Mac del instructor.
 - **Pasos:** abre `http://<ip de la Mac>:<puerto de Mailpit>`, busca el correo del comando del instructor para `carla` y usa el enlace.
 - **Qué debe pasar:** la conexión se rechaza, porque Mailpit solo escucha en `127.0.0.1`.
-- **Requisitos:** requisito nuevo propuesto en H-09 (dentro de RNF-10).
-- **Prueba:** falta (H-09). Amenaza T-79.
+- **Requisitos:** RNF-10 (puertos solo en `127.0.0.1`).
+- **Prueba:** sin prueba automática: el script no lo comprueba (decisión del instructor). Amenaza T-79.
 - **En la demostración:** no.
 
 ### AC-40: Usuarios de laboratorio fuera del laboratorio
@@ -389,7 +389,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** busca una instancia de CryptoLab publicada por un estudiante y entra como `ana` con la contraseña y el secreto del repositorio.
 - **Qué debe pasar:** fuera del entorno de desarrollo el *seed* no se carga, así que `ana` no existe.
 - **Requisitos:** RF-01.
-- **Prueba:** falta (H-05h). Amenaza T-86.
+- **Prueba:** US-21 ❌6. Amenaza T-86.
 - **En la demostración:** no.
 
 ### AC-41: El comando del instructor y la rotación
@@ -408,8 +408,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** la cookie robada de la web de `ana` y una cuenta propia en CryptoLab.
 - **Pasos:** pide USD 2.000 a una cuenta suya. La web lo manda a `/connect/authorize` con `prompt=login`, y él inicia sesión con **su** cuenta. Vuelve a la web con un ID token con `auth_time` reciente, pero con su `sub`.
 - **Qué debe pasar:** la web compara el `sub` del ID token nuevo con el de la sesión, ve que no coincide y no llama a la API. Si una prueba de reautenticación ajena llegara igual a la API, la API la rechaza, porque la verifica por sí misma y no acepta un indicador de "reautenticado" de la web. No hay transferencia.
-- **Requisitos:** RS-14, RS-18 y el requisito propuesto en H-17.
-- **Prueba:** falta (H-17): una E2E (la web no llama) y una de integración (la API rechaza). Amenaza T-89.
+- **Requisitos:** RS-14, RS-18.
+- **Prueba:** US-19 ❌10 (E2E). Amenaza T-89.
 - **En la demostración:** no hoy. Es un buen ejemplo para explicar por qué el *step-up* se liga al usuario y a la operación.
 
 ### AC-43: Que la sesión robada parezca recién autenticada
@@ -418,25 +418,25 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** hace varias peticiones (cada una renueva la cookie, porque `ValidationInterval = 0`) y espera que `auth_time` avance; después pide una acción con `max_age` corto.
 - **Qué debe pasar:** `auth_time` sigue siendo la hora del inicio de sesión, así que se le pide reautenticarse. Un inicio con passkey conserva el `amr` decidido en el diseño, no `pwd`.
 - **Requisitos:** RS-14, RS-22.
-- **Prueba:** falta (H-05m). Amenaza T-90.
+- **Prueba:** US-05 ❌9. Amenaza T-90.
 - **En la demostración:** no.
 
 ### AC-44: La revocación se lleva también la sesión actual
 
-- **Atacante y punto de partida:** ninguno: es una falla de diseño que deja a `ana` sin poder sacar al intruso sin salir ella.
-- **Pasos:** `ana` agrega una passkey con dos sesiones abiertas. El servidor de identidad revoca todos sus refresh tokens.
-- **Qué debe pasar:** la otra sesión cae en la web al vencer su access token, y la sesión actual de `ana` sigue después de su renovación. Se comprueba en la POC 0002. Si no se puede (plan B), se revocan todas y `ana` se reautentica, como limitación documentada.
-- **Requisitos:** RS-22, RS-23 y el resultado de la POC 0002 (H-16).
-- **Prueba:** falta (H-16). Amenaza T-50.
+- **Atacante y punto de partida:** ninguno. Es la limitación de RS-22, y se documenta para que nadie la confunda con una falla.
+- **Pasos:** `ana` agrega una passkey con dos sesiones abiertas. El servidor de identidad revoca los refresh tokens de todas sus sesiones, porque sin `sid` no puede separarlos.
+- **Qué debe pasar:** la otra sesión cae en el servidor de identidad de inmediato y en la web al vencer su access token. La sesión actual de `ana` sigue en el servidor de identidad; en la web, también cae al vencer su access token y vuelve a pasar por `/connect/authorize`.
+- **Requisitos:** RS-22, RS-23.
+- **Prueba:** US-14 punto 2, ❌5. Amenaza T-50.
 - **En la demostración:** sí, como parte de "Eliminar una passkey con dos sesiones abiertas".
 
 ### AC-45: Fabricar una cookie con el anillo de claves
 
-- **Atacante y punto de partida:** una copia del anillo de claves de Data Protection del servidor de identidad (por ejemplo, de un respaldo del perfil del usuario).
+- **Atacante y punto de partida:** las claves de Data Protection del servidor de identidad.
 - **Pasos:** fabrica una cookie de Identity para `ana`, con `auth_time` de ahora y el `amr` de passkey, y la pone en su navegador.
-- **Qué debe pasar:** con H-07, o no hay anillo en disco (opción B, anillo efímero) o está fuera del repositorio y solo lo lee su dueño (opción A). Si el atacante lo tiene, el ataque funciona: por eso el anillo se protege como el pepper y en producción va cifrado con un KMS.
-- **Requisitos:** requisito propuesto en H-07.
-- **Prueba:** falta (H-07). Amenaza T-76.
+- **Qué debe pasar:** con RS-57 el anillo es efímero: no hay claves de Data Protection en disco que copiar. Si el atacante obtiene la memoria del proceso, el ataque funciona: por eso el anillo se protege como el pepper y en producción va cifrado con un KMS.
+- **Requisitos:** RS-57.
+- **Prueba:** sin prueba propia (decisión del instructor). Amenaza T-76.
 - **En la demostración:** no. Sirve para la teoría: el anillo vale tanto como cualquier otra clave.
 
 ### AC-46: Bloquear la cuenta de otra persona
@@ -444,7 +444,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** el correo de `ana`.
 - **Pasos:** escribe contraseñas incorrectas hasta bloquear la cuenta, y lo repite cada vez que vence el bloqueo.
 - **Qué debe pasar:** la cuenta se bloquea (es el costo de RS-04). Si el bloqueo no frena la passkey (**por verificar**), `ana` sigue entrando con ella. Queda como limitación documentada.
-- **Requisitos:** RS-04 y la limitación propuesta en H-10.
+- **Requisitos:** RS-04, RS-59.
 - **Prueba:** no aplica: se documenta, no se corrige.
 - **En la demostración:** no.
 
@@ -453,8 +453,8 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Atacante y punto de partida:** la sesión de `ana`, o ninguna.
 - **Pasos:** envía datos que provocan una excepción (por ejemplo, un parámetro con un tipo inesperado) y lee la respuesta.
 - **Qué debe pasar:** ve una página de error genérica con un id de correlación, también con el entorno en Development, donde corre la demostración; la traza solo está en el log del operador.
-- **Requisitos:** requisito propuesto en H-04.
-- **Prueba:** falta (H-04). Amenaza T-13.
+- **Requisitos:** RS-56.
+- **Prueba:** US-21 ❌7. Amenaza T-13.
 - **En la demostración:** no.
 
 ### AC-48: Sesión olvidada en un equipo compartido
@@ -481,5 +481,5 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** envía a `/signin-oidc` un ID token firmado por él, de otro emisor o con otro `nonce`; o intenta registrar una passkey número 11.
 - **Qué debe pasar:** la web rechaza el ID token y no crea sesión; el servidor de identidad rechaza la passkey número 11.
 - **Requisitos:** RF-06 (el ID token lo valida el handler OIDC, por verificar) y RS-13.
-- **Prueba:** falta la del ID token (H-05p); US-03 ❌8 para las passkeys. Amenazas T-91 y T-41.
+- **Prueba:** el ID token no tiene prueba propia: lo cubre el handler OIDC (decisión del instructor); US-03 ❌8 para las passkeys. Amenazas T-91 y T-41.
 - **En la demostración:** no.

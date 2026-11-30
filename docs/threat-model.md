@@ -1,9 +1,9 @@
 # Threat model de CryptoLab
 
-- **Versión:** 0.3 · 30 de noviembre de 2026
-- **Estado:** revisado por el subagente `threat-model-reviewer` (ver "Historial"). El instructor aprobó las decisiones de la sección 6 el 2026-11-30, con dos pendientes: la ubicación del anillo de Data Protection (H-07) y la revocación de las demás sesiones (H-16, POC 0002). Los requisitos y las historias todavía no se cambiaron.
+- **Versión:** 0.4 · 30 de noviembre de 2026
+- **Estado:** aprobado por el instructor el 30 de noviembre de 2026. Revisado por el subagente `threat-model-reviewer`. Sus decisiones están aplicadas en los [requisitos 1.2](requirements.md) y las [historias de usuario 1.1](user-stories.md).
 - **Método:** STRIDE por límite de confianza y por almacén, según la skill `threat-model` (`.claude/skills/threat-model/SKILL.md`).
-- **Fuentes:** [requisitos 1.1](requirements.md), [historias de usuario 1.0](user-stories.md), [ADR 0001](adr/0001-web-and-api-architecture.md), [ADR 0002](adr/0002-logout-propagation.md) (aceptado el 2026-11-30), [POC 0001](poc/0001-passkeys-openiddict.md), [bitácora](decision-log.md) y [plan maestro](../CRYPTOLAB-MASTER-PLAN.md) §6, §9 y §12.
+- **Fuentes:** [requisitos 1.2](requirements.md), [historias de usuario 1.1](user-stories.md) (antes, 1.1 y 1.0), [ADR 0001](adr/0001-web-and-api-architecture.md), [ADR 0002](adr/0002-logout-propagation.md) (aceptado el 2026-11-30), [POC 0001](poc/0001-passkeys-openiddict.md), [bitácora](decision-log.md) y [plan maestro](../CRYPTOLAB-MASTER-PLAN.md) §6, §9 y §12.
 - **Casos de abuso:** [`abuse-cases.md`](abuse-cases.md).
 
 Este documento cubre la aplicación: el servidor de identidad, la web (BFF), la API, sus almacenes y la herramienta local. Los riesgos de los agentes de IA, del MCP y de los hooks van en `docs/agent-security.md`.
@@ -19,6 +19,7 @@ Este documento cubre la aplicación: el servidor de identidad, la web (BFF), la 
   - **Hueco:** falta el control o la prueba.
   - **Riesgo aceptado:** el instructor decidió no cubrirla, con su motivo.
   - **Fuera de alcance:** ya está en "Fuera de alcance" o en las limitaciones documentadas.
+  - **Control sin prueba:** tiene un requisito, y el instructor decidió no agregar una prueba propia, porque la cubre el framework o la configuración, o porque no aporta a la clase.
 - **Por verificar:** una afirmación sobre Identity, OpenIddict, Blazor, Docker o el navegador que no está en los documentos del proyecto ni se comprobó en la POC.
 
 ## Supuestos del threat model
@@ -65,12 +66,12 @@ Coincide con el ADR 0001 y el ADR 0002. Además de lo que nombra la skill, hay a
 | A2 | SQLite de la API | Cuentas, movimientos, claves de idempotencia, filas de bloqueo. | S-1, RS-28, RS-29 |
 | — | Auditoría (RS-38) | Es "una tabla"; si va en A1, en A2 o en las dos está **pendiente del diseño** (ver "Cambios propuestos"). | RS-38 |
 | A3 | Archivos `.key` | Clave maestra (semilla TOTP) y clave del pepper, en dos archivos. | RS-35 |
-| A4 ⚠ | `SessionStore` de la web | Un ticket por sesión con el usuario, el identificador de sesión y los tokens (access, refresh e ID). **No está decidido si vive en memoria o en disco.** | RS-19, ADR 0002 |
-| A5 ⚠ | Anillos de claves de Data Protection | Las claves que protegen la cookie del servidor de identidad, la de la web, los tokens antiforgery y la marca de `prompt=login` de la POC; según la documentación de ASP.NET Core, también los enlaces de confirmación y restablecimiento de Identity (**por verificar** para .NET 10). **Ningún requisito dice dónde están.** | POC 0001 (comprobación 2) |
-| A6 ⚠ | Claves de firma y cifrado de OpenIddict | Firman los ID tokens y los access tokens. La POC usó claves efímeras. **No está decidido qué se usa en la app.** | POC 0001 (entorno) |
+| A4 ⚠ | `SessionStore` de la web | Un ticket por sesión con el usuario, el identificador de sesión y los tokens (access, refresh e ID). Vive en memoria (RS-19, desde la versión 1.2). | RS-19, ADR 0002 |
+| A5 ⚠ | Anillos de claves de Data Protection | Las claves que protegen la cookie del servidor de identidad, la de la web, los tokens antiforgery y la marca de `prompt=login` de la POC; según la documentación de ASP.NET Core, también los enlaces de confirmación y restablecimiento de Identity (**por verificar** para .NET 10). Efímero, en memoria (RS-57). | POC 0001 (comprobación 2), RS-57 |
+| A6 ⚠ | Claves de firma y cifrado de OpenIddict | Firman los ID tokens y los access tokens. Efímeras en el laboratorio, como en la POC (RS-58). Los access tokens van sin cifrar. | POC 0001 (entorno), RS-58 |
 | A7 | Mailpit | Todos los correos: confirmación, restablecimiento, avisos y el enlace del comando del instructor. | RNF-12, RF-19 |
 | A8 | Logs técnicos | Lo que escribe cada componente. | RS-39, RS-40 |
-| A9 ⚠ | Secreto del cliente OIDC de la web | El secreto con el que la web se presenta en el endpoint de token. **No está decidido dónde se guarda.** | ADR 0001 (cliente confidencial), POC 0001 |
+| A9 ⚠ | Secreto del cliente OIDC de la web | El secreto con el que la web se presenta en el endpoint de token. Fuera de Git (RS-58); el lugar exacto va en el contrato. | ADR 0001 (cliente confidencial), RS-58 |
 
 ### Externos
 
@@ -175,18 +176,18 @@ Nombres de las categorías: **Suplantación** (autenticación), **Manipulación*
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
 | T-01 | L1 | Suplantación | El atacante copió la cookie de la web de `ana` y la usa después de que ella cerró sesión. | RF-21, RS-19 (el ticket se borra del servidor) | US-12 ❌4 | Imprescindible | Cubierta |
-| T-02 | L1 | Suplantación | Con la cookie de `ana` **recién creada** (phishing con proxy), el atacante pide a través de la web USD 2.000 a una cuenta suya. El `auth_time` del inicio de sesión es reciente, y un *step-up* basado solo en `max_age` lo dejaría pasar. | RF-29, RS-14 ("el inicio de sesión no cuenta"), RS-18 | US-19 ❌5 no fija que la sesión sea recién creada | Imprescindible | Hueco de prueba (H-05k) |
+| T-02 | L1 | Suplantación | Con la cookie de `ana` **recién creada** (phishing con proxy), el atacante pide a través de la web USD 2.000 a una cuenta suya. El `auth_time` del inicio de sesión es reciente, y un *step-up* basado solo en `max_age` lo dejaría pasar. | RF-29, RS-14 ("el inicio de sesión no cuenta"), RS-18 | US-19 ❌5, ❌9 | Imprescindible | Cubierta |
 | T-03 | L1 | Suplantación | Con la cookie vigente, el atacante transfiere montos bajo el umbral, hasta USD 1.000 acumulados en 24 horas. | RF-29 (umbral acumulado) | US-19 ❌7 (partir el monto) | Imprescindible | Fuera de alcance: lo que faltaría son los beneficiarios registrados ("Fuera de alcance") |
 | T-04 | L1 | Suplantación | `ana` elimina una passkey o cierra las demás sesiones, pero la sesión robada sigue viva en la web hasta que vence su access token, y en ese tiempo transfiere bajo el umbral. | RS-22, RS-23 ([ADR 0002](adr/0002-logout-propagation.md)) | US-14 ❌5, US-04 punto 4 | Imprescindible | Riesgo aceptado por el ADR 0002. Ventana = vida del access token menos el margen de renovación (1 minuto en el perfil de demostración; el valor normal es la pregunta abierta 7). Se cerraría con RS-24 (Solo documentado). Ver 4.11 |
 | T-05 | L1 | Suplantación | Una sesión olvidada en un equipo compartido sigue abierta horas después. | RS-19 (15 min de inactividad, 8 h de máximo) | US-13 puntos 1 y 2, ❌3 | Imprescindible | Cubierta |
-| T-06 | L1 | Manipulación | **CSRF entre puertos.** La página de ataque, servida en otro puerto de `localhost`, envía un POST de transferencia de USD 50 a `bruno` (o un cierre de sesión) a la web. El navegador agrega la cookie de `ana`, porque la página es *same-site* (RS-43) y SameSite no la frena. Si la web usa componentes interactivos, la variante es abrir el WebSocket del circuito desde la página de ataque. | Ninguno explícito. Que Blazor valide el token antiforgery en los formularios SSR con `UseAntiforgery`, en los endpoints propios y en la conexión interactiva: **por verificar** | — | — | Hueco (H-01) |
-| T-07 | L1 | Manipulación | **Clickjacking.** La página de ataque carga la confirmación de la transferencia en un `iframe` transparente y hace que `ana` pulse "Confirmar". | Ninguno | — | — | Hueco (H-02) |
+| T-06 | L1 | Manipulación | **CSRF entre puertos.** La página de ataque, servida en otro puerto de `localhost`, envía un POST de transferencia de USD 50 a `bruno` (o un cierre de sesión) a la web. El navegador agrega la cookie de `ana`, porque la página es *same-site* (RS-43) y SameSite no la frena. Si la web usa componentes interactivos, la variante es abrir el WebSocket del circuito desde la página de ataque. | RS-53 (token antiforgery; origin en la conexión interactiva). Cómo lo hace Blazor: **por verificar** al implementar | US-18 ❌11 | Imprescindible | Cubierta |
+| T-07 | L1 | Manipulación | **Clickjacking.** La página de ataque carga la confirmación de la transferencia en un `iframe` transparente y hace que `ana` pulse "Confirmar". | RS-54 | US-18 ❌12 | Imprescindible | Cubierta |
 | T-08 | L1 | Manipulación | Un XSS o una extensión en el navegador de `ana` cambia la cuenta de destino o el monto después de que ella se reautenticó. | RS-18 | US-19 ❌6 | Imprescindible | Cubierta |
 | T-09 | L1 | Manipulación | Un doble clic, un reintento o la misma clave de idempotencia con otro monto mueven el dinero dos veces. | RF-28, RS-29 | US-20 ❌3, ❌4, ❌5 | Imprescindible | Cubierta |
 | T-10 | L1 | Elevación de privilegios | XSS almacenado en la descripción de una transferencia: el script corre en la sesión de `bruno` cuando ve su historial y hace peticiones con su cookie. | RS-34 | US-18 ❌9 | Si da el tiempo (igual que RF-31, que crea el campo) | Cubierta |
-| T-11 | L1 | Repudio | `ana` niega haber hecho una transferencia aceptada de USD 2.000 con reautenticación. Hay un movimiento (RS-30), pero la auditoría mínima solo guarda las transferencias **rechazadas**; las aceptadas, la reautenticación y el inicio de sesión exitoso solo están en RS-51. | RS-30, RS-51 | US-23 punto 2 | Si da el tiempo, sobre un flujo Imprescindible | Hueco por coherencia de prioridades (H-03) |
+| T-11 | L1 | Repudio | `ana` niega haber hecho una transferencia aceptada de USD 2.000 con reautenticación. Hay un movimiento (RS-30), pero la auditoría mínima solo guarda las transferencias **rechazadas**; las aceptadas, la reautenticación y el inicio de sesión exitoso solo están en RS-51. | RS-38 (desde la versión 1.2), RS-30 | US-23 punto 1 | Imprescindible | Cubierta |
 | T-12 | L1 | Divulgación | Un XSS o una extensión del navegador lee tokens de la página o del almacenamiento del navegador. | RS-20, RS-21 (BFF: el navegador nunca tiene tokens) | US-12 punto 3 (revisa lo que recibe el navegador) | Imprescindible | Cubierta |
-| T-13 | L1 | Divulgación | Un error muestra al usuario una página con la traza, rutas y consultas SQL. La demostración corre en el entorno de desarrollo, donde ASP.NET Core muestra por defecto la página de excepción del desarrollador. | Ninguno. RS-35 y RS-36 solo cubren el arranque | — | — | Hueco (H-04) |
+| T-13 | L1 | Divulgación | Un error muestra al usuario una página con la traza, rutas y consultas SQL. La demostración corre en el entorno de desarrollo, donde ASP.NET Core muestra por defecto la página de excepción del desarrollador. | RS-56 | US-21 ❌7 | Imprescindible | Cubierta |
 | T-14 | L1 | Elevación de privilegios | La web reenvía a la API cualquier petición del navegador (proxy genérico), así que el navegador elige la operación y la web pone el token. | RS-25 y RS-30: la API valida todo igual. Nota de diseño: la web expone solo las operaciones definidas | US-18 ❌2, ❌3 | Imprescindible | Cubierta |
 
 - **Denegación de servicio:** no aplica en el laboratorio. Los componentes escuchan en `localhost` y hay un solo usuario. Con H-09, nada se publica en la red del aula.
@@ -197,49 +198,49 @@ Nombres de las categorías: **Suplantación** (autenticación), **Manipulación*
 |---|---|---|---|---|---|---|---|
 | T-15 | L2 | Suplantación | El atacante conoce la contraseña de `ana` e intenta entrar sin el TOTP, o abriendo directo una página protegida. | RF-07 | US-01 ❌3 | Imprescindible | Cubierta |
 | T-16 | L2 | Suplantación | Fuerza bruta de códigos TOTP después de acertar la contraseña de `carla`. | RS-04 | US-01 ❌6 | Imprescindible | Cubierta |
-| T-17 | L2 | Suplantación | Fuerza bruta o relleno de credenciales sobre la contraseña. | RS-04 (`lockoutOnFailure: true`) y RF-07 (siempre hace falta el TOTP) | — (US-01 ❌6 prueba el TOTP; US-05 ❌7, la reautenticación) | Imprescindible | Hueco de prueba (H-05a) |
+| T-17 | L2 | Suplantación | Fuerza bruta o relleno de credenciales sobre la contraseña. | RS-04 (`lockoutOnFailure: true`) y RF-07 (siempre hace falta el TOTP) | US-01 ❌9 | Imprescindible | Cubierta |
 | T-18 | L2 | Suplantación | Un phishing con proxy captura un código TOTP de `ana` y lo usa después de ella, dentro de los mismos 30 s. | RS-06 | US-01 ❌4 | Imprescindible | Cubierta |
-| T-19 | L2 | Suplantación | El proxy envía el mismo código TOTP **en paralelo** con la víctima, buscando que el control de un solo uso lea antes de escribir. | RS-06 | — (US-01 ❌4 es secuencial) | Imprescindible | Hueco de prueba (H-05b) |
+| T-19 | L2 | Suplantación | El proxy envía el mismo código TOTP **en paralelo** con la víctima, buscando que el control de un solo uso lea antes de escribir. | RS-06 | US-01 ❌11 (*Si da el tiempo*); el reuso secuencial es US-01 ❌4 | Imprescindible; la prueba en paralelo, Si da el tiempo | Cubierta (prueba Si da el tiempo, decisión del instructor) |
 | T-20 | L2 | Suplantación | Un phishing con proxy retransmite en tiempo real la contraseña y el TOTP, o la reautenticación con contraseña y TOTP. | RS-44 (solo la passkey resiste); RS-06 y RS-14 limitan el daño | — | Solo documentado | Fuera de alcance (RS-44) |
-| T-21 | L2 | Suplantación | **Relay del challenge.** El atacante pide con su propio cliente las opciones de passkey al servidor de identidad (challenge y cookie de estado), hace que `ana` firme ese challenge en su página de otro puerto de `localhost` (RP ID `localhost` válido ahí) y envía la respuesta con un cliente que pone `Origin` igual al de su página. Con la configuración por defecto de Identity, el origin de la respuesta se compara con el header `Origin` de la petición y **se acepta** (POC, sorpresa S2). | RS-12 (`ValidateOrigin` con lista fija) | US-02 ❌5 no exige que el header coincida, así que también pasaría con la configuración por defecto. RS-12 pide la prueba de integración con el header coincidente, pero ninguna historia la tiene | Imprescindible | Hueco de prueba (H-05l) |
+| T-21 | L2 | Suplantación | **Relay del challenge.** El atacante pide con su propio cliente las opciones de passkey al servidor de identidad (challenge y cookie de estado), hace que `ana` firme ese challenge en su página de otro puerto de `localhost` (RP ID `localhost` válido ahí) y envía la respuesta con un cliente que pone `Origin` igual al de su página. Con la configuración por defecto de Identity, el origin de la respuesta se compara con el header `Origin` de la petición y **se acepta** (POC, sorpresa S2). | RS-12 (`ValidateOrigin` con lista fija) | US-02 ❌5 (integración, con el header coincidente) | Imprescindible | Cubierta |
 | T-22 | L2 | Suplantación | La página de ataque en `https://127.0.0.1:<puerto>` pide la passkey. | RS-12 (el RP ID no puede ser una IP) | US-02 ❌6 | Imprescindible | Cubierta |
-| T-23 | L2 | Suplantación | Se reenvía una respuesta de passkey ya usada (*replay*). Según la POC (prueba 3b), Identity guarda el challenge en una cookie. Si se reenvía también esa cookie, el rechazo depende de cómo Identity consume el challenge, no de que el navegador la haya borrado (**por verificar**). Por TLS, quien puede hacerlo es una extensión maliciosa o una prueba de integración, no un proxy. | RS-12 (cada challenge una sola vez) | US-02 ❌4, sin reenviar la cookie de estado | Imprescindible | Hueco de prueba (H-05c, se corre en la POC 0002) |
-| T-24 | L2 | Suplantación | Un autenticador sin verificación de usuario (UV = 0) responde al challenge. | RS-10 | Prueba de integración que exige RS-10 (respuesta construida con UV = 0). US-02 ❌3, tal como está escrito, solo puede mostrar el bloqueo del navegador (POC, S8) | Imprescindible | Cubierta. Ver "Cambios propuestos" (US-02 ❌3) |
-| T-25 | L2 | Suplantación | Una respuesta de passkey con la firma alterada. | Identity verifica la firma con la clave pública guardada (WebAuthn nivel 3, §7.2; **por verificar**: la POC no lo probó). Ningún RS lo dice explícito | US-02 ❌7 | Imprescindible (por el flujo) | Cubierta, si US-02 ❌7 pasa. Ver "Cambios propuestos" (RS-12) |
+| T-23 | L2 | Suplantación | Se reenvía una respuesta de passkey ya usada (*replay*). Según la POC (prueba 3b), Identity guarda el challenge en una cookie. Si se reenvía también esa cookie, el rechazo depende de cómo Identity consume el challenge, no de que el navegador la haya borrado (**por verificar**). Por TLS, quien puede hacerlo es una extensión maliciosa o una prueba de integración, no un proxy. | RS-12 (cada challenge una sola vez) | US-02 ❌8 (integración). Si el *replay* pasa, se documenta como hallazgo | Imprescindible | Cubierta |
+| T-24 | L2 | Suplantación | Un autenticador sin verificación de usuario (UV = 0) responde al challenge. | RS-10 | US-02 ❌3 (E2E: lo bloquea el navegador; integración: el servidor rechaza UV = 0) | Imprescindible | Cubierta |
+| T-25 | L2 | Suplantación | Una respuesta de passkey con la firma alterada. | RS-12 (desde la versión 1.2). Lo implementa Identity (WebAuthn nivel 3, §7.2; **por verificar**: la POC no lo probó) | US-02 ❌7 | Imprescindible | Cubierta |
 | T-26 | L2 | Suplantación | Alguien que vio un código TOTP o un código de recuperación de `ana` se reautentica solo con él. | RF-20, RS-15 | US-05 ❌5, US-07 ❌7 | Imprescindible | Cubierta |
 | T-27 | L2 | Suplantación | El atacante controla el buzón de `ana` y restablece la contraseña solo con el enlace. | RF-18, RS-31 | US-10 ❌4, ❌5, ❌6 | Si da el tiempo (igual que el flujo) | Cubierta |
 | T-28 | L2 | Suplantación | Una cuenta como la de `dora` (contraseña sin TOTP): quien conoce la contraseña asocia su propio TOTP. | RS-52 | — | Solo documentado | Fuera de alcance (RS-52) |
-| T-29 | L2 | Suplantación | **Open redirect.** El atacante envía un enlace al servidor de identidad real con `ReturnUrl=https://sitio-falso`; después del inicio de sesión, `ana` termina en el sitio falso, que le pide "otra vez" el TOTP. Las mismas variantes: el `returnUrl` de los endpoints de inicio y cierre de sesión de la web, y `post_logout_redirect_uri` en `/connect/endsession`. | Que la plantilla de Identity solo redirija a rutas locales, y que OpenIddict solo acepte URIs de cierre registradas: **por verificar**. RF-09 obliga a tocar esa URL en `LoginWith2fa` | — | Imprescindible (RF-06, RF-21) | Hueco de prueba (H-05f) |
-| T-30 | L2 | Suplantación | Se roba o se inyecta un código de autorización: el atacante cambia `redirect_uri`, o fuerza PKCE `plain`, que el discovery de OpenIddict anuncia (POC, sorpresa S11). | RS-20 (PKCE). Que OpenIddict compare `redirect_uri` exacta con la del cliente registrado: **por verificar**. Limitar a `S256`: pendiente (S11) | — | Imprescindible | Hueco (H-06) |
-| T-31 | L2 | Suplantación | **CSRF de inicio de sesión.** El atacante hace que el navegador de `ana` termine en `/signin-oidc` con un código del atacante, y `ana` opera en la cuenta del atacante sin darse cuenta. | El handler OIDC usa cookies de correlación y de nonce (POC, comprobación 3); que con ellas, `state` y PKCE rechace el callback: **por verificar**. Ningún RS lo dice | — | Imprescindible (RF-06) | Hueco de prueba (H-05i) |
-| T-32 | L2 | Manipulación | CSRF o clickjacking contra las páginas de gestión de la cuenta en el servidor de identidad (renombrar o eliminar una passkey, cerrar sesión), desde la página de ataque *same-site*. | RS-14 frena lo sensible (agregar o eliminar exige reautenticación). La plantilla usa una cookie antiforgery (`__Host-poc-idp-af` en la POC) y la POC dice que el token antiforgery frena el envío desde otro origin (§3); que cubra todas las páginas: **por verificar** | — | — | Hueco (H-01, H-02) |
+| T-29 | L2 | Suplantación | **Open redirect.** El atacante envía un enlace al servidor de identidad real con `ReturnUrl=https://sitio-falso`; después del inicio de sesión, `ana` termina en el sitio falso, que le pide "otra vez" el TOTP. Las mismas variantes: el `returnUrl` de los endpoints de inicio y cierre de sesión de la web, y `post_logout_redirect_uri` en `/connect/endsession`. | Que la plantilla de Identity solo redirija a rutas locales, y que OpenIddict solo acepte URIs de cierre registradas: **por verificar**. RF-09 obliga a tocar esa URL en `LoginWith2fa` | US-01 ❌10, US-12 ❌6 | Imprescindible (RF-06, RF-21) | Cubierta |
+| T-30 | L2 | Suplantación | Se roba o se inyecta un código de autorización: el atacante cambia `redirect_uri`, o fuerza PKCE `plain`, que el discovery de OpenIddict anuncia (POC, sorpresa S11). | RS-58 (URIs exactas, solo `S256`, PKCE) | — (decisión del instructor) | Imprescindible | Control sin prueba |
+| T-31 | L2 | Suplantación | **CSRF de inicio de sesión.** El atacante hace que el navegador de `ana` termine en `/signin-oidc` con un código del atacante, y `ana` opera en la cuenta del atacante sin darse cuenta. | El handler OIDC usa cookies de correlación y de nonce (POC, comprobación 3); que con ellas, `state` y PKCE rechace el callback: **por verificar**. Ningún RS lo dice | — (decisión del instructor: lo cubre el framework) | Imprescindible (RF-06) | Control sin prueba |
+| T-32 | L2 | Manipulación | CSRF o clickjacking contra las páginas de gestión de la cuenta en el servidor de identidad (renombrar o eliminar una passkey, cerrar sesión), desde la página de ataque *same-site*. | RS-53, RS-54; RS-14 frena lo sensible | US-18 ❌11, ❌12 (sobre la web; las páginas del servidor de identidad usan el mismo mecanismo) | Imprescindible | Cubierta |
 | T-33 | L2 | Manipulación | `dora` intenta saltarse la activación del TOTP abriendo directo una página, o volviendo a la web. | RF-12 | US-24 ❌5, ❌6 | Imprescindible | Cubierta |
-| T-34 | L2 | Manipulación | La web pide `prompt=login`, pero el atacante vuelve directo a `/connect/authorize` sin autenticarse, o manipula la marca de la hora del desafío para recibir un código con un `auth_time` viejo. | RS-14 (verificación estricta con marca protegida, POC 2) | — (US-05 punto 4 prueba la validación de `auth_time` en la **web**, no el endpoint `/connect/authorize`; la POC lo probó, pero su código es desechable) | Imprescindible | Hueco de prueba (H-05e) |
+| T-34 | L2 | Manipulación | La web pide `prompt=login`, pero el atacante vuelve directo a `/connect/authorize` sin autenticarse, o manipula la marca de la hora del desafío para recibir un código con un `auth_time` viejo. | RS-14 (verificación estricta con marca protegida, POC 2) | US-05 ❌8 | Imprescindible | Cubierta |
 | T-35 | L2 | Repudio | `ana` niega haber agregado una passkey o cambiado su contraseña. | RS-16, RS-38 | US-23 punto 1 y ❌3 | Imprescindible | Cubierta |
 | T-36 | L2 | Divulgación | La clave TOTP o la URI `otpauth://` quedan en la caché del navegador, en un log o en una URL. | RS-08, RS-39 | US-24 ❌7, US-06 ❌6 | Imprescindible | Cubierta |
 | T-37 | L2 | Divulgación | Los códigos de recuperación se muestran otra vez al recargar. | RF-12 | US-24 ❌8 | Imprescindible | Cubierta |
 | T-38 | L2 | Divulgación | El registro y "Olvidé mi contraseña" revelan qué correos tienen cuenta. | RS-31, RS-32 | US-09 ❌3, US-10 ❌3 | Si da el tiempo (igual que los flujos) | Cubierta. El tiempo de respuesta es la pregunta abierta 13 |
-| T-39 | L2 | Divulgación | El inicio de sesión revela qué correos existen: el mensaje de bloqueo solo aparecería en cuentas reales, y con un usuario que no existe Identity no calcularía PBKDF2, así que respondería más rápido (los dos, **por verificar**). | Ninguno | — | — | Hueco (H-11) |
-| T-40 | L2 | Denegación de servicio | Quien conoce el correo de `ana` escribe contraseñas incorrectas hasta bloquearla, una y otra vez. Es el costo de RS-04. Si el bloqueo de Identity también frena el inicio de sesión con passkey: **por verificar**. | Ninguno | — | — | Hueco (H-10) |
+| T-39 | L2 | Divulgación | El inicio de sesión revela qué correos existen: el mensaje de bloqueo solo aparecería en cuentas reales, y con un usuario que no existe Identity no calcularía PBKDF2, así que respondería más rápido (los dos, **por verificar**). | RS-60 | — | Solo documentado | Fuera de alcance (RS-60) |
+| T-40 | L2 | Denegación de servicio | Quien conoce el correo de `ana` escribe contraseñas incorrectas hasta bloquearla, una y otra vez. Es el costo de RS-04. Si el bloqueo de Identity también frena el inicio de sesión con passkey: **por verificar**. | RS-59 | — | Solo documentado | Fuera de alcance (RS-59) |
 | T-41 | L2 | Denegación de servicio | Alguien llena la base de passkeys de un usuario. | RS-13 (máximo 10) | US-03 ❌8 | Imprescindible | Cubierta |
 | T-42 | L2 | Elevación de privilegios | Desactivar el TOTP para dejar un camino solo con contraseña. | RF-16 | US-06 ❌5 | Imprescindible | Cubierta |
 | T-43 | L2 | Elevación de privilegios | Con la sesión de `ana` recién robada, el atacante agrega su propia passkey sin reautenticarse, o con una reautenticación vencida o ya usada. | RS-14 | US-03 ❌5, ❌6, ❌7 | Imprescindible | Cubierta |
-| T-44 | L2 | Elevación de privilegios | La misma reautenticación usada **en paralelo** para dos acciones (dos passkeys, o dos transferencias altas). | RS-14 (sirve para una sola acción) | — (US-03 ❌7 y US-19 ❌8 son secuenciales) | Imprescindible | Hueco de prueba (H-05d) |
+| T-44 | L2 | Elevación de privilegios | La misma reautenticación usada **en paralelo** para dos acciones (dos passkeys, o dos transferencias altas). | RS-14 (sirve para una sola acción) | US-03 ❌10, US-19 ❌11 (*Si da el tiempo*); los secuenciales son US-03 ❌7 y US-19 ❌8 | Imprescindible; la prueba en paralelo, Si da el tiempo | Cubierta (prueba Si da el tiempo, decisión del instructor) |
 | T-45 | L2 | Elevación de privilegios | `ana` elimina una passkey de `bruno` cambiando el id en la petición. | RF-10 | US-04 ❌5 | Imprescindible | Cubierta |
 | T-46 | L2 | Elevación de privilegios | XSS con el nombre de una passkey en la lista. | RS-13 | US-03 ❌9 | Imprescindible | Cubierta |
-| T-90 | L2 | Elevación de privilegios | **`auth_time` que avanza solo.** Con `ValidationInterval = 0`, `SecurityStampValidator` crea un principal nuevo en cada petición, pierde `amr` y reinicia `IssuedUtc` (POC, sorpresas S1 y S3). Si `auth_time` se perdiera o saliera de `IssuedUtc`, una sesión robada parecería "recién autenticada" en cada petición y pasaría `max_age`. Si `amr` queda en `pwd`, la auditoría y la web registran mal el método. | RS-14 (`auth_time` como claim, no de `IssuedUtc`), RS-22 (`OnRefreshingPrincipal` conserva `amr` y `auth_time`) | — (US-02 punto 2 pide que la web sepa el método, sin fijar el valor ni la persistencia) | Imprescindible | Hueco de prueba (H-05m) |
+| T-90 | L2 | Elevación de privilegios | **`auth_time` que avanza solo.** Con `ValidationInterval = 0`, `SecurityStampValidator` crea un principal nuevo en cada petición, pierde `amr` y reinicia `IssuedUtc` (POC, sorpresas S1 y S3). Si `auth_time` se perdiera o saliera de `IssuedUtc`, una sesión robada parecería "recién autenticada" en cada petición y pasaría `max_age`. Si `amr` queda en `pwd`, la auditoría y la web registran mal el método. | RS-14 (`auth_time` como claim, no de `IssuedUtc`), RS-22 (`OnRefreshingPrincipal` conserva `amr` y `auth_time`) | US-05 ❌9 | Imprescindible | Cubierta |
 
 ### 4.3 L3 · Web → servidor de identidad
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-47 | L3 | Suplantación | Otro proceso se presenta en el endpoint de token como la web, con su `client_id` y su secreto. | Cliente confidencial con PKCE (RS-20). Dónde vive el secreto: no decidido (A9) | — | — | Hueco (H-06) |
+| T-47 | L3 | Suplantación | Otro proceso se presenta en el endpoint de token como la web, con su `client_id` y su secreto. | RS-58 (secreto fuera de Git) | — (decisión del instructor) | Imprescindible | Control sin prueba |
 | T-48 | L3 | Suplantación | Un refresh token de una sesión cerrada se usa en el servidor de identidad. | RF-21, RS-23 | US-12 ❌5 | Imprescindible | Cubierta |
-| T-91 | L3 | Suplantación | La web acepta un ID token inválido: firmado por otra clave, de otro emisor, para otra audiencia, vencido o con otro `nonce`. | Lo valida el handler OIDC de Microsoft (framework; **por verificar** qué valida con la configuración del proyecto). Ningún RS lo dice | — | Imprescindible (RF-06) | Hueco de prueba (H-05p) |
+| T-91 | L3 | Suplantación | La web acepta un ID token inválido: firmado por otra clave, de otro emisor, para otra audiencia, vencido o con otro `nonce`. | Lo valida el handler OIDC de Microsoft (framework; **por verificar** qué valida con la configuración del proyecto). Ningún RS lo dice | — (decisión del instructor: lo cubre el framework) | Imprescindible (RF-06) | Control sin prueba |
 | T-49 | L3 | Elevación de privilegios | La web renueva con el refresh token, o con la sesión del servidor de identidad, y obtiene una sesión más larga que la de la web. | RS-19 | US-13 ❌3 | Imprescindible | Cubierta |
-| T-50 | L3 | Manipulación | "Cerrar las demás" o un cambio de credenciales revoca **todos** los refresh tokens del usuario, también el de la sesión actual, o no revoca ninguno. OpenIddict 7.10.0 no tiene `sid`, y `RevokeBySubjectAsync` revoca todos los tokens del usuario (POC, comprobación 4). En el primer caso la sesión actual cae en la web en la siguiente renovación; en el segundo, las demás siguen hasta 8 horas en la web. | RS-22 ("mantienen la actual"), RS-23. Mecanismo: no decidido | US-14 ❌5 prueba que la otra sesión cae, pero ningún caso prueba que la actual sobrevive a la renovación | Pendiente de la POC 0002 | Hueco (H-16) |
-| T-51 | L3 | Divulgación | Al fallar la renovación, la web escribe en el log el refresh token o la respuesta del servidor de identidad. | RS-39, ADR 0002 (se registra el motivo, nunca el token) | US-23 ❌4, si su recorrido incluye una renovación fallida con `invalid_grant` (H-05s) | Imprescindible | Cubierta, con la precisión de H-05s |
-| T-52 | L3 | Elevación de privilegios | El cliente de la web está registrado con más permisos de los que usa (otros grant types, scopes de más, URIs comodín). | Ninguno todavía: es el contrato del paso 5 | — | — | Hueco (H-06) |
+| T-50 | L3 | Manipulación | "Cerrar las demás" o un cambio de credenciales revoca **todos** los refresh tokens del usuario, también el de la sesión actual, o no revoca ninguno. OpenIddict 7.10.0 no tiene `sid`, y `RevokeBySubjectAsync` revoca todos los tokens del usuario (POC, comprobación 4). En el primer caso la sesión actual cae en la web en la siguiente renovación; en el segundo, las demás siguen hasta 8 horas en la web. | RS-22 (desde la versión 1.2: se revocan los refresh tokens de todas las sesiones) | US-14 punto 2, ❌5 | Imprescindible | Fuera de alcance: limitación documentada en RS-22 (la sesión actual de la web también vuelve a pasar por el servidor de identidad) |
+| T-51 | L3 | Divulgación | Al fallar la renovación, la web escribe en el log el refresh token o la respuesta del servidor de identidad. | RS-39, ADR 0002 (se registra el motivo, nunca el token) | US-23 ❌4 | Imprescindible | Cubierta |
+| T-52 | L3 | Elevación de privilegios | El cliente de la web está registrado con más permisos de los que usa (otros grant types, scopes de más, URIs comodín). | RS-58 (solo los grant types y scopes que usa) | — (decisión del instructor) | Imprescindible | Control sin prueba |
 
 - **Repudio:** no aplica. Es un canal entre dos componentes propios; los eventos que importan se auditan en los extremos (RS-38, RS-51).
 - **Denegación de servicio:** no aplica como amenaza. Si el servidor de identidad no responde, la renovación falla y la web cierra la sesión: falla cerrada (ADR 0002).
@@ -248,11 +249,11 @@ Nombres de las categorías: **Suplantación** (autenticación), **Manipulación*
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-53 | L4, L10 | Suplantación | Se llama a la API con un token vencido, de otro emisor, con otra audiencia (un ID token, o un token de otro recurso), sin el scope, con la firma alterada o con `alg: none`. | RS-20 | — | Imprescindible | Hueco de prueba (H-05g) |
-| T-89 | L3, L4 | Elevación de privilegios | **Reautenticación con otra cuenta.** Con la cookie robada de `ana`, el atacante pide USD 2.000; la web lo manda a `/connect/authorize` con `prompt=login` y él se autentica con **su propia** cuenta de CryptoLab. Recibe un ID token con un `auth_time` reciente pero con otro `sub`. Si la web solo valida `auth_time`, o la API acepta una marca de "reautenticado" que pone la web, el *step-up* se salta. Lo mismo con una prueba de reautenticación falsificada o de otra transferencia. | RS-14 (valida `auth_time`, nada sobre `sub`), RS-18 (liga la reautenticación a la operación, no al usuario). Cómo verifica la API la prueba: pregunta abierta 12 | — (US-05 punto 4 y US-19 ❌6 no lo cubren) | Imprescindible | Hueco (H-17) |
+| T-53 | L4, L10 | Suplantación | Se llama a la API con un token vencido, de otro emisor, con otra audiencia (un ID token, o un token de otro recurso), sin el scope, con la firma alterada o con `alg: none`. | RS-20 | US-18 ❌10 | Imprescindible | Cubierta |
+| T-89 | L3, L4 | Elevación de privilegios | **Reautenticación con otra cuenta.** Con la cookie robada de `ana`, el atacante pide USD 2.000; la web lo manda a `/connect/authorize` con `prompt=login` y él se autentica con **su propia** cuenta de CryptoLab. Recibe un ID token con un `auth_time` reciente pero con otro `sub`. Si la web solo valida `auth_time`, o la API acepta una marca de "reautenticado" que pone la web, el *step-up* se salta. Lo mismo con una prueba de reautenticación falsificada o de otra transferencia. | RS-14 (desde la versión 1.2: la web compara el `sub` y la API verifica la prueba) | US-19 ❌10 (E2E) | Imprescindible | Cubierta |
 | T-54 | L4 | Elevación de privilegios | Con la sesión de `ana`, se transfiere desde una cuenta de `bruno` cambiando el id de la cuenta de origen en la petición a la web (o, en la prueba de integración, con el token de `ana` directo a la API). | RS-25 | US-18 ❌2 | Imprescindible | Cubierta |
 | T-55 | L4 | Manipulación | Una petición con datos que la interfaz no deja enviar: monto 0, negativo, con 3 decimales, `1e5`, desbordado, o la misma cuenta como origen y destino. | RS-25, RS-26 | US-18 ❌3, ❌4, ❌5; US-17 ❌3 | Imprescindible | Cubierta |
-| T-56 | L4 | Manipulación | Transferencias que superan el límite por operación, el diario (USD 6.000 y después tres de USD 4.000) o la ventana móvil (a las 23:59 y otra vez a las 00:01). | RS-27 | US-18 ❌6 (por operación). El diario y la ventana móvil solo tienen la prueba en paralelo, US-20 ❌7. US-18 ❌7 y US-17 ❌2 son de saldo | Imprescindible | Hueco de prueba (H-05n) |
+| T-56 | L4 | Manipulación | Transferencias que superan el límite por operación, el diario (USD 6.000 y después tres de USD 4.000) o la ventana móvil (a las 23:59 y otra vez a las 00:01). | RS-27 | US-18 ❌6, ❌13; US-20 ❌7 | Imprescindible | Cubierta |
 | T-57 | L4 | Manipulación | Carreras: 10 transferencias en paralelo contra un saldo de USD 100, contra el límite diario o contra el umbral de reautenticación. | RS-28 | US-20 ❌6, ❌7, ❌8 | Imprescindible | Cubierta |
 | T-58 | L4 | Manipulación | Una petición directa para editar o borrar un movimiento. | RS-30 | US-16 ❌4 | Imprescindible | Cubierta |
 | T-59 | L4 | Repudio | Una transferencia rechazada (también sobre una cuenta ajena) no deja rastro. | RS-38 | US-23 punto 1 | Imprescindible | Cubierta. Las aceptadas: T-11 |
@@ -266,7 +267,7 @@ Nombres de las categorías: **Suplantación** (autenticación), **Manipulación*
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-63 | L5 | Suplantación, Manipulación | La API toma las claves públicas de otro emisor (autoridad mal configurada), o recibe un JWKS alterado, y acepta tokens firmados por el atacante. | RS-20 (valida `iss` y firma); HTTPS en L5. Que el handler JWT exija HTTPS para los metadatos por defecto: **por verificar** | — (la cubriría la prueba de "otro emisor" de H-05g) | Imprescindible | Hueco de prueba (H-05g) |
+| T-63 | L5 | Suplantación, Manipulación | La API toma las claves públicas de otro emisor (autoridad mal configurada), o recibe un JWKS alterado, y acepta tokens firmados por el atacante. | RS-20 (valida `iss` y firma); HTTPS en L5. Que el handler JWT exija HTTPS para los metadatos por defecto: **por verificar** | US-18 ❌10 (otro emisor) | Imprescindible | Cubierta |
 
 - **Repudio:** no aplica. Es una lectura de metadatos públicos, sin acción de un usuario.
 - **Divulgación:** no aplica. Solo cruzan metadatos y claves públicas.
@@ -288,10 +289,10 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 | T-64 | A1 | Divulgación | Con una copia de la base sin el archivo del pepper, el atacante prueba un diccionario contra los hashes. | RS-02, RS-03, RS-35 | US-22 ❌2 | Imprescindible | Cubierta |
 | T-65 | A1 | Divulgación | Con una copia de la base, el atacante lee las semillas TOTP y genera códigos. | RS-07 | US-22 punto 1 (inspección de la base) | Imprescindible | Cubierta |
 | T-66 | A1 | Divulgación | Con una copia de la base, el atacante usa los códigos de recuperación. | RS-09 | US-24 punto 4 | Imprescindible | Cubierta |
-| T-93 | A1 | Divulgación | Con una copia de la base, el atacante lee las entradas de tokens de OpenIddict y encuentra refresh tokens, códigos de autorización o su contenido. Qué guarda OpenIddict 7.10.0 en esas tablas: **por verificar**. | Ninguno | — | — | Hueco (H-06) |
+| T-93 | A1 | Divulgación | Con una copia de la base, el atacante lee las entradas de tokens de OpenIddict y encuentra refresh tokens, códigos de autorización o su contenido. Qué guarda OpenIddict 7.10.0 en esas tablas: **por verificar**. | Ninguno | — | — | Hueco (pregunta abierta 19 de los requisitos) |
 | T-67 | A1 | Manipulación | Con escritura en la base, el atacante copia el hash cifrado de `ana` a la fila de `bruno` y entra como `bruno` con la contraseña de `ana`. | RS-03 (el id del usuario es el dato asociado) | US-22 ❌3 | Imprescindible | Cubierta |
-| T-68 | A1 | Manipulación | Con escritura en la base, el atacante copia la semilla cifrada de un usuario suyo a la fila de `ana` para generar sus códigos. | RS-07 (el id del usuario es el dato asociado) | — | Imprescindible | Hueco de prueba (H-05j) |
-| T-69 | A1, A2 | Elevación de privilegios | Con escritura en la base, el atacante agrega la clave pública de su propia passkey a la fila de `ana`, o cambia un saldo. El cifrado protege la lectura, no la escritura. | Ninguno | — | — | Hueco (H-12) |
+| T-68 | A1 | Manipulación | Con escritura en la base, el atacante copia la semilla cifrada de un usuario suyo a la fila de `ana` para generar sus códigos. | RS-07 (el id del usuario es el dato asociado) | US-22 ❌10 | Imprescindible | Cubierta |
+| T-69 | A1, A2 | Elevación de privilegios | Con escritura en la base, el atacante agrega la clave pública de su propia passkey a la fila de `ana`, o cambia un saldo. El cifrado protege la lectura, no la escritura. | RS-61 | — | Solo documentado | Fuera de alcance (RS-61) |
 | T-70 | A1, A2 | Repudio | Con acceso directo a la base, alguien edita o borra filas de la auditoría. | RS-46 | — | Solo documentado | Fuera de alcance (RS-46) |
 | T-71 | A1 | Divulgación | Un respaldo de la base se filtra **junto con** el archivo `.key`. | RS-47 | — | Solo documentado | Fuera de alcance (RS-47) |
 
@@ -302,14 +303,14 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-72 | A3 | Divulgación | Un archivo `.key` se sube a Git por error. | RS-35 (`.gitignore` excluye `*.key`). Gitleaks es un control candidato del plan maestro (§9, "pendientes de POC"); que detecte un `.key` con bytes aleatorios: **por verificar** | — | Imprescindible | Hueco de prueba (H-05r) |
-| T-73 | A3 | Divulgación | **Otro usuario de la Mac** lee el archivo `.key`. La limitación de RS-35 es que la clave y la base comparten la cuenta del instructor (TM-S2); contra otro usuario, el control es el permiso `600`. | RS-35 (permisos `600`; en Windows, ACL solo del dueño, ver "Windows" en la sección 6) | — | Imprescindible | Hueco de prueba (H-05o) |
+| T-72 | A3 | Divulgación | Un archivo `.key` se sube a Git por error. | RS-35 (`.gitignore` excluye `*.key`) | US-22 ❌13 | Imprescindible | Cubierta |
+| T-73 | A3 | Divulgación | **Otro usuario de la Mac** lee el archivo `.key`. La limitación de RS-35 es que la clave y la base comparten la cuenta del instructor (TM-S2); contra otro usuario, el control es el permiso `600`. | RS-35 (`600` en macOS y Linux; en Windows, limitación documentada) | US-22 ❌11 (macOS y Linux) | Imprescindible | Cubierta (en Windows, fuera de alcance por RS-35) |
 | T-74 | A3 | Denegación de servicio, Manipulación | Falta un archivo `.key` o una versión de clave, o alguien lo reemplaza. La app genera una clave nueva en silencio y deja ilegibles las semillas y los hashes. | RS-35, RS-36 (no arranca y nunca genera una clave) | US-22 ❌6, ❌8, ❌9 | Imprescindible (RS-35); Si da el tiempo (RS-36) | Cubierta |
-| T-92 | L8, A3 | Manipulación, Denegación de servicio | El comando que genera las claves **sobrescribe** un `.key` existente (todas las semillas y los hashes quedan ilegibles) o lo crea con permisos abiertos. | RS-35 (permisos `600`; la app no genera claves). Nada dice qué hace la herramienta si el archivo ya existe | — | Imprescindible | Hueco de prueba (H-05q) |
-| T-75 | A4 | Divulgación | El `SessionStore` se persiste en disco con los refresh tokens en claro, y una copia de ese archivo da sesiones válidas sin credenciales. | Ninguno: la ubicación del `SessionStore` no está decidida | — | — | Hueco (H-08) |
-| T-76 | A5 | Elevación de privilegios | Con el anillo de claves de Data Protection del servidor de identidad, el atacante fabrica una cookie de Identity de `ana` con `auth_time` reciente y `amr` de passkey: entra y pasa la reautenticación sin credenciales. Que también fabrique enlaces de restablecimiento con el sello de A1, y que en macOS y Linux el anillo se guarde por defecto en el perfil del usuario y sin cifrar: **por verificar**. | Ninguno | — | — | Hueco (H-07) |
-| T-77 | A6 | Elevación de privilegios | Con la clave de firma de OpenIddict, el atacante firma access tokens de cualquier usuario y la API los acepta. | Ninguno: no está decidido qué claves usa la app (la POC usó claves efímeras) | — | — | Hueco (H-06) |
-| T-78 | A9 | Suplantación | El secreto del cliente de la web queda en `appsettings.json` y termina en Git. | Ninguno | — | — | Hueco (H-06) |
+| T-92 | L8, A3 | Manipulación, Denegación de servicio | El comando que genera las claves **sobrescribe** un `.key` existente (todas las semillas y los hashes quedan ilegibles) o lo crea con permisos abiertos. | RS-35 (desde la versión 1.2: la herramienta no sobrescribe y crea con `600`) | US-22 ❌12 | Imprescindible | Cubierta |
+| T-75 | A4 | Divulgación | El `SessionStore` se persiste en disco con los refresh tokens en claro, y una copia de ese archivo da sesiones válidas sin credenciales. | RS-19 (`SessionStore` en memoria) | — (decisión del instructor) | Imprescindible | Control sin prueba |
+| T-76 | A5 | Elevación de privilegios | Con el anillo de claves de Data Protection del servidor de identidad, el atacante fabrica una cookie de Identity de `ana` con `auth_time` reciente y `amr` de passkey: entra y pasa la reautenticación sin credenciales. Que también fabrique enlaces de restablecimiento con el sello de A1, y que en macOS y Linux el anillo se guarde por defecto en el perfil del usuario y sin cifrar: **por verificar**. | RS-57 (anillo efímero: no hay claves de Data Protection en disco) | — (decisión del instructor) | Imprescindible | Control sin prueba |
+| T-77 | A6 | Elevación de privilegios | Con la clave de firma de OpenIddict, el atacante firma access tokens de cualquier usuario y la API los acepta. | RS-58 (claves efímeras) | — (decisión del instructor) | Imprescindible | Control sin prueba |
+| T-78 | A9 | Suplantación | El secreto del cliente de la web queda en `appsettings.json` y termina en Git. | RS-58 (secreto fuera de Git) | — (decisión del instructor) | Imprescindible | Control sin prueba |
 
 - **A3, Suplantación:** no aplica: el archivo no identifica a nadie. **Repudio:** las rotaciones quedan en la auditoría (RS-37, RS-51). **Elevación:** queda dentro de la divulgación: quien lee la clave obtiene lo que protege (T-71).
 - **A4, Suplantación y Elevación:** quedan dentro de T-75 (un ticket copiado es una sesión). **Manipulación:** alterar un ticket en memoria exige la cuenta del instructor (TM-S2). **Repudio:** no aplica. **Denegación de servicio:** un `SessionStore` en memoria que crece sin límite; no aplica en el laboratorio porque crear una sesión exige iniciar sesión.
@@ -321,8 +322,8 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-79 | A7, L10 | Divulgación, Elevación de privilegios | Un compañero en la red del aula abre la interfaz de Mailpit y usa el enlace del comando del instructor (RF-19), que no pide un segundo factor, para tomar la cuenta de `carla`. También lee los enlaces de restablecimiento (estos sí piden un segundo factor, RS-31). Que Docker publique los puertos en todas las interfaces si no se indica la IP: **por verificar** en la documentación de Docker ("Port publishing"). | RNF-12 dice que el correo no sale de la máquina, pero no limita quién lo lee | — | — | Hueco (H-09) |
-| T-94 | A7, L10 | Manipulación | Desde la misma interfaz sin autenticación, alguien borra o marca como leídos los correos (por ejemplo, el aviso de un código de recuperación usado), o lee los de otra persona del curso. | Ninguno | — | — | Hueco (H-09) |
+| T-79 | A7, L10 | Divulgación, Elevación de privilegios | Un compañero en la red del aula abre la interfaz de Mailpit y usa el enlace del comando del instructor (RF-19), que no pide un segundo factor, para tomar la cuenta de `carla`. También lee los enlaces de restablecimiento (estos sí piden un segundo factor, RS-31). Que Docker publique los puertos en todas las interfaces si no se indica la IP: **por verificar** en la documentación de Docker ("Port publishing"). | RNF-10 (puertos solo en `127.0.0.1`) | — (decisión del instructor: el script no lo comprueba) | Imprescindible | Control sin prueba |
+| T-94 | A7, L10 | Manipulación | Desde la misma interfaz sin autenticación, alguien borra o marca como leídos los correos (por ejemplo, el aviso de un código de recuperación usado), o lee los de otra persona del curso. | RNF-10 (puertos solo en `127.0.0.1`) | — (decisión del instructor: el script no lo comprueba) | Imprescindible | Control sin prueba |
 | T-80 | A7 | Divulgación | Los enlaces y tokens de los correos terminan en los logs de la app. | RS-39 | US-23 ❌4 | Imprescindible | Cubierta |
 | T-81 | L7 | Divulgación | Un correo de la app sale a internet. | RNF-12 | US-21 ❌5 | Imprescindible | Cubierta |
 
@@ -337,8 +338,8 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 | T-83 | A8 | Manipulación | Un User-Agent con saltos de línea crea líneas falsas en el log. | RS-40 | US-23 ❌5 | Imprescindible | Cubierta |
 | T-84 | L8 | Divulgación | El comando del instructor fija o muestra una contraseña o una semilla. | RF-19 | US-11 ❌2 | Si da el tiempo (igual que RF-19) | Cubierta |
 | T-85 | L8 | Manipulación | Una rotación se corta a la mitad y retira la versión anterior con datos cifrados todavía con ella. | RS-37 | US-22 ❌7 | Si da el tiempo | Cubierta |
-| T-86 | L8 | Elevación de privilegios | El *seed* de desarrollo, con contraseñas conocidas y secretos TOTP fijos, se carga fuera del entorno de desarrollo; por ejemplo, un estudiante publica la app a partir del repositorio que recibe. | RF-01 (solo en desarrollo) | — | Imprescindible | Hueco de prueba (H-05h) |
-| T-87 | L9 | Suplantación | El atacante toma la cuenta de Apple de `ana` y su passkey sincronizada aparece en un dispositivo suyo. | RF-10 (eliminar la passkey), RS-22 | US-04 punto 2 | — | Hueco (H-13) |
+| T-86 | L8 | Elevación de privilegios | El *seed* de desarrollo, con contraseñas conocidas y secretos TOTP fijos, se carga fuera del entorno de desarrollo; por ejemplo, un estudiante publica la app a partir del repositorio que recibe. | RF-01 (solo en desarrollo) | US-21 ❌6 | Imprescindible | Cubierta |
+| T-87 | L9 | Suplantación | El atacante toma la cuenta de Apple de `ana` y su passkey sincronizada aparece en un dispositivo suyo. | RS-62 | — | Solo documentado | Fuera de alcance (RS-62) |
 | T-88 | L9 | Manipulación | Un autenticador declara ser otro modelo con un AAGUID falso para parecer confiable. | RS-11 (sin atestación); RF-11 (el nombre es solo una sugerencia, nunca un control) | — | Imprescindible | Fuera de alcance: la atestación está en "Fuera de alcance" |
 
 - **A8, Suplantación:** no aplica: el log no autentica a nadie; un evento falso queda dentro de T-83. **Repudio:** el log técnico no es la auditoría (RS-38); su edición directa es la misma limitación de RS-46. **Denegación de servicio:** llenar el disco con logs exige peticiones en volumen; no aplica en el laboratorio (sección 4.1). **Elevación:** no aplica: lo que da privilegios es un secreto filtrado, y eso es T-82.
@@ -353,8 +354,8 @@ El ADR 0002 se aceptó el 2026-11-30. El análisis del cierre de sesión parte d
 | Evento | Qué pasa en el servidor de identidad | Qué pasa en la web | Requisito |
 |---|---|---|---|
 | "Cerrar sesión" (RF-21) | RP-Initiated Logout en `/connect/endsession`: se cierra la sesión de Identity en ese dispositivo y se revocan los refresh tokens de esa sesión. | La web borra el ticket del `SessionStore` y su cookie. | RF-21, RS-19 |
-| Cambio de credenciales o "cerrar las demás" | `UpdateSecurityStampAsync`; las demás sesiones de Identity caen en su siguiente petición (`ValidationInterval = 0`); la actual se renueva con `RefreshSignInAsync`. Se deben revocar los refresh tokens de las demás sesiones y no los de la actual: **el mecanismo depende de la POC 0002** (T-50, H-16). Plan B: se revocan todas y la sesión actual se reautentica. | Las demás sesiones de la web siguen hasta que vence su access token; la renovación falla con `invalid_grant` y la web borra su cookie con `SignOutAsync`. | RS-22, RS-23 |
-| Restablecer la contraseña, comando del instructor | Igual, sin excepción para la sesión actual (aquí sí sirve revocar todo con `RevokeBySubjectAsync`). | Igual: todas caen al fallar la renovación. | RS-22, RS-31, RF-19 |
+| Cambio de credenciales o "cerrar las demás" | `UpdateSecurityStampAsync`; las demás sesiones de Identity caen en su siguiente petición (`ValidationInterval = 0`); la actual se renueva con `RefreshSignInAsync`. Se revocan los refresh tokens de **todas** las sesiones del usuario, también los de la actual (`RevokeBySubjectAsync`), porque sin `sid` no se pueden separar (limitación de RS-22). | Todas las sesiones de la web, también la actual, caen cuando vence su access token: la renovación falla con `invalid_grant` y la web borra su cookie con `SignOutAsync`. La actual vuelve a pasar por `/connect/authorize`. | RS-22, RS-23 |
+| Restablecer la contraseña, comando del instructor | Igual, y también se cierra la sesión actual de Identity. | Igual: todas caen al fallar la renovación. | RS-22, RS-31, RF-19 |
 
 **Amenazas.** Están en las tablas: T-01 (cookie después del cierre), T-04 (ventana de la versión simple), T-48 (refresh token después del cierre), T-49 (sesión más larga en otra capa), T-50 (qué tokens se revocan) y T-51 (tokens en el log al fallar la renovación).
 
@@ -376,8 +377,9 @@ Se buscaron controles "Si da el tiempo" o "Solo documentado" que protegen un flu
 
 | Control | Flujo Imprescindible que protege | Resultado |
 |---|---|---|
-| RS-51 (auditoría completa) | Inicio de sesión (RF-06 a RF-08), reautenticación (RF-20), transferencias aceptadas (RF-26, RF-27, RF-29), cierre de sesión (RF-21) | **Hueco (H-03).** Sin RS-51, de estos flujos solo quedan los fallos y los rechazos. |
-| RS-17 (aviso por correo) | Agregar o eliminar una passkey (RF-10) | **Hueco (H-14).** Se propone aceptar el riesgo: el control preventivo (RS-14) es Imprescindible y el aviso solo detecta. |
+| RS-51 (auditoría completa) | Inicio de sesión (RF-06 a RF-08), reautenticación (RF-20), transferencias aceptadas (RF-26, RF-27, RF-29), cierre de sesión (RF-21) | **Resuelto:** esos eventos pasaron a RS-38 en los requisitos 1.2 (H-03). |
+| RS-17 (aviso por correo) | Agregar o eliminar una passkey (RF-10) | **Riesgo aceptado (H-14):** el control preventivo (RS-14) es Imprescindible y el aviso solo detecta. |
+| Pruebas en paralelo de RS-06 y RS-14 (US-01 ❌11, US-03 ❌10, US-19 ❌11) | Inicio de sesión con TOTP y acciones con reautenticación | **Riesgo aceptado por el instructor:** las pruebas en paralelo son Si da el tiempo. El control es Imprescindible y se prueba de forma secuencial (US-01 ❌4, US-03 ❌7, US-19 ❌8). |
 | RS-24 (Back-Channel Logout) | Revocación de sesiones (RS-22, RS-23) | Riesgo aceptado por el ADR 0002 (T-04). |
 | RS-44 (reautenticación con TOTP no resiste el proxy) | Transferencias altas (RF-29) de un usuario sin passkey | Fuera de alcance: limitación ya aprobada (T-20). |
 | RS-45 (access token filtrado) | Transferencias | Fuera de alcance: limitación ya aprobada (T-62). |
@@ -388,143 +390,77 @@ Se buscaron controles "Si da el tiempo" o "Solo documentado" que protegen un flu
 
 ## 6. Huecos y decisiones del instructor
 
-Todos los huecos, juntos, con la propuesta, su motivo y la decisión del instructor.
+Las versiones 0.1 a 0.3 propusieron 17 huecos (H-01 a H-17). El instructor los decidió el 30 de noviembre de 2026, en dos rondas, y simplificó lo que no aporta a la clase. Las decisiones están aplicadas en los [requisitos 1.2](requirements.md) y las [historias de usuario 1.1](user-stories.md).
 
-**Decisiones del instructor, 2026-11-30.** Aprobó las 16 recomendaciones, con estos ajustes, ya incorporados en las tablas:
-
-1. **H-04:** la página de error genérica se fuerza también en el entorno de desarrollo, donde corre la demostración.
-2. **H-06:** claves efímeras aprobadas. Queda por verificar si OpenIddict cifra los access tokens por defecto.
-3. **H-07:** se comparan dos opciones (ruta fija o anillo efímero). **Decide el instructor.**
-4. **H-07, H-05o y H-05q:** se define el comportamiento en Windows, que está en la matriz de la CI.
-5. **H-16:** no pasa a Imprescindible hasta una mini-POC (`docs/poc/0002`), que también corre H-05c. Plan B acordado: revocar todas las sesiones y reautenticar la actual, como limitación documentada.
-6. **H-17:** además, la web compara el `sub` del ID token nuevo con el de la sesión antes de llamar a la API.
-
-Los estados de las amenazas siguen como "Hueco" hasta que los requisitos y las historias se cambien.
-
-### Requisitos nuevos que se proponen
-
-| Hueco | Amenazas | Propuesta | Por qué |
+| Hueco | Amenazas | Decisión | Dónde quedó |
 |---|---|---|---|
-| **H-01 · CSRF entre puertos de `localhost`** · Aprobado | T-06, T-32 | **Requisito nuevo, Imprescindible:** toda petición que cambia estado en la web y en el servidor de identidad (transferencias, consulta del titular, gestión de credenciales, cierre de sesión) exige el token antiforgery. Si se usan componentes interactivos de servidor para acciones sensibles, se valida el origin de la conexión (**por verificar** cómo en Blazor). El requisito explica que SameSite no basta, por RS-43. **Prueba ❌:** la página de ataque, en otro puerto de `localhost`, envía un POST de transferencia sin el token: se rechaza y no hay movimiento. | La página de ataque de la demostración de RS-12 ya existe y es *same-site*: es el atacante exacto. Es el mismo argumento de RS-43, que hoy solo está documentado. |
-| **H-02 · Clickjacking** · Aprobado | T-07, T-32 | **Requisito nuevo, Imprescindible:** los tres componentes envían `Content-Security-Policy: frame-ancestors 'none'` (y `X-Frame-Options: DENY` para navegadores viejos). Una CSP completa queda como Si da el tiempo. **Prueba ❌:** la página de ataque intenta mostrar la confirmación de la transferencia en un `iframe`, y el navegador no la carga. | Una transferencia bajo el umbral no pide reautenticación (RF-29): un clic engañado basta. Es una cabecera por componente. |
-| **H-03 · Auditoría de los flujos de la demostración** · Aprobado | T-11 | **Subir a Imprescindible una parte de RS-51:** inicio de sesión exitoso (con el método), reautenticación (éxito y fallo, con la acción), transferencias aceptadas (indicando si hubo reautenticación) y cierres de sesión (con la causa). El resto de RS-51 sigue Si da el tiempo. **Prueba:** ampliar US-23 punto 1 con esos eventos. | Paso 4 de la skill: un control Si da el tiempo protege un flujo Imprescindible. Sin estos eventos, la demostración de "USD 2.000 con passkey" no deja rastro de la reautenticación. |
-| **H-04 · Detalles del error** · Aprobado | T-13 | **Requisito nuevo, Imprescindible:** los tres componentes usan un manejador de errores genérico **en todos los entornos, también en Development**: el registro no depende de `IsDevelopment()`. El detalle va al log del operador con el id de correlación (RS-38), sin secretos (RS-39). **Prueba ❌:** con el entorno en Development, una petición que provoca una excepción no devuelve la traza. | La demostración corre en Development (también lo supone H-05h), y en ese entorno ASP.NET Core muestra por defecto la página de excepción del desarrollador. Es el mismo criterio de RS-35: "el usuario no ve detalles". |
-| **H-07 · Anillo de claves de Data Protection** · Requisito aprobado; opción pendiente | T-76 | **Requisito nuevo, Imprescindible:** cada componente decide de forma explícita dónde vive su anillo, con un nombre de aplicación propio, y se documenta como RS-35: en producción, el anillo se cifra con una clave de un KMS. **El instructor elige entre las dos opciones de la tabla siguiente.** | El anillo vale tanto como el pepper: con él se fabrican cookies con `auth_time` y `amr`, y se salta la reautenticación. Hoy nadie sabe dónde está. |
-| **H-09 · Puertos solo en loopback** · Aprobado | T-79, T-94 | **Requisito nuevo, Imprescindible, dentro de RNF-10:** el script publica solo en `127.0.0.1` todo puerto que publique: Mailpit (SMTP e interfaz) y los tres componentes si corren en el devcontainer. **Prueba:** el script se niega a arrancar si un puerto queda publicado fuera de loopback. | Lo Imprescindible es la parte de los componentes: si el devcontainer publica el servidor de identidad o la API en la red del aula, cualquiera llega al inicio de sesión y a la API. La parte de Mailpit protege flujos Si da el tiempo (RF-19, RF-18), pero es la misma línea del script. |
+| H-01 · CSRF entre puertos de `localhost` | T-06, T-32 | Requisito nuevo, Imprescindible. | RS-53; US-18 ❌11 |
+| H-02 · Clickjacking | T-07, T-32 | `frame-ancestors 'none'` y `X-Frame-Options`, Imprescindible. La CSP completa no se agrega. | RS-54; US-18 ❌12; "Fuera de alcance" |
+| H-03 · Auditoría de los flujos de la demostración | T-11 | Los inicios de sesión exitosos, las reautenticaciones, las transferencias aceptadas y los cierres pasan a la auditoría mínima. | RS-38, RS-51; US-23 punto 1 |
+| H-04 · Detalles del error | T-13 | Manejador genérico en todos los entornos, también en Development. | RS-56; US-21 ❌7 |
+| H-05 · Pruebas que faltan | Varias | Se agregan a, c, e, f, g, h, j, k, l, m, n, o, q y r. b y d (en paralelo) pasan a Si da el tiempo. **No se agregan** i, p y s: las cubre el framework o no aportan a la clase. c (*replay* con la cookie de estado) es de integración; si pasa, se documenta como hallazgo. | Ver la tabla siguiente |
+| H-06 · Cliente OIDC y claves de OpenIddict | T-30, T-47, T-52, T-77, T-78 | Claves efímeras; access tokens **sin cifrar** (`DisableAccessTokenEncryption`), para validarlos con el handler JWT y decodificarlos en clase. Sin pruebas propias. | RS-58; el detalle va al contrato del paso 5 |
+| H-07 · Anillo de Data Protection | T-76 | Anillo **efímero**, en memoria. Sin pruebas de ruta ni de permisos. | RS-57 |
+| H-08 · `SessionStore` | T-75 | En memoria. Sin la prueba de reiniciar la web. | RS-19 |
+| H-09 · Puertos en loopback | T-79, T-94 | El script publica en `127.0.0.1`, sin una comprobación que se niegue a arrancar. | RNF-10 |
+| H-10 · Bloqueo a propósito | T-40 | Limitación documentada. | RS-59; pregunta abierta 18 |
+| H-11 · Enumeración en el inicio de sesión | T-39 | Limitación documentada. | RS-60; pregunta abierta 13 |
+| H-12 · Escritura en la base | T-69 | Limitación documentada. | RS-61 |
+| H-13 · Passkeys sincronizadas | T-87 | Limitación documentada. | RS-62 |
+| H-14 · Aviso por correo | — | Riesgo aceptado: RS-17 sigue en Si da el tiempo. | Sección 5 |
+| H-15 · `.key` en Git | T-72 | Pasó a H-05r en la versión 0.2. | US-22 ❌13 |
+| H-16 · Revocar las demás sesiones y conservar la actual | T-50 | **Sin POC 0002.** Plan B: se revocan los refresh tokens de todas las sesiones y la actual de la web vuelve a pasar por el servidor de identidad, como limitación documentada. | RS-22, RF-22; US-14 puntos 1 y 2 |
+| H-17 · Reautenticación del mismo usuario | T-89 | La web compara el `sub` antes de llamar a la API, y la API verifica la prueba por sí misma. Una sola prueba E2E. | RS-14; US-19 ❌10 |
 
-#### H-07: ruta fija o anillo efímero
+**Windows.** RS-35 exige `600` solo en macOS y Linux. En Windows no se comprueban los permisos de los `.key`: es una limitación documentada en RS-35, y US-22 ❌11 no corre ahí.
 
-| | **A. Ruta fija** | **B. Anillo efímero (en memoria)** |
-|---|---|---|
-| Qué es | Cada componente guarda su anillo en una carpeta fuera del repositorio (`PersistKeysToFileSystem`), con permisos solo para el dueño. | Cada componente genera sus claves al arrancar y las tiene solo en memoria; no escribe nada en disco. Qué API de .NET 10 lo hace (por ejemplo, `EphemeralDataProtectionProvider`) y si sirve para la autenticación por cookies: **por verificar**. |
-| Qué queda que robar | Los archivos del anillo, con el mismo nivel que los `.key` (RS-35). | Nada en disco. Solo la memoria del proceso (TM-S2). |
-| Qué pasa al reiniciar un componente | Las sesiones, los tokens antiforgery y los enlaces de correo siguen valiendo. | Se cierran las sesiones de ese componente, y dejan de servir los formularios abiertos y los enlaces de confirmación y restablecimiento que estén en Mailpit (si Identity los protege con Data Protection, por verificar). |
-| Coherencia | Es otro archivo secreto más que documentar, como los `.key`. | Coherente con H-06 (claves de OpenIddict efímeras) y H-08 (`SessionStore` en memoria): un reinicio deja todo limpio, y el patrón de "nada secreto en disco salvo los `.key`" se explica una sola vez. |
-| Riesgo para la demostración | Ninguno nuevo. | Si se reinicia el servidor de identidad entre un correo y su uso, el enlace falla. Hay que contarlo en la guía del instructor. |
-| Prueba ❌ | La app no arranca si la ruta del anillo está dentro del repositorio o tiene permisos abiertos. | Después de reiniciar el servidor de identidad, una cookie anterior no da sesión. |
-| Producción | Anillo en un almacén compartido, cifrado con un KMS (Solo documentado). | Igual: el anillo efímero no sirve con varias instancias ni sobrevive a un despliegue (Solo documentado). |
+### Dónde quedaron las pruebas de H-05
 
-**Mi recomendación:** B, por coherencia con H-06 y H-08 y porque no deja material en disco. El costo es que un reinicio invalida los enlaces de correo pendientes. **Decide el instructor.**
-
-#### Windows: permisos de los `.key` y del anillo
-
-La CI corre en Ubuntu, Windows y macOS. Windows no tiene permisos `600`. Propuesta:
-
-| | macOS y Linux | Windows |
-|---|---|---|
-| Al crear el archivo (H-05q) | La herramienta crea el `.key` con `UnixFileMode` `600` (`File.SetUnixFileMode`, .NET 7 o posterior). | La herramienta crea el `.key` con una ACL sin herencia que da acceso solo a la cuenta actual (`FileSystemAclExtensions`; **por verificar** el detalle de la API en .NET 10). |
-| Al arrancar la app (H-05o) | No arranca si el archivo tiene permisos para el grupo u otros. | No arranca si la ACL da acceso a algo más que la cuenta actual, `SYSTEM` y `Administrators` (por ejemplo, `Everyone`, `Users` o `Authenticated Users`). |
-| Anillo de Data Protection (H-07, opción A) | Carpeta con `700`. | Carpeta dentro del perfil del usuario, con la misma ACL. Con la opción B, no aplica. |
-| Pruebas | Las de H-05o y H-05q corren en Ubuntu y macOS. | Las mismas pruebas, con la variante de ACL, corren en Windows. |
-
-Si la variante de ACL resulta costosa, la alternativa es omitir esa comprobación en Windows con un motivo documentado en la prueba y en el README, y dejar el riesgo como limitación. Se decide al implementar, no aquí.
-
-### Pruebas que faltan, sin requisito nuevo (H-05) · Aprobado
-
-Cada una se agrega como caso ❌ a la historia indicada, con la prioridad de su requisito.
-
-| Prueba | Amenaza | Historia | Requisito | Prioridad |
-|---|---|---|---|---|
-| **a.** Varias contraseñas incorrectas seguidas bloquean la cuenta, y durante el bloqueo se rechaza también la contraseña correcta. | T-17 | US-01 | RS-04 | Imprescindible |
-| **b.** Dos peticiones en paralelo con el mismo código TOTP: solo una se acepta. | T-19 | US-01 | RS-06 | Imprescindible |
-| **c.** *Replay* de una respuesta de passkey **reenviando también la cookie de estado** del challenge (prueba de integración). Se corre en la **POC 0002**, porque si se acepta hace falta guardar en el servidor los challenges consumidos, y eso cambia el diseño. | T-23 | US-02 | RS-12 | Imprescindible |
-| **d.** Dos acciones en paralelo con la misma reautenticación (dos transferencias altas, o dos passkeys): solo una pasa. | T-44 | US-03, US-19 | RS-14 | Imprescindible |
-| **e.** Con `prompt=login` o `max_age=0`, volver directo a `/connect/authorize` sin autenticarse no emite el código, y una marca de desafío alterada se rechaza. | T-34 | US-05 | RS-14 | Imprescindible |
-| **f.** `ReturnUrl` con una URL absoluta de otro sitio (también en el enlace corregido de RF-09 y en el `returnUrl` de la web) se ignora y se vuelve a una ruta local; un `post_logout_redirect_uri` no registrado se rechaza. | T-29 | US-01, US-12 | RF-06, RF-09, RF-21 | Imprescindible |
-| **g.** La API rechaza tokens vencidos, de otro emisor, con otra audiencia (incluido un ID token), sin el scope, con la firma alterada y con `alg: none`. | T-53, T-63 | US-18 | RS-20 | Imprescindible |
-| **h.** Con un entorno distinto de desarrollo, el *seed* no crea usuarios. | T-86 | US-21 | RF-01 | Imprescindible |
-| **i.** Un callback a `/signin-oidc` sin la cookie de correlación, o con un `state` de otra sesión, no crea sesión. | T-31 | US-12 | RF-06, RS-20 | Imprescindible |
-| **j.** La semilla cifrada de un usuario, copiada a la fila de otro, no genera códigos válidos. | T-68 | US-22 | RS-07 | Imprescindible |
-| **k.** Con una sesión iniciada hace menos de 2 minutos, una transferencia de USD 2.000 sigue pidiendo reautenticación. | T-02 | US-19 | RS-14 | Imprescindible |
-| **l.** Prueba de integración de RS-12: una respuesta firmada desde otro origin de `localhost`, enviada con el header `Origin` igual a ese origin, se rechaza. | T-21 | US-02 | RS-12 | Imprescindible |
-| **m.** Después de varias peticiones y de un cambio de sello, `auth_time` no cambia, y `prompt=login` sin autenticarse no emite código; un inicio con passkey lleva el `amr` decidido en el diseño, no `pwd`. | T-90 | US-02, US-05 | RS-14, RS-22 | Imprescindible |
-| **n.** USD 6.000 y después tres de USD 4.000 desde `ana`: la tercera se rechaza por el límite diario; y una transferencia a las 00:01 cuenta las de las 23:59 del día anterior (ventana móvil). | T-56 | US-18 | RS-27 | Imprescindible |
-| **o.** La app no arranca si un `.key` tiene permisos más abiertos que `600` (macOS y Linux) o una ACL con acceso para otras cuentas (Windows). | T-73 | US-22 | RS-35 | Imprescindible |
-| **p.** La web rechaza un ID token firmado con otra clave, de otro emisor, para otra audiencia, vencido o con otro `nonce`. | T-91 | US-12 | RF-06, RS-20 | Imprescindible |
-| **q.** El comando de generación de claves se niega a sobrescribir un `.key` existente y crea el archivo con permisos `600` (macOS y Linux) o con una ACL solo de la cuenta actual (Windows). | T-92 | US-22 | RS-35 | Imprescindible |
-| **r.** `git check-ignore` confirma que `*.key` está ignorado (en la CI). Gitleaks se suma en el paso 6 si la POC de hooks lo confirma. | T-72 | US-22 | RS-35 | Imprescindible |
-| **s.** El recorrido de la prueba de RS-41 incluye una renovación que falla con `invalid_grant`. | T-51 | US-23 | RS-39, RS-41 | Imprescindible |
-
-### Al contrato y al diseño (paso 5)
-
-| Hueco | Amenazas | Propuesta | Por qué |
+| Prueba | Amenaza | Caso | Prioridad |
 |---|---|---|---|
-| **H-06 · Registro de clientes OIDC y claves de OpenIddict** · Aprobado | T-30, T-47, T-52, T-77, T-78, T-93 | El contrato define, para el cliente de la web: redirect URIs y post-logout redirect URIs exactas, solo `S256` (POC, S11; **por verificar** cómo se limita en OpenIddict), solo los grant types y scopes que usa, y que el secreto vive fuera de Git con el mismo patrón que RS-35. **Claves de OpenIddict efímeras en el laboratorio**, como en la POC; si quedan solo en memoria y si reiniciar el servidor de identidad solo invalida los tokens emitidos: **por verificar**. En producción, certificados en un KMS o un HSM (Solo documentado). **Por verificar, antes del contrato:** si OpenIddict cifra los access tokens por defecto. Si lo hace, la API no los puede validar con el handler JWT de Microsoft y en clase no se pueden decodificar para mostrarlos; habría que desactivar el cifrado del access token, o usar la validación de OpenIddict en la API. También **por verificar**: qué guarda OpenIddict en la tabla de tokens (T-93). | Es justo el contenido del contrato del paso 5. Las claves efímeras son la opción más simple y, si se confirma, no dejan material que robar. |
-| **H-08 · Ubicación del `SessionStore`** · Aprobado | T-75 | **Decisión que necesito.** Propongo que viva **en memoria**: los refresh tokens nunca tocan el disco, y reiniciar la web cierra todas las sesiones, que en un laboratorio es aceptable. **Prueba:** después de reiniciar la web, la cookie anterior no da sesión. Si se prefiere persistir, el ticket se cifra con Data Protection y H-07 pesa más. | Es la opción más simple y la que menos expone. |
-| **H-16 · Revocar las demás sesiones y conservar la actual** · Pendiente de la POC 0002 | T-50 | **Mini-POC `docs/poc/0002`** antes de fijar la prioridad. Comprueba si cada sesión de Identity puede guardar el id de su autorización de OpenIddict, y si al revocar "las demás" se pueden revocar solo los tokens de las otras autorizaciones en OpenIddict 7.10.0. En la misma POC se corre H-05c (*replay* con la cookie de estado), porque también puede cambiar el diseño. **Si la POC pasa:** requisito Imprescindible dentro de RS-22, con la prueba ❌ "después de agregar una passkey, la sesión actual sigue en la web cuando renueva el access token, y la otra cae". **Plan B, acordado si falla:** se revocan todas las sesiones con `RevokeBySubjectAsync` y la actual se reautentica; queda como limitación documentada, y RS-22 cambia "mantienen la actual" por "la actual se reautentica". | Sin `sid` (POC 4), revocar por usuario rompe "mantienen la actual" de RS-22, y no revocar deja las demás sesiones abiertas en la web hasta 8 horas. El plan B es seguro: solo cuesta una reautenticación más. |
-| **H-17 · La reautenticación es del mismo usuario y la verifica la API** · Aprobado | T-89 | **Requisito nuevo, Imprescindible, para el contrato:** dos controles, uno en cada capa. (1) La **web** compara el `sub` del ID token nuevo con el de la sesión antes de llamar a la API; si no coincide, descarta la reautenticación y no llama. (2) La **API** verifica por sí misma la prueba ligada a la operación (RS-18) y que sea del mismo usuario del access token, sin confiar en un indicador que pone la web. Se resuelve junto con la pregunta abierta 12 (RFC 9470 y la idea de RFC 9396). **Pruebas ❌:** estando en la sesión de `ana`, reautenticarse con la cuenta de `bruno` no autoriza la transferencia de USD 2.000 y la web no llama a la API (E2E); la API rechaza una prueba de reautenticación de otro usuario aunque le llegue (integración). | Es el *step-up* que se muestra en la demostración. Sin esta regla, cualquiera con una cuenta propia y una cookie robada se lo salta. |
-
-### Limitaciones que se proponen documentar (Solo documentado)
-
-| Hueco | Amenazas | Propuesta | Por qué |
-|---|---|---|---|
-| **H-10 · Bloqueo como denegación de servicio** · Aprobado | T-40 | **Limitación nueva:** quien conoce un correo puede bloquear esa cuenta. Es el costo de RS-04; un banco lo mitiga con CAPTCHA, reputación de IP o avisos. Si el bloqueo de Identity también frena el inicio de sesión con passkey: **por verificar** en el diseño. Si no lo frena, el usuario con passkey no pierde el acceso, y vale la pena decirlo en clase. | Es un efecto conocido del bloqueo por intentos. Mitigarlo agrega componentes que no aportan al curso. |
-| **H-11 · Enumeración en el inicio de sesión** · Aprobado | T-39 | **Limitación nueva**, y sumar el inicio de sesión a la pregunta abierta 13: el mensaje de bloqueo y el tiempo de respuesta podrían revelar si el correo existe (por verificar). | RS-31 y RS-32 ya lo cuidan en los otros dos flujos. Los correos son ficticios. |
-| **H-12 · Escritura en la base** · Aprobado | T-69 | **Limitación nueva**, junto a RS-46: quien puede escribir en la base agrega su passkey a cualquier usuario o cambia saldos. El cifrado y el dato asociado protegen contra la **lectura** de una copia y contra mover secretos entre filas, no contra la escritura. En producción: usuarios de base de datos con permisos mínimos y acceso solo desde la app. | Evita que la diapositiva de "base robada" sugiera más protección de la que hay. |
-| **H-13 · Passkeys sincronizadas** · Aprobado | T-87 | **Limitación nueva:** una passkey de iCloud Keychain o de Google Password Manager es tan segura como la cuenta que la sincroniza. Si se pierde la cuenta, se elimina la passkey (RF-10) y caen las sesiones (RS-22). | Se explica en la teoría junto al *backup state* (RF-11). No es código. |
-
-### Riesgos que se proponen aceptar
-
-| Hueco | Amenazas | Propuesta | Motivo |
-|---|---|---|---|
-| **H-14 · Aviso por correo Si da el tiempo** · Aprobado | — (coherencia, sección 5) | Aceptar que RS-17 siga en Si da el tiempo. | El control preventivo, la reautenticación de RS-14, es Imprescindible. El aviso solo detecta, y la auditoría (RS-38) ya registra el cambio. |
-
-H-15 de la versión 0.1 (`.key` en Git) pasó a H-05r: dependía de Gitleaks, que el plan maestro todavía no fija.
+| a. Fuerza bruta de la contraseña | T-17 | US-01 ❌9 | Imprescindible |
+| b. Mismo TOTP en paralelo | T-19 | US-01 ❌11 | Si da el tiempo |
+| c. *Replay* con la cookie de estado | T-23 | US-02 ❌8 (integración) | Imprescindible |
+| d. Misma reautenticación en paralelo | T-44 | US-03 ❌10, US-19 ❌11 | Si da el tiempo |
+| e. Saltarse `prompt=login` | T-34 | US-05 ❌8 | Imprescindible |
+| f. Redirecciones a otro sitio | T-29 | US-01 ❌10, US-12 ❌6 | Imprescindible |
+| g. Tokens inválidos en la API | T-53, T-63 | US-18 ❌10 | Imprescindible |
+| h. *Seed* fuera de Development | T-86 | US-21 ❌6 | Imprescindible |
+| i. Callback OIDC sin correlación | T-31 | No se agrega | — |
+| j. Semilla copiada a otra fila | T-68 | US-22 ❌10 | Imprescindible |
+| k. Sesión recién creada | T-02 | US-19 ❌9 | Imprescindible |
+| l. Origin con el header coincidente | T-21 | US-02 ❌5 | Imprescindible |
+| m. `auth_time` y `amr` | T-90 | US-05 ❌9 | Imprescindible |
+| n. Límite diario secuencial y ventana móvil | T-56 | US-18 ❌13 | Imprescindible |
+| o. Permisos del `.key` | T-73 | US-22 ❌11 (macOS y Linux) | Imprescindible |
+| p. ID token inválido en la web | T-91 | No se agrega | — |
+| q. La herramienta no sobrescribe | T-92 | US-22 ❌12 | Imprescindible |
+| r. `*.key` ignorado por Git | T-72 | US-22 ❌13 | Imprescindible |
+| s. Renovación fallida en la prueba de RS-41 | T-51 | No se agrega | — |
 
 ## 7. Resumen
 
 | Estado | Amenazas |
 |---|---|
-| Cubierta | 46 |
-| Hueco | 40: 8 piden un requisito nuevo (H-01 a H-04, H-07, H-09), 19 solo una prueba (H-05), 9 van al contrato o al diseño (H-06, H-08, H-16, H-17) y 4 a una limitación documentada (H-10 a H-13) |
+| Cubierta | 69 (2 con la prueba en paralelo como Si da el tiempo: T-19 y T-44) |
+| Control sin prueba | 11 (T-30, T-31, T-47, T-52, T-75 a T-79, T-91, T-94) |
+| Fuera de alcance | 12 |
 | Riesgo aceptado | 1 (T-04, por el ADR 0002) |
-| Fuera de alcance | 7 |
+| Hueco | 1 (T-93: qué guarda OpenIddict en sus tablas; pregunta abierta 19) |
 | **Total** | **94** |
 
-## Cambios propuestos
+## Cambios aplicados y pendientes
 
-No se editó ningún documento aprobado. Esto es lo que propongo, según lo que el instructor decida en la sección 6.
-
-| Documento | Cambio | Depende de |
+| Documento | Cambio | Estado |
 |---|---|---|
-| `requirements.md`, RS-24 | Estado: de "Aprobado (ADR 0002 propuesto)" a "Aprobado (ADR 0002 aceptado)". | — |
-| `requirements.md`, RS-12 | Agregar que el servidor verifica la firma de la respuesta con la clave pública guardada. US-02 ❌7 ya lo prueba, pero ningún requisito lo dice. | — |
-| `requirements.md`, RS-14 | Agregar que la reautenticación debe ser del mismo usuario: la web compara el `sub` antes de llamar a la API, y la API verifica la prueba por sí misma. | Decisión H-17 |
-| `requirements.md`, RS-22 | Estado "Pendiente (POC 0002)" en la parte de conservar la sesión actual, con el plan B escrito. Después de la POC: el mecanismo, o el plan B como limitación. | POC 0002 |
-| `requirements.md` | Requisitos nuevos de H-01, H-02, H-04, H-07 y H-09. | Decisiones H-01, H-02, H-04, H-07, H-09 |
-| `requirements.md`, RS-38 y RS-51 | Mover a RS-38 los eventos de H-03. | Decisión H-03 |
-| `requirements.md`, "Limitaciones" | Limitaciones nuevas de H-10, H-11, H-12 y H-13. | Decisiones H-10 a H-13 |
-| `requirements.md`, "Preguntas abiertas" | Agregar: ubicación del `SessionStore` (H-08); claves de OpenIddict, cifrado del access token y contenido de la tabla de tokens (H-06); dónde va la auditoría (una tabla por base o una sola); si el bloqueo de Identity frena la passkey (H-10); y sumar el inicio de sesión a la pregunta 13 (H-11). | — |
-| `user-stories.md`, US-02 ❌3 | Dividirlo en dos casos: E2E (Chrome bloquea la ceremonia con UV = 0, POC S8) e integración (una respuesta construida con UV = 0 llega al servidor y se rechaza), como ya dice RS-10. | — |
-| `user-stories.md`, US-02 ❌5 | Precisar que la prueba de integración envía el header `Origin` igual al origin atacante, para que pruebe `ValidateOrigin` y no el valor por defecto (H-05l). | — |
-| `user-stories.md`, US-14 | El punto 3 y el ❌4 (logout token) dependen de RS-24, que el ADR 0002 deja como Solo documentado: marcarlos como "no aplica con el ADR 0002" y cambiar la prioridad de la historia, que todavía dice "Si da el tiempo (… Back-Channel Logout)" y "pendiente de la POC". | — |
-| `user-stories.md` | Agregar los casos de H-05 (a–s) y las pruebas de H-01, H-02, H-04, H-07, H-08, H-09, H-16 y H-17. | Decisiones de la sección 6 |
-| Contrato (paso 5) | Lo de H-06 y H-17, y lo de H-16 según la POC 0002. | Decisiones H-06, H-17; POC 0002 |
-| `docs/poc/0002-…` (nuevo) | Mini-POC de H-16 (revocar por autorización en OpenIddict 7.10.0) y de H-05c (*replay* con la cookie de estado). | Decisión H-16 |
-| `decision-log.md` | Marcar el paso 4 como hecho cuando se apruebe, con la etiqueta que corresponda. | Aprobación |
+| `requirements.md` 1.2 | RF-22, RS-12, RS-14, RS-19, RS-22, RS-24, RS-35, RS-38, RS-51 y RNF-10 modificados; RS-53, RS-54 y RS-56 a RS-58 nuevos; limitaciones RS-59 a RS-62; preguntas abiertas 17 a 19; CSP completa en "Fuera de alcance". RS-55 no se usa. | Aplicado |
+| `user-stories.md` 1.1 | Casos nuevos en US-01, US-02, US-03, US-05, US-12, US-18, US-19, US-21 y US-22; US-02 ❌3 y ❌5 precisados; US-14 ajustada al ADR 0002 y a RS-22; US-23 con la auditoría de RS-38; orden de US-22 corregido. | Aplicado |
+| Contrato (paso 5) | Lo de RS-58 (registro del cliente, claves y `DisableAccessTokenEncryption`) y cómo se transporta la prueba de reautenticación (RS-14, RS-18, pregunta abierta 12). | Pendiente |
+| `decision-log.md` | Marcar el paso 4 como hecho, con la etiqueta que corresponda. | Pendiente (lo actualiza el instructor) |
 
 ## Historial
 
+- **0.4 · 30 de noviembre de 2026:** el instructor simplifica y aprueba. H-07: anillo efímero. RS-58: access tokens sin cifrar. H-16: sin POC 0002; se aplica el plan B en RS-22. Windows sin comprobación de permisos. Sin CSP completa. RNF-10 sin comprobación en el script. No se agregan H-05i, H-05p, H-05s ni la prueba de reiniciar la web. H-05b y H-05d pasan a Si da el tiempo. H-17 con una sola prueba E2E. Estado nuevo "Control sin prueba". Requisitos 1.2 e historias 1.1 aplicados.
 - **0.3 · 30 de noviembre de 2026:** decisiones del instructor sobre la sección 6. H-04 se fuerza también en Development. H-06 aprobado con claves efímeras y el cifrado del access token por verificar. H-07 compara la ruta fija con un anillo efímero; decide el instructor. Se define el comportamiento en Windows para H-07, H-05o y H-05q. H-16 pasa a una mini-POC (0002), junto con H-05c, con un plan B acordado. H-17 agrega la comparación del `sub` en la web.
 - **0.2 · 30 de noviembre de 2026:** incorpora la revisión del subagente `threat-model-reviewer` (26 hallazgos: 1 alta, 14 medias, 11 bajas). Cambios:
   - Amenazas nuevas: T-89 (reautenticación con otra cuenta, H-17), T-90 (`auth_time` y `amr`), T-91 (ID token inválido en la web), T-92 (la herramienta sobrescribe un `.key`), T-93 (tabla de tokens de OpenIddict) y T-94 (manipulación en Mailpit).

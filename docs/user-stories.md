@@ -1,6 +1,6 @@
 # Historias de usuario de CryptoLab
 
-- **Versión:** 1.0 · 30 de noviembre de 2026
+- **Versión:** 1.1 · 30 de noviembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.4 y ajusta US-02, US-04, US-14, US-21, US-22 y US-23 a los [requisitos](requirements.md) 1.2. Los casos marcados *Si da el tiempo* tienen esa prioridad aunque la historia sea Imprescindible.
 - **Estado:** aprobadas por el instructor el 30 de noviembre de 2026, junto con los [requisitos](requirements.md) (etapa `stage-01-requirements`).
 - **Origen:** entrevista de requisitos, con el prompt [`prompts/01-requirements-interview.md`](../prompts/01-requirements-interview.md).
 
@@ -23,7 +23,7 @@ Las historias de autenticación, sesión y transferencias incluyen al menos un *
 
 ### US-01: Iniciar sesión con contraseña y TOTP
 
-**Prioridad:** Imprescindible · **Cubre:** RF-06, RF-07, RS-04, RS-06, RS-39
+**Prioridad:** Imprescindible · **Cubre:** RF-06, RF-07, RF-09, RS-04, RS-06, RS-39
 
 Como cliente del banco, quiero iniciar sesión con mi contraseña y un código de mi app autenticadora, para entrar a mis cuentas aunque no tenga mi passkey a mano.
 
@@ -35,20 +35,26 @@ Como cliente del banco, quiero iniciar sesión con mi contraseña y un código d
 6. ❌ **Fuerza bruta.** Dado que `carla` escribió bien la contraseña, cuando envía varios códigos TOTP incorrectos seguidos, entonces la cuenta se bloquea por un tiempo que crece con cada repetición, y los intentos durante el bloqueo se rechazan aunque el código sea correcto.
 7. ❌ **Contraseña en el campo equivocado.** Dado un intento con un usuario que no existe, cuando se registra en el log y en la auditoría, entonces aparece como "usuario desconocido" y nunca con el texto que se escribió.
 8. ❌ **Secretos en el log.** Dado un intento con una contraseña incorrecta, cuando se revisa el log, entonces no aparece ni la contraseña ni el código.
+9. ❌ **Fuerza bruta de la contraseña.** Dado el correo de `carla`, cuando se envían varias contraseñas incorrectas seguidas, entonces la cuenta se bloquea y, durante el bloqueo, también se rechaza la contraseña correcta.
+10. ❌ **Redirección a otro sitio.** Dado un enlace a la página de inicio de sesión con `ReturnUrl=https://sitio-falso.example` (también en el enlace de `LoginWith2fa` a `LoginWithRecoveryCode`), cuando `ana` inicia sesión, entonces el servidor de identidad ignora la URL absoluta y la lleva a una ruta local.
+11. ❌ **Código en paralelo** (*Si da el tiempo*). Dado un código TOTP válido de `ana`, cuando llegan dos peticiones con ese código al mismo tiempo, entonces solo una se acepta.
 
 ### US-02: Iniciar sesión con passkey
 
-**Prioridad:** Imprescindible · **Cubre:** RF-06, RF-08, RS-10, RS-11, RS-12
+**Prioridad:** Imprescindible · **Cubre:** RF-06, RF-08, RS-10, RS-11, RS-12, RS-14
 
 Como cliente del banco, quiero iniciar sesión con mi passkey (Touch ID), para entrar sin escribir una contraseña y sin que un sitio falso pueda robarme la credencial.
 
 1. Dado que `ana` tiene una passkey registrada, cuando elige "Iniciar sesión con passkey" y confirma con Touch ID, entonces vuelve a la web con la sesión iniciada sin que se le pida TOTP.
 2. Dado que el inicio de sesión fue con passkey, cuando la web recibe el token, entonces sabe con qué método se autenticó el usuario.
-3. ❌ **Sin verificación de usuario.** Dado un autenticador virtual configurado con `isUserVerified: false`, cuando responde al challenge, entonces el servidor rechaza la respuesta porque el flag UV está en 0.
+3. ❌ **Sin verificación de usuario.**
+   - **E2E:** dado un autenticador virtual configurado con `isUserVerified: false`, cuando se pide la passkey, entonces el navegador bloquea la ceremonia y no llega nada al servidor (POC 0001, comprobación 5).
+   - **Integración:** dada una respuesta construida con el flag UV en 0, cuando llega al servidor, entonces se rechaza.
 4. ❌ **Replay.** Dada una respuesta de passkey válida que ya se usó para iniciar sesión, cuando se reenvía al servidor, entonces se rechaza porque el challenge ya se consumió.
-5. ❌ **Origin incorrecto.** Dada una página servida desde otro puerto de `localhost` que pide una passkey con RP ID `localhost`, cuando el servidor recibe la respuesta, entonces la rechaza porque el origin no está en la lista permitida.
+5. ❌ **Origin incorrecto.** Dada una respuesta firmada desde otro puerto de `localhost` (RP ID `localhost`), cuando llega al servidor con el header `Origin` **igual** a ese origin (prueba de integración), entonces la rechaza porque el origin no está en la lista fija de `ValidateOrigin`. Con la configuración por defecto, Identity la aceptaría (POC 0001, sorpresa S2).
 6. ❌ **RP ID imposible.** Dada una página en `https://127.0.0.1:<puerto>`, cuando intenta pedir la passkey, entonces el navegador no la ofrece, porque el RP ID no puede ser una IP.
 7. ❌ **Firma alterada.** Dada una respuesta de passkey con la firma modificada, cuando llega al servidor, entonces se rechaza.
+8. ❌ **Replay con la cookie de estado** (integración). Dada una respuesta de passkey ya usada y la cookie de estado del challenge que la acompañó, cuando se reenvían juntas, entonces se rechaza. Si la prueba muestra que se acepta, se documenta como hallazgo de seguridad y se decide qué hacer.
 
 ---
 
@@ -62,13 +68,14 @@ Como cliente, quiero registrar una passkey en mi cuenta, para poder entrar con T
 
 1. Dado que `ana` inició sesión y abre "Passkeys" en la gestión de la cuenta, cuando elige "Agregar passkey", entonces se le pide reautenticarse antes de crear la credencial, y la passkey se ofrece primero si ya tiene otra.
 2. Dado que `ana` se reautenticó hace menos de 2 minutos, cuando confirma con Touch ID, entonces la passkey queda en la lista con un nombre sugerido (o "Passkey N" si no se reconoce el autenticador), su fecha de creación y, si da el tiempo, la fecha del último uso y si está sincronizada.
-3. Dado que la passkey se agregó, entonces queda en la auditoría, se cierran las demás sesiones de `ana` y, si da el tiempo, le llega un aviso por correo a Mailpit.
+3. Dado que la passkey se agregó, entonces queda en la auditoría, se cierran las demás sesiones de `ana` (en la web, también la actual vuelve a pasar por el servidor de identidad, RS-22) y, si da el tiempo, le llega un aviso por correo a Mailpit.
 4. Dado un usuario recién registrado, cuando se le ofrece registrar una passkey, entonces también se le pide reautenticación, y si la hace con TOTP necesita el código siguiente al que usó para activar la cuenta.
 5. ❌ **Sesión recién robada.** Dado un atacante con la sesión de `ana` recién iniciada (por ejemplo, con un phishing con proxy), cuando intenta agregar su propia passkey sin reautenticarse, entonces se rechaza: el inicio de sesión no cuenta como reautenticación.
 6. ❌ **Reautenticación vencida.** Dado que `ana` se reautenticó hace más de 2 minutos, cuando intenta agregar la passkey, entonces se rechaza y se le pide reautenticarse otra vez.
 7. ❌ **Reautenticación reutilizada.** Dado que `ana` usó una reautenticación para agregar una passkey, cuando intenta agregar una segunda con esa misma reautenticación, entonces se rechaza.
 8. ❌ **Límite de passkeys.** Dado que `ana` ya tiene 10 passkeys, cuando intenta agregar otra, entonces se rechaza.
 9. ❌ **Nombre malicioso.** Dado un nombre de passkey con `<script>alert(1)</script>`, cuando se muestra en la lista, entonces se ve como texto y no se ejecuta. Un nombre que supera la longitud máxima se rechaza.
+10. ❌ **Reautenticación en paralelo** (*Si da el tiempo*). Dado que `ana` se reautenticó una vez, cuando llegan al mismo tiempo dos peticiones para agregar una passkey con esa reautenticación, entonces solo una pasa.
 
 ### US-04: Eliminar o renombrar una passkey
 
@@ -79,14 +86,14 @@ Como cliente, quiero eliminar una passkey que perdí y cambiar el nombre de las 
 1. Dado que `ana` tiene dos passkeys, cuando cambia el nombre de una, entonces el nombre nuevo aparece en la lista.
 2. Dado que `ana` se reautenticó, cuando elige eliminar una passkey y confirma en la pantalla que muestra su nombre, entonces la passkey desaparece, ya no sirve para iniciar sesión, queda en la auditoría y, si da el tiempo, le llega un aviso por correo.
 3. Dado que `ana` tiene una sola passkey, cuando la elimina, entonces se permite, porque todavía puede entrar con contraseña y TOTP.
-4. Dado que `ana` tiene la sesión abierta en dos dispositivos, cuando elimina una passkey desde uno, entonces en el servidor de identidad la sesión del otro cae de inmediato. En la web, con la versión simple (RS-23), cae cuando vence su access token, que en el perfil de demostración dura 1 minuto. Con Back-Channel Logout (RS-24), caería de inmediato también en la web.
+4. Dado que `ana` tiene la sesión abierta en dos dispositivos, cuando elimina una passkey desde uno, entonces en el servidor de identidad la sesión del otro cae de inmediato. En la web, con la versión simple (RS-23), cae cuando vence su access token, que en el perfil de demostración dura 1 minuto. Con Back-Channel Logout (RS-24), caería de inmediato también en la web. Como se revocan todos los refresh tokens (RS-22), la sesión actual de la web también vuelve a pasar por el servidor de identidad.
 5. ❌ **Passkey ajena.** Dado que `ana` conoce el id de una passkey de `bruno`, cuando envía la petición para eliminarla cambiando el id, entonces se rechaza y la passkey de `bruno` sigue intacta.
 6. ❌ **Sin reautenticación.** Dado un atacante con la cookie de `ana`, cuando intenta eliminar sus passkeys sin reautenticarse, entonces se rechaza.
 7. ❌ **Sello sin actualizar.** Dado que se eliminó una passkey, cuando la otra sesión hace una petición al servidor de identidad, entonces se rechaza en esa misma petición y no 30 minutos después.
 
 ### US-05: Reautenticarse para una acción sensible
 
-**Prioridad:** Imprescindible · **Cubre:** RF-20, RNF-15, RS-04, RS-14, RS-15, RS-44
+**Prioridad:** Imprescindible · **Cubre:** RF-20, RNF-15, RS-04, RS-14, RS-15, RS-22, RS-44
 
 Como cliente, quiero que el banco me pida confirmar quién soy justo antes de cambiar mis credenciales o de transferir un monto alto, para que alguien con mi sesión no pueda hacerlo.
 
@@ -97,6 +104,8 @@ Como cliente, quiero que el banco me pida confirmar quién soy justo antes de ca
 5. ❌ **TOTP solo.** Dado un atacante que vio un código TOTP de `ana`, cuando intenta reautenticarse solo con ese código, sin la contraseña, entonces se rechaza.
 6. ❌ **Código de inicio de sesión.** Dado que `ana` acaba de entrar con un código TOTP, cuando intenta reautenticarse con ese mismo código, entonces se rechaza y necesita el siguiente.
 7. ❌ **Fuerza bruta en la reautenticación.** Dado varios fallos de reautenticación, cuando se suman a los del inicio de sesión, entonces la cuenta se bloquea según la misma regla.
+8. ❌ **Saltarse `prompt=login`.** Dado que la web mandó a `ana` a `/connect/authorize` con `prompt=login` o `max_age=0`, cuando vuelve directo a esa URL sin autenticarse, o con la marca de la hora del desafío alterada, entonces el servidor de identidad no emite el código y vuelve a mostrar la página de inicio de sesión.
+9. ❌ **`auth_time` que avanza solo.** Dado que `ana` inició sesión hace más de 2 minutos, cuando hace varias peticiones al servidor de identidad y cambia el sello de seguridad, entonces `auth_time` sigue siendo la hora del inicio de sesión. Un inicio con passkey lleva el `amr` decidido en el diseño, nunca `pwd`.
 
 ### US-24: Activar el TOTP por primera vez
 
@@ -195,7 +204,7 @@ Como instructor, quiero restablecer los factores de un usuario que perdió la pa
 
 ### US-12: Cerrar sesión
 
-**Prioridad:** Imprescindible · **Cubre:** RF-21, RS-19, RS-20, RS-21, RS-45
+**Prioridad:** Imprescindible · **Cubre:** RF-21, RS-19, RS-20, RS-21, RS-45, RS-58
 
 Como cliente, quiero cerrar sesión, para que nadie pueda seguir usando mi cuenta en este dispositivo.
 
@@ -204,6 +213,7 @@ Como cliente, quiero cerrar sesión, para que nadie pueda seguir usando mi cuent
 3. Dado cualquier momento de la sesión, cuando se revisa lo que recibe el navegador, entonces solo tiene cookies `__Host-`, `HttpOnly` y `Secure`, y nunca un access token, un refresh token ni un ID token.
 4. ❌ **Cookie robada después del cierre.** Dado que un atacante copió la cookie de `ana` antes de que cerrara sesión, cuando la usa después, entonces la web no la acepta, porque el ticket ya no existe.
 5. ❌ **Refresh token después del cierre.** Dado un refresh token de una sesión cerrada, cuando se usa en el servidor de identidad, entonces se rechaza.
+6. ❌ **Redirección después del cierre.** Dado un pedido a `/connect/endsession` con un `post_logout_redirect_uri` que no está registrado para la web, cuando llega al servidor de identidad, entonces no redirige ahí.
 
 ### US-13: Sesión que vence
 
@@ -217,14 +227,14 @@ Como banco, quiero que la sesión venza por inactividad y por duración máxima,
 
 ### US-14: Cerrar las demás sesiones y revocar por cambios de credenciales
 
-**Prioridad:** Imprescindible (la revocación por cambios de credenciales); Si da el tiempo (el botón "Cerrar las demás" y Back-Channel Logout) · **Cubre:** RF-22, RS-22, RS-23, RS-24
+**Prioridad:** Imprescindible (la revocación por cambios de credenciales); Si da el tiempo (el botón "Cerrar las demás"); Back-Channel Logout es Solo documentado (ADR 0002) · **Cubre:** RF-22, RS-22, RS-23, RS-24
 
 Como cliente que sospecha que alguien entró a su cuenta, quiero cerrar todas mis otras sesiones, para sacar al intruso sin cerrar la mía.
 
-1. Dado que `ana` tiene sesiones en dos dispositivos, cuando elige "Cerrar las demás sesiones" en uno, entonces su sesión actual sigue y la otra deja de servir en la web y en el servidor de identidad.
-2. Dado cualquier cambio de credenciales de la tabla de RS-22, entonces se llama a `UpdateSecurityStampAsync`, se cierran las demás sesiones y la actual se renueva.
-3. Dado que el servidor de identidad soporta Back-Channel Logout (pendiente de la POC), cuando se revoca una sesión, entonces la web recibe un logout token firmado con `sub` y `sid` y borra esos tickets de inmediato.
-4. ❌ **Logout token falso.** Dado un logout token con una firma inválida, o de un emisor que no es el servidor de identidad, cuando llega a la web, entonces se rechaza y no se cierra ninguna sesión.
+1. Dado que `ana` tiene sesiones en dos dispositivos, cuando elige "Cerrar las demás sesiones" en uno, entonces la otra deja de servir en la web y en el servidor de identidad. Su sesión actual sigue en el servidor de identidad; en la web vuelve a pasar por el servidor de identidad cuando falla su renovación, porque se revocan todos los refresh tokens (limitación de RS-22).
+2. Dado cualquier cambio de credenciales de la tabla de RS-22, entonces se llama a `UpdateSecurityStampAsync`, se cierran las demás sesiones, la actual se renueva en el servidor de identidad y se revocan los refresh tokens de todas las sesiones.
+3. ~~Back-Channel Logout.~~ **No aplica con el ADR 0002:** RS-24 es Solo documentado, porque OpenIddict 7.10.0 no emite logout tokens.
+4. ~~❌ Logout token falso.~~ **No aplica con el ADR 0002**, por la misma razón.
 5. ❌ **Sesión vieja después de un cambio.** Dado que `ana` cambió una credencial en un dispositivo, cuando la otra sesión hace una petición al servidor de identidad, entonces se rechaza de inmediato. Cuando hace una petición a la web, con la versión simple (RS-23) se rechaza en cuanto vence su access token (1 minuto en el perfil de demostración), porque la renovación falla. Con Back-Channel Logout (RS-24) se rechazaría de inmediato.
 
 ### US-15: Ver mi actividad reciente
@@ -264,7 +274,7 @@ Como cliente, quiero mover dinero entre mi cuenta corriente y la de ahorro, para
 
 ### US-18: Transferir a un tercero
 
-**Prioridad:** Imprescindible (salvo el punto 9, que es Si da el tiempo) · **Cubre:** RF-27, RF-31, RS-25, RS-26, RS-27, RS-33, RS-34
+**Prioridad:** Imprescindible (salvo el punto 9, que es Si da el tiempo) · **Cubre:** RF-27, RF-31, RS-20, RS-25, RS-26, RS-27, RS-33, RS-34, RS-53, RS-54
 
 Como cliente, quiero transferir dinero a la cuenta de otra persona, para pagarle.
 
@@ -277,6 +287,10 @@ Como cliente, quiero transferir dinero a la cuenta de otra persona, para pagarle
 7. ❌ **Sin saldo.** Dado que `bruno` tiene USD 800 en la corriente, cuando intenta transferir USD 1.500, entonces se rechaza por saldo insuficiente.
 8. ❌ **Recorrer números de cuenta.** Dado que `ana` consulta muchos números de cuenta seguidos, existan o no, cuando supera el límite, entonces el limitador de frecuencia de ASP.NET Core rechaza las consultas siguientes y no muestra más titulares. Si un número no existe, el error es genérico.
 9. ❌ **XSS en la descripción.** Dado una descripción con `<script>`, cuando `bruno` ve su historial, entonces se muestra como texto. Una descripción de más de 140 caracteres se rechaza.
+10. ❌ **Tokens inválidos en la API.** Dado un access token vencido, de otro emisor, con otra audiencia (incluido un ID token), sin el scope, con la firma alterada o con `alg: none`, cuando llega a la API, entonces responde 401 y no hace nada.
+11. ❌ **CSRF desde otro puerto.** Dado que `ana` tiene la sesión iniciada y abre una página servida en otro puerto de `localhost`, cuando esa página envía a la web un POST de transferencia de USD 50 sin el token antiforgery, entonces la web lo rechaza y no hay movimiento.
+12. ❌ **Clickjacking.** Dado una página en otro puerto de `localhost` que carga la confirmación de la transferencia en un `iframe`, cuando se abre, entonces el navegador no muestra la web dentro del `iframe`.
+13. ❌ **Límite diario.** Dado que `ana` tiene saldo de sobra, cuando transfiere USD 6.000 y después tres de USD 4.000 a `bruno`, entonces la de USD 6.000 se rechaza por el límite por operación y la tercera de USD 4.000 por el diario. Y dado una transferencia a las 23:59, cuando se hace otra a las 00:01, entonces cuentan juntas para el límite (ventana móvil, no por día calendario).
 
 ### US-19: Confirmar con passkey una transferencia alta
 
@@ -292,6 +306,9 @@ Como cliente, quiero que las transferencias altas a terceros me pidan confirmar 
 6. ❌ **Cambiar los datos después de reautenticarse.** Dado que `ana` se reautenticó para USD 2.000 a `bruno`, cuando la petición llega con otro destino o con otro monto, entonces se rechaza.
 7. ❌ **Partir el monto.** Dado que `ana` transfiere USD 999 a `bruno` sin reautenticarse, cuando transfiere otros USD 999, entonces se le pide reautenticación, porque el acumulado de 24 horas supera USD 1.000.
 8. ❌ **Reautenticación reutilizada.** Dado una reautenticación que ya se usó para una transferencia, cuando se presenta para otra, entonces se rechaza.
+9. ❌ **Sesión recién creada.** Dado que `ana` inició sesión hace menos de 2 minutos (como pasa con una sesión robada por un phishing con proxy), cuando transfiere USD 2.000 a `bruno`, entonces igual se le pide reautenticación: el inicio de sesión no cuenta.
+10. ❌ **Reautenticarse con otra cuenta.** Dado un atacante con la sesión de `ana` en la web, cuando la web le pide reautenticarse para USD 2.000 y él lo hace con la cuenta de `bruno`, entonces la web ve que el `sub` del ID token nuevo no es el de la sesión, no llama a la API y no hay transferencia (E2E).
+11. ❌ **Reautenticación en paralelo** (*Si da el tiempo*). Dado que `ana` se reautenticó para una transferencia, cuando llegan al mismo tiempo dos transferencias con esa reautenticación, entonces solo una pasa.
 
 ### US-20: Transferencias sin duplicados y sin carreras
 
@@ -314,19 +331,21 @@ Como cliente, quiero que un doble clic, un reintento o varias peticiones simult�
 
 ### US-21: Preparar y repetir la demostración
 
-**Prioridad:** Imprescindible · **Cubre:** RF-01, RF-02, RNF-10, RNF-11, RNF-12, RNF-13
+**Prioridad:** Imprescindible · **Cubre:** RF-01, RF-02, RNF-10, RNF-11, RNF-12, RNF-13, RS-56, RS-57
 
 Como instructor, quiero levantar todo con un comando y volver al estado inicial cuando quiera, para que la demostración salga igual en cada ensayo y en clase, aunque no haya internet.
 
-1. Dado un repositorio recién clonado con las dependencias restauradas, cuando ejecuto el script en macOS, Windows o Linux, entonces arrancan Mailpit (en Docker, con la imagen fijada por digest) y los tres proyectos en sus puertos fijos.
+1. Dado un repositorio recién clonado con las dependencias restauradas, cuando ejecuto el script en macOS, Windows o Linux, entonces arrancan Mailpit (en Docker, con la imagen fijada por digest) y los tres proyectos en sus puertos fijos, publicados solo en `127.0.0.1`.
 2. Dado que hice transferencias durante un ensayo, cuando vuelvo al estado inicial, entonces `ana`, `bruno` y `carla` tienen los saldos de referencia.
 3. Dado que la máquina no tiene internet, cuando uso la app, entonces todo funciona: no hay CDN, fuentes externas ni servicios en la nube.
 4. ❌ **Configuración incoherente.** Dado un límite diario menor que el umbral de reautenticación, o saldos que no alcanzan para la demostración de USD 2.000, cuando la app arranca, entonces se niega a iniciar y lo explica en el log del operador.
 5. ❌ **Correo que sale.** Dado cualquier correo de la app, cuando se envía, entonces queda en Mailpit y no sale de la máquina.
+6. ❌ **Usuarios de laboratorio fuera del laboratorio.** Dado un entorno distinto de Development, cuando la app arranca, entonces el *seed* no crea usuarios.
+7. ❌ **Traza de un error.** Dado el entorno en Development, como en la demostración, cuando una petición provoca una excepción, entonces la respuesta es una página de error genérica con el id de correlación, sin la traza; la traza queda en el log del operador.
 
 ### US-22: Proteger las claves y rotarlas
 
-**Prioridad:** Imprescindible (puntos 1 a 3 y 6); Si da el tiempo (el resto) · **Cubre:** RS-03, RS-07, RS-35, RS-36, RS-37, RS-47
+**Prioridad:** Imprescindible (puntos 1 a 3, 6 y 10 a 13); Si da el tiempo (el resto) · **Cubre:** RS-03, RS-07, RS-35, RS-36, RS-37, RS-47
 
 Como operador, quiero que la semilla TOTP y el hash de las contraseñas dependan de claves que no están en la base de datos, y poder rotarlas, para que robar la base no baste.
 
@@ -336,9 +355,13 @@ Como operador, quiero que la semilla TOTP y el hash de las contraseñas dependan
 4. Dado que roto la clave maestra, cuando reviso la base, entonces ninguna semilla cambió: solo se volvió a cifrar la clave de datos.
 5. Dado que roto el pepper, cuando `ana` inicia sesión, entonces entra, y su hash quedó cifrado con la versión nueva.
 6. ❌ **Falta el archivo de la clave.** Dado que falta el archivo `.key` de la clave maestra o del pepper, cuando la app arranca, entonces no inicia y **no genera una clave nueva**; el usuario no ve detalles y el log del operador dice qué archivo falta, sin el material.
-9. ❌ **Falta una versión.** Dado que existe el archivo pero no tiene una versión de clave que la base usa, cuando la app arranca, entonces no inicia y el log del operador dice qué versión falta.
 7. ❌ **Rotación interrumpida.** Dado una rotación que se cortó a la mitad, cuando se vuelve a ejecutar el comando, entonces termina sin perder datos y la versión anterior no se retira mientras quede algo cifrado con ella.
 8. ❌ **Versión desconocida.** Dado un hash marcado con una versión de clave que no existe, cuando se valida una contraseña, entonces se rechaza sin mostrar detalles del error.
+9. ❌ **Falta una versión.** Dado que existe el archivo pero no tiene una versión de clave que la base usa, cuando la app arranca, entonces no inicia y el log del operador dice qué versión falta.
+10. ❌ **Semilla copiada a otra fila.** Dado que se copia la semilla cifrada de un usuario a la fila de `ana`, cuando se calcula un código con la semilla del primero, entonces no sirve para `ana`, porque el dato asociado es el id del usuario.
+11. ❌ **Permisos abiertos** (macOS y Linux). Dado un `.key` con permisos más abiertos que `600`, cuando la app arranca, entonces no inicia y el log del operador dice qué archivo y qué permisos. En Windows esta prueba no corre: es la limitación de RS-35.
+12. ❌ **Sobrescribir una clave.** Dado que ya existe un `.key`, cuando se ejecuta el comando que genera las claves, entonces se niega y no cambia el archivo. Cuando crea uno nuevo, lo crea con `600` (en macOS y Linux).
+13. ❌ **Clave en Git.** Dado el repositorio, cuando se pregunta a Git si un archivo `.key` está ignorado (`git check-ignore`), entonces lo está. Corre en la CI.
 
 ### US-23: Registrar sin filtrar secretos
 
@@ -346,8 +369,8 @@ Como operador, quiero que la semilla TOTP y el hash de las contraseñas dependan
 
 Como operador, quiero una auditoría útil y logs sin secretos, para investigar un incidente sin crear uno nuevo.
 
-1. Dado un cambio de credenciales, un fallo de inicio de sesión, un bloqueo o una transferencia rechazada (incluido un intento sobre una cuenta ajena), cuando ocurre, entonces queda en la auditoría con la fecha UTC, el usuario, el tipo, el resultado, la IP, el User-Agent y el id de correlación (auditoría mínima, RS-38).
-2. Dado el resto de los eventos (inicios de sesión correctos, reautenticaciones, cierres de sesión, transferencias aceptadas, rotaciones de claves), cuando ocurren, entonces también quedan en la auditoría (catálogo completo, RS-51).
+1. Dado un cambio de credenciales, un inicio de sesión (correcto, con el método, o fallido), un bloqueo, una reautenticación (con la acción), una transferencia aceptada (indicando si hubo reautenticación) o rechazada (incluido un intento sobre una cuenta ajena), o un cierre de sesión (con la causa), cuando ocurre, entonces queda en la auditoría con la fecha UTC, el usuario, el tipo, el resultado, la IP, el User-Agent y el id de correlación (auditoría mínima, RS-38).
+2. Dado el resto de los eventos (uso de un código de recuperación, registro, confirmación del correo, activación de la cuenta, comando del instructor, reintentos con la misma clave de idempotencia, rotaciones de claves y arranques fallidos), cuando ocurren, entonces también quedan en la auditoría (catálogo completo, RS-51).
 3. ❌ **Editar la auditoría.** Dado una petición directa para editar o borrar un evento, cuando llega, entonces no existe esa operación.
 4. ❌ **Secretos en los logs.** Dado la prueba de integración que recorre los flujos principales, cuando revisa todo lo que se escribió en el log, entonces no encuentra ninguno de los secretos de prueba conocidos (por ejemplo, la contraseña y la semilla de `ana`, códigos TOTP, tokens o enlaces de restablecimiento), y si encuentra uno, la prueba falla.
 5. ❌ **Inyección en el log.** Dado un User-Agent con saltos de línea y texto que imita una línea del log, cuando se registra, entonces queda como un solo parámetro y no crea líneas falsas.
