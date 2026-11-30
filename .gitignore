@@ -42,6 +42,10 @@ playwright/.auth/
 *.db
 *.db-shm
 *.db-wal
+# Carpeta de datos locales (bases y estado de la herramienta). Anclada a la raíz
+# con "/": git en macOS no distingue mayúsculas (core.ignorecase), y "data/" a
+# secas ignoraría también el código de src/CryptoLab.Identity/Data/.
+/data/
 
 # --- Secretos, claves y certificados ---
 # Nunca en Git (plan maestro, sección 8). Los User Secrets de .NET ya viven
@@ -54,6 +58,8 @@ playwright/.auth/
 *.p12
 *.key
 *.pem
+# Secreto del cliente web en OIDC (RS-58): vive fuera del repositorio, como los .key (RS-35).
+*.secret
 appsettings.*.local.json
 
 # --- Reportes de seguridad ---

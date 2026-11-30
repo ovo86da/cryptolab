@@ -1,0 +1,12 @@
+{
+  "name": "cryptolab-e2e",
+  "private": true,
+  "description": "Pruebas E2E de CryptoLab con Playwright (RNF-06).",
+  "scripts": {
+    "test": "playwright test --pass-with-no-tests"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "otpauth": "9.6.0"
+  }
+}
