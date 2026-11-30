@@ -6,7 +6,8 @@
 
 ## Cómo usar este plan
 
-- Las tareas van en el orden en que se hacen. Cada una es lo bastante acotada para delegarla a un agente, en su propia rama, con su PR y revisión humana (plan maestro §7).
+- Las tareas van en el orden en que se hacen. Cada una es lo bastante acotada para delegarla a un agente, en su propia rama local, con revisión humana y merge local a `main` (plan maestro §7). Todo corre en local y el repositorio solo guarda el código.
+- **Leer:** lo mínimo que la tarea necesita de contexto: ids de requisitos y casos ❌, operaciones de `openapi.yaml` y secciones de [`oidc-client-registration.md`](oidc-client-registration.md). Además, toda tarea sigue las "Reglas para el código" de la bitácora. El threat model y los casos de abuso no se leen en la implementación: son para la revisión de seguridad.
 - **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20); las Si da el tiempo (T21 a T26) van después.
 - **Casos ❌:** los casos negativos de las historias que la tarea debe convertir en pruebas (regla 7 del código). Una tarea no está terminada hasta que sus casos ❌ pasan. Los casos marcados *(Si)* son Si da el tiempo dentro de una tarea Imprescindible.
 - **Por verificar:** lo que no se pudo comprobar en el diseño. La tarea lo comprueba primero; si el resultado contradice un requisito, se detiene y se consulta al instructor.
@@ -51,6 +52,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** —
 - **Requisitos:** RNF-06, RNF-08, RNF-16, RS-35 (`.gitignore`).
+- **Leer:** RNF-06, RNF-08, RNF-16, RS-35; la sección "Dependencias aprobadas" de este plan.
 - **Qué hace:** `CryptoLab.sln`, `global.json` (ya existe), `Directory.Packages.props`, `.editorconfig` y `.gitignore` (`*.key`, `*.secret`, `data/`). Proyectos:
   - `src/CryptoLab.Identity`, a partir de `dotnet new blazor -au Individual` (.NET 10), como la POC;
   - `src/CryptoLab.Web`, Blazor Web App;
@@ -65,17 +67,19 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T01
 - **Requisitos:** RS-35, RNF-10, RNF-12, RF-02, RS-58 (secreto del cliente).
+- **Leer:** RS-35, RS-58, RNF-10, RNF-12, RF-02; US-21 ❌5; US-22 ❌12, ❌13; `oidc-client-registration.md` §1 (puertos) y §3 (secreto del cliente).
 - **Qué hace:** `tools/CryptoLab.Tool`, en C#, para que el mismo comando funcione en macOS, Windows y Linux (RNF-10):
   - `keys init`: crea en `<KeysPath>` (por defecto `~/.cryptolab/keys`) `master.key`, `pepper.key` y `web-client.secret`. Se niega a sobrescribir un archivo existente. Usa `600` en macOS y Linux (`File.SetUnixFileMode`).
   - `up`: levanta Mailpit (`axllent/mailpit:v1.34.0@sha256:23a2…591a4e`) publicando solo en `127.0.0.1`, y los tres proyectos y la página de ataque en sus puertos.
   - `reset`: borra las bases de `data/`. Al arrancar en Development, cada componente crea el esquema con `EnsureCreated` (como la POC, sin `dotnet-ef`) y carga el *seed*. No toca los `.key`.
-- **Casos ❌:** US-21 ❌5; US-22 ❌12, ❌13 (`git check-ignore`, en una prueba xUnit que corre en la CI).
+- **Casos ❌:** US-21 ❌5; US-22 ❌12, ❌13 (`git check-ignore`, en una prueba xUnit que corre en local).
 - **Hecho cuando:** después de `keys init`, `up` y `reset`, la app vuelve al estado inicial de RF-01 y RF-24.
 
 ### T03 · Base común: configuración, claves, errores y cabeceras
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T01, T02
 - **Requisitos:** RNF-11, RNF-13, RS-35, RS-36 *(Si)*, RS-54, RS-56, RS-57.
+- **Leer:** RNF-11, RNF-13, RS-35, RS-36, RS-54, RS-56, RS-57; US-21 ❌4, ❌7; US-22 ❌6, ❌9, ❌11.
 - **Qué hace:** en `CryptoLab.Common`, para los tres componentes:
   - valida la configuración al arrancar (límite diario mayor que el umbral, saldos de la demostración) y el perfil (`CryptoLab:Profile = Demo`);
   - lee los `.key` (solo el servidor de identidad); si falta uno, o en macOS y Linux tiene permisos más abiertos que `600`, no arranca y el log del operador dice qué archivo, sin el material;
@@ -92,6 +96,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T03
 - **Requisitos:** RS-14 (`amr`, `auth_time`), RS-19, RS-21, RS-22 (`ValidationInterval = 0`, `OnRefreshingPrincipal`, `RefreshSignInAsync` en cada página que cambia el sello), RF-16.
+- **Leer:** RS-14, RS-19, RS-21, RS-22, RF-16; US-05 ❌9; US-06 ❌5; `oidc-client-registration.md` §2 (filas de `amr`, cookie de sesión y sello); POC 0001, comprobaciones 1 y 2.
 - **Qué hace:** cookie `__Host-cryptolab-idp` (15 minutos deslizantes y 8 horas desde `auth_time`), `SignInManager` propio (passkey: `amr = ["hwk"]`; `auth_time` como claim), quitar `Disable2fa` y su botón.
 - **Casos ❌:** US-05 ❌9; US-06 ❌5.
 
@@ -99,6 +104,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T04
 - **Requisitos:** RF-06, RF-21, RS-14 (`prompt=login` y `max_age` estrictos), RS-19, RS-20, RS-58.
+- **Leer:** RF-06, RF-21, RS-14, RS-19, RS-20, RS-58; US-05 ❌8; US-12 ❌5, ❌6; US-13 ❌3; `oidc-client-registration.md` §2, §3 y §7; POC 0001, comprobación 2.
 - **Qué hace:** todo lo de [`oidc-client-registration.md`](oidc-client-registration.md), secciones 2 y 3: endpoints (con `/connect/revoke`), cliente `cryptolab-web`, claves efímeras, `DisableAccessTokenEncryption`, solo `S256`, `auth_time` y `amr` en el access token, vidas de los tokens, y el límite de 8 horas desde `auth_time` en la renovación.
 - **Casos ❌:** US-05 ❌8; US-12 ❌5, ❌6; US-13 ❌3.
 - **Por verificar:** los seis puntos de la sección 7 de `oidc-client-registration.md` asignados a T05, incluida la pregunta 19 (qué guardan las tablas de tokens; si guardan el contenido de los refresh tokens, se documenta como hallazgo de T-93).
@@ -107,6 +113,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T04
 - **Requisitos:** RS-02, RS-03, RS-04, RS-05 *(Si)*, RS-59 (se documenta).
+- **Leer:** RS-02, RS-03, RS-04, RS-05, RS-59; US-01 ❌6, ❌9; US-05 ❌7; US-22 ❌2, ❌3, ❌8; los "Valores de diseño" de este plan; POC 0001, comprobación 7.
 - **Qué hace:** PBKDF2 con 220.000 iteraciones; `PepperedPasswordHasher` de la POC (AES-GCM, dato asociado `usuario|versión`); `lockoutOnFailure: true`; bloqueo progresivo con los valores de esta página, guardando cuántas veces se bloqueó; el bloqueo frena todos los métodos, también la passkey (pregunta 18).
 - **Casos ❌:** US-01 ❌6, ❌9; US-05 ❌7; US-22 ❌2, ❌3, ❌8 *(Si)*.
 - **Por verificar:** si `PasskeySignInAsync` ya respeta el bloqueo. Si no, el `SignInManager` propio lo comprueba.
@@ -115,6 +122,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T06
 - **Requisitos:** RF-07, RF-12, RS-06, RS-07, RS-08, RS-09, RF-09 *(Si)*.
+- **Leer:** RF-07, RF-09, RF-12, RS-06, RS-07, RS-08, RS-09; US-01 ❌3, ❌4, ❌5, ❌10, ❌11; US-24 ❌5 a ❌8; US-22 ❌10; POC 0001, comprobación 1.
 - **Qué hace:**
   - inicio de sesión con contraseña y TOTP, sin camino solo con contraseña;
   - validación propia del TOTP: pasos −1, 0 y +1, cada uno una sola vez, guardando el último paso aceptado (pregunta 14);
@@ -130,6 +138,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T04
 - **Requisitos:** RF-08, RF-10, RS-10, RS-11, RS-12, RS-13.
+- **Leer:** RF-08, RF-10, RS-10, RS-11, RS-12, RS-13; US-02 ❌3 a ❌8; US-03 ❌8, ❌9; US-04 ❌5; POC 0001, comprobaciones 3 y 5.
 - **Qué hace:** inicio de sesión con passkey; `userVerification: required` y `attestation: none` explícitos; `ValidateOrigin` con la lista fija `https://localhost:7101`; gestión (agregar, renombrar, eliminar, máximo 10, nombre codificado, solo el dueño).
 - **Casos ❌:** US-02 ❌3 (E2E e integración), ❌4, ❌5 (integración, con el header coincidente), ❌6, ❌7, ❌8 (integración; si el *replay* con la cookie pasa, se documenta como hallazgo); US-03 ❌8, ❌9; US-04 ❌5.
 - **Por verificar:** que Identity verifique la firma (US-02 ❌7, T-25).
@@ -138,6 +147,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T07, T08
 - **Requisitos:** RF-20, RS-14, RS-15, RS-16.
+- **Leer:** RF-20, RS-14, RS-15, RS-16; US-03 ❌5, ❌6, ❌7, ❌10; US-04 ❌6; US-05 ❌5, ❌6.
 - **Qué hace:** la página de reautenticación (passkey primero; contraseña con TOTP o con un código); para las acciones del propio servidor de identidad (agregar o eliminar una passkey), una reautenticación de un solo uso que vence en 2 minutos, guardada en la base del servidor de identidad y consumida en la misma operación; confirmación en pantalla con el nombre de la passkey.
 - **Casos ❌:** US-03 ❌5, ❌6, ❌7, ❌10 *(Si)*; US-04 ❌6; US-05 ❌5, ❌6.
 
@@ -145,6 +155,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T05, T09
 - **Requisitos:** RS-22, RS-23, RF-22 *(Si, el botón)*.
+- **Leer:** RS-22, RS-23, RF-22; US-04 ❌7; US-14 ❌5; ADR 0002.
 - **Qué hace:** en cada evento de RS-22, `UpdateSecurityStampAsync`, `RefreshSignInAsync` para la sesión actual (salvo restablecimiento y comando del instructor) y `RevokeBySubjectAsync` para los refresh tokens de todas las sesiones (limitación de RS-22).
 - **Casos ❌:** US-04 ❌7; US-14 ❌5 (lado del servidor de identidad).
 
@@ -152,6 +163,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T03
 - **Requisitos:** RS-38, RS-39, RS-40, RS-51 *(Si)*.
+- **Leer:** RS-38, RS-39, RS-40, RS-51; US-01 ❌7, ❌8; US-23 ❌3, ❌5, ❌6.
 - **Qué hace:** tabla de auditoría en la base del servidor de identidad (pregunta 17), solo de inserción, con los eventos de RS-38: cambios de credenciales, inicios de sesión correctos (con el método) y fallidos, bloqueos, reautenticaciones y cierres de sesión. Logging estructurado sin secretos; "usuario desconocido".
 - **Casos ❌:** US-01 ❌7, ❌8; US-23 ❌3, ❌5, ❌6.
 
@@ -159,6 +171,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T07, T08, T14
 - **Requisitos:** RF-01, RF-24, S-7, RF-02.
+- **Leer:** RF-01, RF-02, RF-24, S-7; US-21 ❌6.
 - **Qué hace:** en Development, `ana`, `bruno`, `carla` y `dora` con sus contraseñas, los TOTP fijos de laboratorio (salvo `dora`) y sus cuentas con los saldos de RF-24 (en la base de la API, con el mismo `sub`). El cliente OIDC se registra en todos los entornos (T05).
 - **Casos ❌:** US-21 ❌6.
 
@@ -168,6 +181,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T05
 - **Requisitos:** RS-20, RS-25, RS-30, RF-24, RF-25, RF-30, RS-58.
+- **Leer:** RF-24, RF-25, RF-30, RS-20, RS-25, RS-30, RS-58; US-18 ❌10; US-16 ❌3, ❌4; `openapi.yaml`: `listAccounts`, `listMovements` y `components`; `oidc-client-registration.md` §5.
 - **Qué hace:** JwtBearer según `oidc-client-registration.md` sección 5; `GET /v1/accounts` y `GET /v1/accounts/{accountId}/movements` según `openapi.yaml`; números de cuenta de 10 dígitos no secuenciales; 404 para cuentas ajenas; sin operaciones para editar o borrar movimientos.
 - **Casos ❌:** US-18 ❌10; US-16 ❌3, ❌4.
 - **Por verificar:** que la API solo acepte `typ` `at+jwt`.
@@ -176,6 +190,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T13
 - **Requisitos:** RF-26, RF-27, RF-28, RS-25, RS-26, RS-27, RS-28, RS-29, RS-33, RS-34 *(Si)*.
+- **Leer:** RF-26, RF-27, RF-28, RS-25 a RS-29, RS-33, RS-34; US-17 ❌2, ❌3; US-18 ❌2 a ❌8, ❌13; US-20 ❌3 a ❌8; `openapi.yaml`: `lookupRecipient` y `createTransfer` (sin la reautenticación); `oidc-client-registration.md` §5 (rate limiting).
 - **Qué hace:** `GET /v1/recipients/{accountNumber}` con el limitador de 10 por minuto; `POST /v1/transfers` con el orden de RS-25, montos en centavos, límites, ventana móvil de 24 horas, fila de bloqueo por titular, descuento con `WHERE BalanceCents >= @amount` (pregunta 9) e idempotencia.
 - **Casos ❌:** US-17 ❌2, ❌3; US-18 ❌2, ❌3, ❌4, ❌5, ❌6, ❌7, ❌8, ❌13; US-20 ❌3, ❌4, ❌5, ❌6, ❌7, ❌8.
 - **Por verificar:** que el deserializador rechace `50.5` y `1e5` para un `long` (US-18 ❌4).
@@ -184,6 +199,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T14
 - **Requisitos:** RF-29, RS-14, RS-18, RS-48.
+- **Leer:** RF-29, RS-14, RS-18; US-19 ❌5 a ❌9, ❌11; `openapi.yaml`: `createTransfer` (reautenticación); `oidc-client-registration.md` §6.
 - **Qué hace:** el mecanismo de `oidc-client-registration.md` sección 6: acumulado de 24 horas sin reautenticación; `401` de RFC 9470 con `max_age=0`; desafío de step-up ligado a la clave de idempotencia y al hash de la operación; aceptar solo un `auth_time` posterior al desafío y de menos de 2 minutos; consumir `sub` + `auth_time` una vez, dentro de la transacción de T14. Una transferencia reautenticada no suma al acumulado.
 - **Casos ❌:** US-19 ❌5, ❌6, ❌7, ❌8, ❌9, ❌11 *(Si)*.
 
@@ -191,6 +207,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T14
 - **Requisitos:** RS-38, RS-39, RS-40.
+- **Leer:** RS-38, RS-39, RS-40; US-23 ❌3; `openapi.yaml`: esquema `Problem` (`correlationId`).
 - **Qué hace:** tabla de auditoría en la base de la API, solo de inserción: transferencias aceptadas (con o sin reautenticación) y rechazadas (con el motivo, también sobre cuentas ajenas), con el mismo id de correlación que el resto.
 - **Casos ❌:** US-23 ❌3 (lado de la API).
 
@@ -200,6 +217,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** T05, T13
 - **Requisitos:** RF-06, RF-21, RS-14 (comparación del `sub`), RS-19, RS-20, RS-21, RS-23, RS-53, RS-57.
+- **Leer:** RF-06, RF-21, RS-14, RS-19, RS-20, RS-21, RS-23, RS-53, RS-57; US-12 ❌4; US-13 ❌3; US-14 ❌5; US-18 ❌11; US-19 ❌10; `oidc-client-registration.md` §4 y §6; ADR 0002; POC 0001, comprobaciones 3 y 4.
 - **Qué hace:** `oidc-client-registration.md` sección 4: handler OIDC, `SessionStore` en memoria, `CookieOidcRefresher` ajustado, cierre de sesión con revocación (RFC 7009) y `/connect/endsession`, antiforgery en toda acción que cambia estado, y el rechazo del callback de step-up si el `sub` no coincide.
 - **Casos ❌:** US-12 ❌4; US-13 ❌3 (lado de la web); US-14 ❌5 (lado de la web); US-19 ❌10; US-18 ❌11.
 - **Por verificar:** que `OnTokenValidated` rechace el callback sin tocar la sesión actual; cómo validar el origin de la conexión interactiva de Blazor, si se usa para acciones sensibles (RS-53).
@@ -208,6 +226,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** T15, T17
 - **Requisitos:** RF-25 a RF-31, RNF-01, RNF-15 *(Si)*, RS-34 *(Si)*.
+- **Leer:** RF-25 a RF-31, RNF-01, RNF-15, RS-34; US-18 ❌9, ❌12; US-20 ❌3; `openapi.yaml` completo; `oidc-client-registration.md` §6 (flujo de la web).
 - **Qué hace:** "Mis cuentas" e historial; transferencias entre cuentas propias y a terceros (resumen con el titular enmascarado); la clave de idempotencia se genera al mostrar la confirmación; el flujo de step-up (al recibir el 401, guarda la operación pendiente en la sesión, pide `prompt=login&max_age=0` y repite la misma petición con la misma clave); formato `USD 1.234,56` y hora local.
 - **Casos ❌:** US-18 ❌9 *(Si)*, ❌12; US-20 ❌3 (doble clic, E2E).
 
@@ -217,6 +236,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Frontend Tester · **Depende de:** T08, T18
 - **Requisitos:** RS-12, RS-53, RS-54.
+- **Leer:** RS-12, RS-53, RS-54; US-02 ❌5, ❌6; US-18 ❌11, ❌12; `oidc-client-registration.md` §1 (puertos).
 - **Qué hace:** `tools/CryptoLab.AttackPage`, en `https://localhost:7199` y `http://127.0.0.1:7198`. Tiene tres páginas: un formulario oculto que envía una transferencia a la web (CSRF), un `iframe` con la confirmación de la transferencia (clickjacking) y una página que pide la passkey (origin incorrecto y RP ID imposible). Lleva un aviso visible de que es material del curso.
 - **Casos ❌:** US-02 ❌5 (E2E de la demostración), ❌6; US-18 ❌11, ❌12.
 - **Por verificar:** que `http://127.0.0.1` sirva para mostrar que el navegador no ofrece la passkey (contexto seguro en Chrome y Safari).
@@ -225,10 +245,13 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 - **Prioridad:** Imprescindible · **Rol:** Backend Tester y Frontend Tester · **Depende de:** T01 a T19
 - **Requisitos:** RS-41, RNF-06, S-2.
+- **Leer:** RS-41, RNF-06, S-4; US-23 ❌4; la tabla "Demostración en clase" de los requisitos.
 - **Qué hace:** la prueba de integración de RS-41, que recorre los flujos principales y falla si aparece en el log un secreto conocido; y un E2E por cada fila de "Demostración en clase" de los requisitos, cada uno con su propio usuario (RNF-06). El healer de Playwright solo corrige locators (S-4).
 - **Casos ❌:** US-23 ❌4.
 
 ## Fase 6 · Si da el tiempo
+
+**Leer:** los requisitos y casos ❌ de su fila. T22 y T23, además, RS-14 y RS-22; T25, `listActivity` de `openapi.yaml`.
 
 | Tarea | Requisitos | Casos ❌ |
 |---|---|---|
@@ -241,7 +264,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 ## Fuera de este plan
 
-- AGENTS.md, rules, hooks, MCP y CI: paso 6 del recorrido y §13 del plan maestro.
+- AGENTS.md, rules, hooks y MCP: paso 6 del recorrido y §13 del plan maestro.
 - Devcontainer y README de instalación nativa: plan maestro §13, punto 10.
 - La guía del instructor, que debe advertir que reiniciar el servidor de identidad cierra las sesiones e invalida los enlaces pendientes en Mailpit (RS-57, RS-58).
 

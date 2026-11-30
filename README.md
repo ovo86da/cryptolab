@@ -40,4 +40,4 @@ Chrome, Edge y Safari usan el llavero de macOS y confían en el certificado. Fir
 
 ## Instalación en Windows y Linux
 
-Pendiente. Se documenta junto con el devcontainer y la CI con matriz de sistemas operativos.
+Pendiente. Se documenta junto con el devcontainer.

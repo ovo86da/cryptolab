@@ -361,7 +361,7 @@ Como operador, quiero que la semilla TOTP y el hash de las contraseñas dependan
 10. ❌ **Semilla copiada a otra fila.** Dado que se copia la semilla cifrada de un usuario a la fila de `ana`, cuando se calcula un código con la semilla del primero, entonces no sirve para `ana`, porque el dato asociado es el id del usuario.
 11. ❌ **Permisos abiertos** (macOS y Linux). Dado un `.key` con permisos más abiertos que `600`, cuando la app arranca, entonces no inicia y el log del operador dice qué archivo y qué permisos. En Windows esta prueba no corre: es la limitación de RS-35.
 12. ❌ **Sobrescribir una clave.** Dado que ya existe un `.key`, cuando se ejecuta el comando que genera las claves, entonces se niega y no cambia el archivo. Cuando crea uno nuevo, lo crea con `600` (en macOS y Linux).
-13. ❌ **Clave en Git.** Dado el repositorio, cuando se pregunta a Git si un archivo `.key` está ignorado (`git check-ignore`), entonces lo está. Corre en la CI.
+13. ❌ **Clave en Git.** Dado el repositorio, cuando se pregunta a Git si un archivo `.key` está ignorado (`git check-ignore`), entonces lo está.
 
 ### US-23: Registrar sin filtrar secretos
 

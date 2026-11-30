@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
-**Versión:** 0.5 · 30 de noviembre de 2026  
-**Estado:** requisitos 1.2 aprobados. Arquitectura en los ADR 0001 y 0002; la POC 0001 cumplió su condición. Threat model y casos de abuso aprobados (paso 4). Siguiente: contratos y plan de tareas.
+**Versión:** 0.6 · 30 de noviembre de 2026  
+**Estado:** requisitos 1.3 aprobados. Arquitectura en los ADR 0001 y 0002; la POC 0001 cumplió su condición. Threat model, contratos y plan de tareas aprobados (pasos 4 y 5, etiqueta `stage-02-design`). Siguiente: configurar los agentes (paso 6).
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -55,7 +55,8 @@ Explicar hash, KDF, cifrado simétrico/asimétrico, firmas, TLS y gestión de cl
 | Pruebas | xUnit para unitarias e integración; Playwright con TypeScript para E2E, con autenticador virtual. bUnit opcional |
 | Git y GitHub | Base de trabajo; configurar repositorio dedicado |
 | Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La POC usa el .NET 10 instalado en la Mac; si la demostración corre en un devcontainer (validando también Cursor) o con el SDK instalado se decide después de la POC. Mailpit corre siempre en Docker |
-| Entorno de los estudiantes | Devcontainer recomendado; README con instalación nativa para Windows, macOS y Linux; CI con matriz Ubuntu, Windows y macOS |
+| Entorno de los estudiantes | Devcontainer recomendado, que funciona igual en los tres sistemas; README con instalación nativa para Windows, macOS y Linux, sin verificar en cada sistema |
+| CI | Sin CI en el laboratorio: todo corre en local y el repositorio solo guarda el código. La CI se explica en la teoría |
 
 Evaluar mantenimiento, licencias, compatibilidad, documentación, riesgos y complejidad. Registrar versiones exactas en configuración y lockfiles cuando corresponda.
 
@@ -93,8 +94,8 @@ Excepción del laboratorio: la clave maestra de la semilla TOTP y el pepper van 
 | Agent Hook PostToolUse o equivalente | Semgrep rápido sobre cambios | Informativo; compatibilidad por cliente |
 | Git pre-commit | Gitleaks sobre cambios preparados | Bloqueante local |
 | Git post-commit | Semgrep CLI sobre snapshot del SHA | Asíncrono, informativo |
-| Pull Request | SAST, SCA, secretos, pruebas | Checks obligatorios protegidos |
-| Push a main tras merge | Escaneo completo, SARIF, SBOM | Evidencia del commit final |
+| Pull Request | SAST, SCA, secretos, pruebas | Checks obligatorios protegidos (solo teoría: sin CI en el laboratorio) |
+| Push a main tras merge | Escaneo completo, SARIF, SBOM | Evidencia del commit final (solo teoría) |
 | Nightly | Reevaluación de dependencias | Opcional / posterior |
 
 Post-merge local no equivale a merge remoto; usar CI para este último. Hooks locales son modificables y no sustituyen controles independientes. Reutilizar scripts, fijar versiones/reglas, evitar duplicación, limitar concurrencia y registrar errores. Escanear snapshot inmutable del commit, asociar SHA, versión de herramienta/reglas, fecha, estado y reporte. Distinguir fallo de escaneo de ausencia de hallazgos. Proteger configuración CI, reglas y ramas. No dejar al LLM decidir bloqueos. Semgrep CE, Gitleaks, NuGet Audit como candidatos base; Snyk, Trivy, Syft, ZAP y Burp para complementar según alcance. Evaluar cobertura C# y licencias; no asumir equivalencia entre motores. SARIF/JSON y SBOM sin secretos, acceso y retención controlados; firma/attestation opcional si aporta valor.
@@ -145,8 +146,6 @@ cryptolab/
   tests/e2e/                    # Playwright con TypeScript
   .githooks/
   .pre-commit-config.yaml
-  .github/workflows/security.yml
-  .github/workflows/ci.yml      # matriz Ubuntu, Windows y macOS
   security/
     mcp/                        # servidores, permisos, perfil de ejemplo
     rules/
@@ -157,7 +156,7 @@ cryptolab/
 Estructura orientativa; no crear archivos vacíos sin función. Configuraciones de agentes y hooks específicas por cliente tras verificar documentación. Material docente y solucionario separados del repositorio que se comparte con los estudiantes.
 
 ## 12. Validación y preparación de clase
-Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrectos, firma alterada, registro sin autorización, eliminación de credencial, sesiones y revocación, transferencia desde una cuenta ajena. Passkeys no impiden por sí solas robo de sesión. Usar laboratorio autorizado, datos ficticios y Burp/ZAP cuando proceda. Verificar build limpio, pruebas, instalación reproducible, HTTPS local, compatibilidad navegador/autenticador, escaneos, permisos MCP y triage local. La CI con matriz de sistemas operativos comprueba que el repositorio funciona en Ubuntu, Windows y macOS. Preparar reportes de ejemplo etiquetados como simulados, copias offline y tags de recuperación. El instructor debe poder continuar si falla internet, modelo o compilación.
+Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrectos, firma alterada, registro sin autorización, eliminación de credencial, sesiones y revocación, transferencia desde una cuenta ajena. Passkeys no impiden por sí solas robo de sesión. Usar laboratorio autorizado, datos ficticios y Burp/ZAP cuando proceda. Verificar build limpio, pruebas, instalación reproducible, HTTPS local, compatibilidad navegador/autenticador, escaneos, permisos MCP y triage local. Preparar reportes de ejemplo etiquetados como simulados, copias offline y tags de recuperación. El instructor debe poder continuar si falla internet, modelo o compilación.
 
 ## 13. Próximos pasos y decisiones pendientes
 1. Preparar el entorno .NET 10 nativo en la Mac: SDK, editor, NuGet, HTTPS, Node y Playwright.
@@ -165,11 +164,11 @@ Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrec
 3. POC de passkeys de Identity en el servidor OpenIddict, condición del ADR 0001; resultado en `docs/poc/`.
 4. Threat model con STRIDE sobre los límites navegador → web, web → servidor de identidad y web → API; casos de abuso.
 5. Contratos (`openapi.yaml`, registro de clientes OIDC) y plan de tareas.
-6. Configurar agentes en el repositorio: AGENTS.md con las reglas de comentarios, rules, skills, hooks y CI.
+6. Configurar agentes en el repositorio: AGENTS.md con las reglas de comentarios, rules, skills y hooks.
 7. POC Docker MCP, credenciales dedicadas, permisos y aislamiento; seleccionar servidores reales.
-8. POC hooks y escaneo asíncrono por SHA; definir cola, reportes y políticas CI.
+8. POC hooks y escaneo asíncrono por SHA; definir cola y reportes.
 9. POC Ollama/LM Studio y triage; seleccionar modelo y script.
-10. Implementar por tareas aprobadas, revisar y probar; devcontainer, README de instalación nativa y CI con matriz.
+10. Implementar por tareas aprobadas, revisar y probar; devcontainer y README de instalación nativa.
 11. Revisar la presentación: ajustar el bloque 3 con la evidencia real, decidir qué diapositivas quedan como consulta, ensayar la clase y preparar el examen de 20 preguntas y su solucionario.
 
 No se han ejecutado estas POC ni verificado herramientas en este documento. No interpretar propuestas como resultados de pruebas.
@@ -192,6 +191,7 @@ No se han ejecutado estas POC ni verificado herramientas en este documento. No i
 - https://www.rfc-editor.org/rfc/rfc8252.html
 
 ## Historial de cambios
+- **0.6 · 30 de noviembre de 2026:** se quita la CI: todo corre en local (§5, §9, §11, §12 y §13). Estado tras el paso 5.
 - **0.5 · 30 de noviembre de 2026:** estado tras el threat model (paso 4); §8, claves efímeras de OpenIddict y de Data Protection.
 - **0.4 · 30 de noviembre de 2026:**
   - Entorno del instructor: se quita "la demostración corre de forma nativa", que contradecía la bitácora. Contenedores cuando sea posible; devcontainer o SDK instalado se decide después de la POC; Mailpit en Docker.
