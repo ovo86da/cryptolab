@@ -43,6 +43,22 @@ Chrome, Edge y Safari usan el llavero de macOS y confían en el certificado. Fir
 
 Pendiente. Se documenta junto con el devcontainer.
 
+## Herramienta local
+
+`tools/CryptoLab.Tool` prepara y levanta el laboratorio con los mismos comandos en macOS, Windows y Linux. Se ejecuta desde la raíz del repositorio.
+
+```bash
+dotnet run --project tools/CryptoLab.Tool -- keys init   # crea las claves fuera del repositorio
+dotnet run --project tools/CryptoLab.Tool -- up          # levanta Mailpit y los componentes; Ctrl+C detiene todo
+dotnet run --project tools/CryptoLab.Tool -- reset       # vuelve al estado inicial
+```
+
+- **`keys init`** crea `master.key`, `pepper.key` y `web-client.secret` en `~/.cryptolab/keys`, con permisos `600` en macOS y Linux. Se ejecuta una vez por máquina. Si ya existe alguno de los tres archivos, no crea ninguno ni cambia nada: perder una clave deja ilegibles las semillas TOTP y los hashes (RS-35). Las claves en un archivo son solo para mostrar el patrón; en producción irían en un KMS o un HSM.
+- **`up`** levanta Mailpit en Docker, con los puertos publicados solo en `127.0.0.1` (SMTP 1025, interfaz http://127.0.0.1:8025), y los componentes en sus puertos: identidad https://localhost:7101, web https://localhost:7102, API https://localhost:7103 y página de ataque https://localhost:7199. Si faltan las claves, no arranca. Necesita Docker en ejecución.
+- **`reset`** borra las bases de `data/`. Al volver a arrancar en Development, cada componente crea su base con los datos iniciales. No toca las claves. Detén `up` antes de ejecutarlo.
+
+Para usar otra carpeta de claves, agrega `--keys-path <carpeta>` o define la variable `CryptoLab__KeysPath`.
+
 ## Usar con Claude Code o Cursor
 
 El repositorio funciona igual abierto en cualquiera de los dos, sin depender del otro. Hay una sola fuente para cada cosa:

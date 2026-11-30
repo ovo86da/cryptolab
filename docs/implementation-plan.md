@@ -70,7 +70,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RS-35, RS-58, RNF-10, RNF-12, RF-02; US-21 ❌5; US-22 ❌12, ❌13; `oidc-client-registration.md` §1 (puertos) y §3 (secreto del cliente).
 - **Qué hace:** `tools/CryptoLab.Tool`, en C#, para que el mismo comando funcione en macOS, Windows y Linux (RNF-10):
   - `keys init`: crea en `<KeysPath>` (por defecto `~/.cryptolab/keys`) `master.key`, `pepper.key` y `web-client.secret`. Se niega a sobrescribir un archivo existente. Usa `600` en macOS y Linux (`File.SetUnixFileMode`).
-  - `up`: levanta Mailpit (`axllent/mailpit:v1.34.0@sha256:23a2…591a4e`) publicando solo en `127.0.0.1`, y los tres proyectos y la página de ataque en sus puertos.
+  - `up`: levanta Mailpit (`axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e`) publicando solo en `127.0.0.1`, y los tres proyectos y la página de ataque en sus puertos.
   - `reset`: borra las bases de `data/`. Al arrancar en Development, cada componente crea el esquema con `EnsureCreated` (como la POC, sin `dotnet-ef`) y carga el *seed*. No toca los `.key`.
 - **Casos ❌:** US-21 ❌5; US-22 ❌12, ❌13 (`git check-ignore`, en una prueba xUnit que corre en local).
 - **Hecho cuando:** después de `keys init`, `up` y `reset`, la app vuelve al estado inicial de RF-01 y RF-24.
@@ -174,6 +174,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RF-01, RF-02, RF-24, S-7; US-21 ❌6.
 - **Qué hace:** en Development, `ana`, `bruno`, `carla` y `dora` con sus contraseñas, los TOTP fijos de laboratorio (salvo `dora`) y sus cuentas con los saldos de RF-24 (en la base de la API, con el mismo `sub`). El cliente OIDC se registra en todos los entornos (T05).
 - **Casos ❌:** US-21 ❌6.
+- **Comprueba también:** el "Hecho cuando" de T02: después de `keys init`, `up` y `reset`, la app vuelve al estado inicial de RF-01 y RF-24. En T02 solo se pudo comprobar que el servidor de identidad recrea su base vacía.
 
 ## Fase 3 · API
 
@@ -255,7 +256,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 | Tarea | Requisitos | Casos ❌ |
 |---|---|---|
-| **T21 · Registro y alta.** Registro abierto, confirmación por Mailpit, activación del TOTP, cuentas iniciales y oferta de passkey. | RF-03, RF-04, RF-05, RS-01, RS-32 | US-09 ❌3, ❌4, ❌5 |
+| **T21 · Registro y alta.** Registro abierto, confirmación por Mailpit, activación del TOTP, cuentas iniciales y oferta de passkey. | RF-03, RF-04, RF-05, RS-01, RS-32 | US-09 ❌3, ❌4, ❌5; US-21 ❌5, la parte del correo: es la primera tarea que envía un correo real, y comprueba que queda en Mailpit (T02 solo probó la configuración de Mailpit). |
 | **T22 · Códigos de recuperación y contraseña olvidada.** Inicio de sesión con código (con el enlace corregido de RF-09), aviso y regeneración; restablecimiento con segundo factor. | RF-09, RF-13, RF-14, RF-18, RS-17, RS-31 | US-07 ❌5, ❌6, ❌7; US-10 ❌3, ❌4, ❌5, ❌6 |
 | **T23 · Reconfigurar el TOTP y cambiar la contraseña.** | RF-15, RF-17, RS-01 | US-06 ❌3, ❌4, ❌6; US-08 ❌2, ❌3 |
 | **T24 · Comando del instructor y rotación de claves.** `user recover` y `keys rotate` en la herramienta. | RF-19, RS-36, RS-37 | US-11 ❌2, ❌3; US-22 ❌7, ❌8, ❌9 |
