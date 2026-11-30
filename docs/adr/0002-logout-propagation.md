@@ -1,6 +1,6 @@
 # ADR 0002: Propagación del cierre de sesión del servidor de identidad a la web
 
-- **Estado:** Propuesto (2026-11-30)
+- **Estado:** Aceptado el 2026-11-30
 - **Fecha:** 2026-11-30
 - **Decide:** el instructor (David)
 - **Relacionado:** [ADR 0001](0001-web-and-api-architecture.md), [POC 0001](../poc/0001-passkeys-openiddict.md) (comprobación 4), [requisitos](../requirements.md) RS-19, RS-22, RS-23 y RS-24, [bitácora de decisiones](../decision-log.md)
