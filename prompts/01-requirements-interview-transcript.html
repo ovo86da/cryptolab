@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CryptoLab · Transcript de la entrevista de requisitos</title>
+<style>
+  /* Autocontenido y sin recursos externos: el material del curso debe verse offline (plan maestro §2). */
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #1c2230; --muted: #5b6475;
+    --border: #dde1e7; --accent: #2f5fd0;
+    --agent: #0f766e; --agent-bg: #ecf7f5; --agent-border: #b9e2dc;
+    --instr: #4338ca; --instr-bg: #eef0fd; --instr-border: #c9cdf6;
+    --warn: #b45309; --warn-bg: #fdf4e7; --warn-border: #f2d3a6;
+    --note: #475569; --note-bg: #f1f5f9;
+    --rec-bg: #e6f4ea; --rec-text: #166534;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --surface: #181d26; --surface-2: #202633; --text: #e6e9ef; --muted: #9aa3b5;
+      --border: #2c3443; --accent: #7aa2ff;
+      --agent: #5eead4; --agent-bg: #13292a; --agent-border: #1f4a47;
+      --instr: #a5b4fc; --instr-bg: #1d2040; --instr-border: #343a73;
+      --warn: #fbbf24; --warn-bg: #2b2213; --warn-border: #5a4419;
+      --note: #cbd5e1; --note-bg: #1e2532;
+      --rec-bg: #14301f; --rec-text: #86efac;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em;
+         background: var(--surface-2); padding: .1em .35em; border-radius: 5px; }
+  a { color: var(--accent); }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+  nav.toc { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow: auto;
+            font-size: 14px; border-right: 1px solid var(--border); padding-right: 16px; }
+  nav.toc h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  nav.toc ol { list-style: none; margin: 0 0 16px; padding: 0; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc a { display: block; color: var(--text); text-decoration: none; padding: 4px 8px; border-radius: 6px; }
+  nav.toc a:hover { background: var(--surface-2); }
+  nav.toc .sub a { color: var(--muted); padding-left: 18px; font-size: 13px; }
+  header.hero { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+                padding: 28px 32px; box-shadow: var(--shadow); margin-bottom: 28px; }
+  header.hero .eyebrow { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  header.hero h1 { margin: 6px 0 12px; font-size: 30px; line-height: 1.2; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; font-size: 13px; color: var(--muted); }
+  .chip strong { color: var(--text); font-weight: 600; }
+  section { margin: 0 0 36px; }
+  section > h2 { font-size: 22px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--border); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; box-shadow: var(--shadow); }
+  .card p:first-child { margin-top: 0; } .card p:last-child { margin-bottom: 0; }
+  .moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .moment { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+            border-radius: 10px; padding: 14px 16px; text-decoration: none; color: var(--text); box-shadow: var(--shadow); display: block; }
+  .moment:hover { border-color: var(--accent); }
+  .moment .where { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+  .moment .what { font-weight: 600; margin: 4px 0; }
+  .moment .why { font-size: 14px; color: var(--muted); }
+  .moment.warn { border-left-color: var(--warn); } .moment.warn .where { color: var(--warn); }
+  .moment.instr { border-left-color: var(--instr); } .moment.instr .where { color: var(--instr); }
+  article.q { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+              padding: 20px 24px 22px; margin: 0 0 20px; box-shadow: var(--shadow); scroll-margin-top: 20px; }
+  article.q > h3 { margin: 0 0 14px; font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .qnum { font-size: 12px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--border);
+          border-radius: 6px; padding: 2px 8px; color: var(--muted); }
+  .badge-warn { font-size: 12px; font-weight: 700; color: var(--warn); background: var(--warn-bg);
+                border: 1px solid var(--warn-border); border-radius: 6px; padding: 2px 8px; }
+  .msg { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; margin: 14px 0 0; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .msg.agent .avatar { background: var(--agent-bg); color: var(--agent); border: 1px solid var(--agent-border); }
+  .msg.instr .avatar { background: var(--instr-bg); color: var(--instr); border: 1px solid var(--instr-border); }
+  .bubble { border-radius: 10px; padding: 12px 16px; border: 1px solid; }
+  .msg.agent .bubble { background: var(--agent-bg); border-color: var(--agent-border); }
+  .msg.instr .bubble { background: var(--instr-bg); border-color: var(--instr-border); }
+  .who { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .msg.agent .who { color: var(--agent); } .msg.instr .who { color: var(--instr); }
+  .bubble p { margin: .4em 0; } .bubble ul, .bubble ol { margin: .4em 0; padding-left: 1.3em; }
+  .bubble li { margin: .2em 0; }
+  .bubble.short { display: inline-block; font-size: 18px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14.5px; background: var(--surface); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-2); font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr.rec td { background: var(--rec-bg); }
+  tr.rec td:first-child::after { content: "Recomendada"; display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700;
+                                 color: var(--rec-text); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .reco { font-weight: 600; }
+  .callout { margin: 14px 0 0; padding: 12px 16px; border-radius: 10px; font-size: 15px; border: 1px solid; }
+  .callout .label { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; display: block; margin-bottom: 2px; }
+  .callout.note { background: var(--note-bg); border-color: var(--border); color: var(--note); }
+  .callout.teach { background: var(--warn-bg); border-color: var(--warn-border); }
+  .callout.teach .label { color: var(--warn); }
+  .callout.alert { background: var(--warn-bg); border-color: var(--warn-border); }
+  .callout.alert .label { color: var(--warn); }
+  .theme-title { display: flex; align-items: baseline; gap: 12px; }
+  .theme-title .n { color: var(--muted); font-size: 15px; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .stat .v { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .stat .l { font-size: 13px; color: var(--muted); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; padding: 16px 14px 60px; }
+    nav.toc { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 12px; }
+    header.hero { padding: 20px; } header.hero h1 { font-size: 24px; }
+    article.q { padding: 16px; }
+    .msg { grid-template-columns: 32px minmax(0,1fr); } .avatar { width: 32px; height: 32px; font-size: 11px; }
+    table { display: block; overflow-x: auto; }
+  }
+  @media print {
+    body { background: #fff; color: #000; }
+    .layout { display: block; padding: 0; } nav.toc { display: none; }
+    article.q, .card, header.hero { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Contenido">
+  <h2>Contenido</h2>
+  <ol>
+    <li><a href="#proposito">Para qué sirve</a></li>
+    <li><a href="#momentos">Momentos para comentar</a></li>
+    <li><a href="#inicio">Inicio</a></li>
+    <li><a href="#t1">1 · Usuarios y alta</a></li>
+    <li class="sub"><a href="#p1">P1 · Cómo se crea un usuario</a></li>
+    <li class="sub"><a href="#p2">P2 · Usuarios precargados</a></li>
+    <li class="sub"><a href="#p3">P3 · Correo y confirmación</a></li>
+    <li><a href="#t2">2 · Contraseña y TOTP</a></li>
+    <li class="sub"><a href="#p4">P4 · Política de contraseñas</a></li>
+    <li class="sub"><a href="#p5">P5 · TOTP obligatorio</a></li>
+    <li class="sub"><a href="#p6">P6 · Qué exige el registro</a></li>
+    <li><a href="#t3">3 · Passkeys</a></li>
+    <li class="sub"><a href="#p7">P7 · Varias passkeys</a></li>
+    <li class="sub"><a href="#p8">P8 · Eliminar y reautenticar</a></li>
+    <li class="sub"><a href="#p9">P9 · ⚠ Contradicción</a></li>
+    <li class="sub"><a href="#p10">P10 · Verificación de usuario</a></li>
+    <li class="sub"><a href="#p11">P11 · Atestación</a></li>
+    <li class="sub"><a href="#p12">P12 · RP ID</a></li>
+    <li><a href="#t4">4 · Recuperación</a></li>
+    <li class="sub"><a href="#p13">P13 · Contraseña olvidada</a></li>
+    <li class="sub"><a href="#p14">P14 · Códigos de recuperación</a></li>
+    <li><a href="#t5">5 · Sesión</a></li>
+    <li class="sub"><a href="#p15">P15 · Tiempos</a></li>
+    <li class="sub"><a href="#p16">P16 · Qué la revoca</a></li>
+    <li><a href="#t6">6 · Cuentas y transferencias</a></li>
+    <li class="sub"><a href="#p17">P17 · Cuentas</a></li>
+    <li class="sub"><a href="#p18">P18 · Moneda</a></li>
+    <li class="sub"><a href="#p19">P19 · Terceros</a></li>
+    <li class="sub"><a href="#p20">P20 · Límites</a></li>
+    <li class="sub"><a href="#p21">P21 · Idempotencia</a></li>
+    <li class="sub"><a href="#p22">P22 · ⚠ Contradicción</a></li>
+    <li class="sub"><a href="#p23">P23 · Historial</a></li>
+    <li><a href="#t7">7 · Reautenticación</a></li>
+    <li class="sub"><a href="#saldos">Interrupción · Saldos</a></li>
+    <li class="sub"><a href="#p24">P24 · Desde qué monto</a></li>
+    <li class="sub"><a href="#p25">P25 · Con qué factor</a></li>
+    <li><a href="#t8">8 · Secretos</a></li>
+    <li class="sub"><a href="#p26">P26 · Pepper</a></li>
+    <li class="sub"><a href="#p27">P27 · Algoritmo</a></li>
+    <li class="sub"><a href="#p28">P28 · Rotación</a></li>
+    <li><a href="#t9">9 · Auditoría</a></li>
+    <li><a href="#t10">10 · No funcionales</a></li>
+    <li><a href="#resumen">Resumen y cierre</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="hero">
+  <div class="eyebrow">CryptoLab · Material del curso</div>
+  <h1>Entrevista de requisitos con un agente de IA</h1>
+  <p>El registro de una entrevista real entre el instructor y un agente que actuaba como arquitecto de software y entrevistador de requisitos.</p>
+  <div class="chips">
+    <span class="chip"><strong>Etapa</strong> stage-01-requirements</span>
+    <span class="chip"><strong>Fechas</strong> 29 y 30 de noviembre de 2026</span>
+    <span class="chip"><strong>Herramienta</strong> Claude Code</span>
+    <span class="chip"><strong>Prompt</strong> <a href="01-requirements-interview.md">01-requirements-interview.md</a></span>
+    <span class="chip"><strong>Versión</strong> editada para el curso; la conversación completa la conserva el instructor</span>
+    <span class="chip"><strong>Resultado</strong> <a href="../docs/requirements.md">requirements.md</a> · <a href="../docs/user-stories.md">user-stories.md</a></span>
+  </div>
+</header>
+
+<section id="proposito">
+  <h2>Para qué sirve este material</h2>
+  <div class="card">
+    <p>Muestra el método que pide el prompt:</p>
+    <ul>
+      <li>El agente lee primero el plan maestro, la bitácora y el ADR 0001, y <strong>no vuelve a preguntar lo que ya está Decidido</strong>.</li>
+      <li>Hace <strong>una pregunta a la vez</strong>, presenta opciones, recomienda una y dice por qué.</li>
+      <li><strong>Se detiene cuando una respuesta contradice algo ya aprobado</strong> y pregunta cómo seguir.</li>
+      <li>No escribe código ni archivos hasta que el instructor aprueba el resumen.</li>
+    </ul>
+    <p><strong>Cómo se editó:</strong></p>
+    <ul>
+      <li>Las preguntas del agente están resumidas: se conservan las opciones, la recomendación y el razonamiento, pero se quitaron repeticiones.</li>
+      <li>Las respuestas del instructor se copian tal como las escribió, con mínimas correcciones de tipeo.</li>
+      <li>En la pregunta 5, el instructor pegó por error unas indicaciones sobre la presentación del curso. Se omiten aquí porque no forman parte de la entrevista. El agente las detectó y no actuó sobre ellas.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="momentos">
+  <h2>Momentos para comentar en clase</h2>
+  <div class="moments">
+    <a class="moment warn" href="#p9"><div class="where">Pregunta 9</div><div class="what">El agente detecta una contradicción</div><div class="why">El instructor habló de "desactivar el TOTP", pero en la pregunta 6 había aprobado que el TOTP es obligatorio. El agente no eligió por su cuenta: se detuvo y preguntó.</div></a>
+    <a class="moment warn" href="#p22"><div class="where">Pregunta 22</div><div class="what">Otra contradicción, esta vez técnica</div><div class="why">Un acumulado "por cuenta y día" chocaba con la regla aprobada (por usuario, con ventana móvil de 24 horas), y además las dos reglas no encajan técnicamente.</div></a>
+    <a class="moment instr" href="#p27"><div class="where">Preguntas 26 y 27</div><div class="what">El humano corrige al agente</div><div class="why">El agente citó mal la fuente del pepper (OWASP en vez de Dropbox 2016) y usó un valor desactualizado (210.000 en vez de 220.000). El instructor lo verificó y lo corrigió.</div></a>
+    <a class="moment instr" href="#p5"><div class="where">Preguntas 5, 13, 16 y 21</div><div class="what">El humano agrega profundidad</div><div class="why">TOTP de un solo uso, Back-Channel Logout, hash de idempotencia sobre los campos: requisitos que el agente no había propuesto. El agente propone, y el experto completa.</div></a>
+    <a class="moment" href="#saldos"><div class="where">Pregunta 24</div><div class="what">El agente reconoce lo que no está definido</div><div class="why">Ante "¿cuánto saldo tienen las cuentas?", responde que todavía no se había definido y propone valores pensados para cada demostración.</div></a>
+    <a class="moment" href="#p30"><div class="where">Pregunta 30</div><div class="what">Control del alcance</div><div class="why">El instructor detecta que el alcance crece más de lo que cabe en 50 minutos y cambia las reglas de la entrevista.</div></a>
+    <a class="moment" href="#resumen"><div class="where">Resumen final</div><div class="what">Aprobación humana antes de escribir</div><div class="why">El instructor ajusta la clasificación y marca lo ya verificado, y recién entonces se escriben los archivos.</div></a>
+  </div>
+</section>
+
+<section id="inicio">
+  <h2>Inicio</h2>
+  <article class="q">
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Leí el plan maestro (v0.3), la bitácora y el ADR 0001.</p>
+      <ul>
+        <li><strong>No vuelvo a preguntar lo Decidido:</strong> la arquitectura con OpenIddict, BFF y API; que las passkeys viven en el servidor de identidad; Playwright con TypeScript; .NET 10; las reglas del código.</li>
+        <li><strong>Lo Propuesto lo confirmaremos en su tema:</strong> el alcance base, TOTP en vez de SMS, los extras, la idempotencia y la concurrencia, la sesión con <code>SessionStore</code>, SQLite, la app móvil y el healer de Playwright.</li>
+      </ul>
+      <p>Voy por los 12 temas, una pregunta a la vez.</p>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 1 ================= -->
+<section id="t1">
+  <h2 class="theme-title"><span class="n">Tema 1</span> Usuarios y alta</h2>
+
+  <article class="q" id="p1">
+    <h3><span class="qnum">P1</span> ¿Cómo se crea un usuario?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Qué implica</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Usuarios precargados y además registro abierto</td><td>Hay usuarios de demo listos, y además cualquiera puede registrarse desde el servidor de identidad.</td></tr>
+        <tr><td><strong>B.</strong> Solo usuarios precargados</td><td>Se crean con un <em>seed</em>; no hay registro.</td></tr>
+        <tr><td><strong>C.</strong> Solo registro abierto</td><td>No hay datos de demo.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Los precargados hacen la demo predecible (hay un tercero al cual transferir y una víctima para el ataque de cuenta ajena), y el registro permite mostrar el flujo completo de alta.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble short"><div class="who">Instructor</div>A</div></div>
+  </article>
+
+  <article class="q" id="p2">
+    <h3><span class="qnum">P2</span> ¿Qué usuarios se precargan y en qué estado?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Usuarios precargados</th></tr></thead><tbody>
+        <tr><td><strong>A.</strong> Dos usuarios</td><td><code>ana</code>, con contraseña y TOTP, sin passkey; <code>bruno</code>, el tercero y la víctima.</td></tr>
+        <tr class="rec"><td><strong>B.</strong> Tres usuarios</td><td>Los mismos dos, más <code>carla</code> para la demo de bloqueo, sin afectar a <code>ana</code>.</td></tr>
+        <tr><td><strong>C.</strong> Uno por escenario</td><td>Un usuario por cada demo.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo B.</p>
+      <p>Limitación técnica: <strong>una passkey no se puede precargar</strong>, porque la clave privada la genera el autenticador. El TOTP sí se puede precargar con un secreto fijo, que sería ficticio pero estaría en el repositorio.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>B, con TOTP precargado con secreto fijo</div></div>
+  </article>
+
+  <article class="q" id="p3">
+    <h3><span class="qnum">P3</span> ¿Con qué se identifica el usuario y qué pasa con la confirmación del correo?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>La plantilla de Identity usa el correo y exige confirmarlo, pero el envío real de correo está fuera de alcance.</p>
+      <table><thead><tr><th>Opción</th><th>Qué implica</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Correo ficticio, sin confirmación</td><td>Correos <code>@cryptolab.test</code> (dominio reservado por RFC 2606).</td></tr>
+        <tr><td><strong>B.</strong> Confirmación simulada</td><td>El enlace aparece en pantalla o en el log.</td></tr>
+        <tr><td><strong>C.</strong> Nombre de usuario</td><td>Hay que cambiar la plantilla.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. B dejaría el enlace en los logs, y eso choca con el tema 9.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A: el usuario se identifica con un correo ficticio del dominio .test y no se exige confirmar el correo al registrarse. Los correos que la app sí envíe (restablecer contraseña y avisos de seguridad, según lo que definamos en recuperación) se capturan con Mailpit, que corre en un contenedor Docker con la imagen <code>axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e</code> en una versión fijada. No entrega nada fuera de la máquina, y las pruebas E2E leen los correos con su API. Nunca se escriben enlaces ni tokens en los logs.</p>
+      <p>Preferencia del proyecto: las herramientas de desarrollo corren en contenedores, no se instalan en la máquina del desarrollador. Luego decidimos si para el desarrollo trabajamos en Devcontainer o con lo que ya tengo instalado en la Mac. Anota Mailpit como la opción a utilizar y como pendiente el uso de devcontainer, ya que también hay que validar que funcione con Cursor (no sé si eso es posible y cómo, pero lo vemos después de que la POC funcione con lo que tenemos ya instalado).</p>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Hay una tensión que anoto como cambio sugerido. La demo nativa (Propuesto) ahora necesita Docker para Mailpit, y el SDK de .NET ya está instalado en la Mac.</div>
+  </article>
+</section>
+
+<!-- ================= TEMA 2 ================= -->
+<section id="t2">
+  <h2 class="theme-title"><span class="n">Tema 2</span> Inicio de sesión con contraseña y TOTP</h2>
+
+  <article class="q" id="p4">
+    <h3><span class="qnum">P4</span> Política de contraseñas</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr><td><strong>A.</strong> NIST SP 800-63B rev. 4</td><td>Mínimo 15, u 8 con un segundo factor; máximo de al menos 64; sin reglas de composición ni caducidad; lista de prohibidas.</td></tr>
+        <tr><td><strong>B.</strong> Predeterminada de Identity</td><td>Mínimo 6, con mayúscula, minúscula, dígito y símbolo.</td></tr>
+        <tr class="rec"><td><strong>C.</strong> A con un mínimo de 12</td><td>Alineado con OWASP ASVS 5.0.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo C. Permite contrastar en clase la política moderna con las reglas de composición de la plantilla. La lista de prohibidas sería local, sin consultar Have I Been Pwned.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Sí, Docker Desktop ya está instalado en la Mac. Respecto a la nueva pregunta: C, mínimo 12, con lista local de prohibidas</div></div>
+  </article>
+
+  <article class="q" id="p5">
+    <h3><span class="qnum">P5</span> ¿Es obligatorio el TOTP para un usuario nuevo?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Flujo</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> TOTP obligatorio en el registro</td><td>La cuenta no se activa sin confirmar el TOTP; después se ofrece la passkey.</td></tr>
+        <tr><td><strong>B.</strong> TOTP o passkey</td><td>Al menos uno de los dos.</td></tr>
+        <tr><td><strong>C.</strong> TOTP opcional</td><td>El comportamiento por defecto de Identity.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Garantiza que la contraseña sola nunca da acceso. C contradice el alcance base.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A: el TOTP es obligatorio para quien inicia sesión con contraseña. La passkey es un camino aparte y no lleva TOTP. Agrega estos requisitos:</p>
+      <ol>
+        <li>Para activar el TOTP, el usuario confirma con un código válido.</li>
+        <li>La página de activación muestra la clave de configuración en texto y un código QR con la misma clave. El QR se genera en el servidor como SVG con Net.Codecrete.QrCodeGenerator 3.2.1, como indica la guía de Microsoft para Blazor Web App. La clave en texto se muestra siempre: sirve para pegarla en la misma computadora y la usan las pruebas E2E. Dependencia aprobada por el instructor.</li>
+        <li>La clave y la URI <code>otpauth://</code> son secretos: se muestran solo durante la activación, la respuesta lleva <code>Cache-Control: no-store</code>, y nunca van a logs, URLs ni telemetría.</li>
+        <li>La semilla se cifra en la aplicación antes de guardarla, con AES-GCM y el id del usuario como dato asociado. Se usa cifrado de sobre: la clave de datos se guarda cifrada con una clave maestra que vive fuera de la base de datos, en un servicio de claves; cuál se usa en el laboratorio se decide en el diseño. Cada registro guarda la versión de la clave para poder rotarla. El cifrado del motor de base de datos no basta, y SQLite no lo tiene.
+          <p><em>Precisión al requisito 4:</em> en el laboratorio, la clave maestra vive en un archivo de texto aparte, fuera de la base de datos y fuera de Git, con extensión .key, que el .gitignore ya excluye. Es solo para mostrar el patrón de cifrado de sobre, no una solución real: el archivo queda en la misma máquina que la base. El código y el README deben decirlo explícitamente y explicar que en producción la clave maestra iría en un KMS o un HSM. No se usa OpenBao.</p></li>
+        <li>Un código TOTP que ya se aceptó no se acepta otra vez (RFC 6238 §5.2, NIST SP 800-63B-4), y se tolera como máximo un periodo de 30 segundos de diferencia. Identity, tal como viene, acepta el mismo código durante unos 2,5 minutos.</li>
+        <li>El límite de intentos cuenta los códigos incorrectos. El bloqueo se alarga con cada repetición (los 5 minutos fijos de Identity permiten unos 1.440 intentos al día). Un fallo de TOTP significa que la contraseña ya fue acertada: se avisa al usuario por correo y, tras varios fallos, se le exige cambiar la contraseña. Los valores exactos se definen en el diseño.</li>
+        <li>Al activar el TOTP se entregan códigos de recuperación de un solo uso, que se muestran una sola vez y se guardan con hash (NIST SP 800-63B-4). Identity, tal como viene, los guarda en texto claro. La política de uso y regeneración se define en el tema de recuperación.</li>
+        <li>Las pruebas E2E leen la clave en texto de la página y calculan el código con la librería otpauth 9.6.0 (npm), solo como dependencia de desarrollo en tests/e2e. Dependencia aprobada por el instructor. Incluye una prueba negativa: usar dos veces el mismo código debe fallar.</li>
+        <li>Los fallos de contraseña también cuentan para el bloqueo. La plantilla de Identity usa <code>lockoutOnFailure: false</code>.</li>
+      </ol>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Comprobé que el <code>.gitignore</code> excluye <code>*.key</code>. Anoto como cambio sugerido al plan maestro (§8) la excepción del archivo <code>.key</code>.</div>
+  </article>
+
+  <article class="q" id="p6">
+    <h3><span class="qnum">P6</span> Aclaración: ¿qué se exige en el registro?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>"La passkey es un camino aparte" deja abierto cómo nace una cuenta.</p>
+      <table><thead><tr><th>Opción</th><th>Flujo</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Siempre contraseña con TOTP</td><td>La passkey se agrega después; todo usuario tiene los dos caminos.</td></tr>
+        <tr><td><strong>B.</strong> Contraseña con TOTP, o solo passkey</td><td>Permite cuentas sin contraseña.</td></tr>
+        <tr><td><strong>C.</strong> Las dos cosas obligatorias</td><td>Contraseña con TOTP y passkey en el registro.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Siempre hay un respaldo, y la recuperación se simplifica. B obliga a diseñar la recuperación de cuentas que solo tienen passkey.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A. Es el flujo de la plantilla de Identity en .NET 10: el registro crea la cuenta con contraseña y la passkey se agrega después desde la gestión de la cuenta.</p>
+      <ul>
+        <li>Al registrarse, el usuario activa el TOTP (requisitos de la pregunta 5) y recibe los códigos de recuperación. La cuenta no queda activa hasta confirmar el TOTP.</li>
+        <li>Después se le ofrece registrar una passkey, sin obligarlo.</li>
+        <li>Todo usuario tiene los dos caminos de inicio de sesión: passkey, o contraseña con TOTP.</li>
+        <li>Las cuentas solo con passkey quedan fuera de alcance, porque exigen diseñar una recuperación sin contraseña. Anótalo en "Fuera de alcance" con esa razón.</li>
+      </ul>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 3 ================= -->
+<section id="t3">
+  <h2 class="theme-title"><span class="n">Tema 3</span> Passkeys</h2>
+
+  <article class="q" id="p7">
+    <h3><span class="qnum">P7</span> ¿Varias passkeys por usuario? ¿Cómo se nombran?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Varias, con nombre editable</td><td>Nombre sugerido por el AAGUID o "Passkey N"; la lista muestra creación, último uso y si está sincronizada; con un máximo.</td></tr>
+        <tr><td><strong>B.</strong> Varias, con nombre obligatorio</td><td>El usuario escribe el nombre al registrarla.</td></tr>
+        <tr><td><strong>C.</strong> Una sola</td><td>Registrar una nueva reemplaza la anterior.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A, con un máximo de 10. El nombre es texto del usuario: se valida y se muestra codificado, para prevenir el XSS.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>A, con máximo de 10 passkeys</div></div>
+  </article>
+
+  <article class="q" id="p8">
+    <h3><span class="qnum">P8</span> ¿Quién elimina una passkey y con qué confirmación?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Solo el dueño, con reautenticación reciente</td><td>Por ejemplo, de los últimos 5 minutos; con confirmación, aviso por correo y auditoría.</td></tr>
+        <tr><td><strong>B.</strong> Solo el dueño, con un "¿Seguro?"</td><td>Basta la sesión actual.</td></tr>
+        <tr><td><strong>C.</strong> El dueño o un administrador</td><td>Agrega un rol de administrador.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Quien robe la sesión no debería poder borrar credenciales solo con la cookie.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A, con estos cambios: no hay ventana de 5 minutos. La reautenticación se pide siempre, justo antes de cada acción sensible, aunque el usuario acabe de iniciar sesión: el inicio de sesión no cuenta como reautenticación. Motivo: un phishing con proxy roba una sesión recién creada, y cualquier ventana medida desde la última autenticación lo dejaría pasar.</p>
+      <ul>
+        <li>La reautenticación sirve para una sola acción, se consume al usarla y vence en 2 minutos si no se usa.</li>
+        <li>La regla (reautenticación, confirmación en pantalla, aviso por correo y registro en la auditoría) se aplica a toda acción que cambie credenciales: agregar o eliminar una passkey, cambiar la contraseña, desactivar o reconfigurar el TOTP y regenerar los códigos de recuperación. Agregar una passkey es el caso más peligroso, porque el atacante podría dejar la suya en la cuenta. Si ya respondimos algo distinto sobre agregar passkeys, ajústalo a esta regla.</li>
+        <li>Sin excepciones: el ofrecimiento de registrar una passkey después del alta también pide reautenticación.</li>
+        <li>Si la reautenticación es con TOTP, aplica el un solo uso: el código con el que el usuario inició sesión no sirve, hace falta el siguiente.</li>
+        <li>Si la acción la inicia la web y no el servidor de identidad, se usa el mecanismo estándar de OIDC (<code>prompt=login</code> o <code>max_age=0</code>) y se valida <code>auth_time</code> en el ID token. Cómo se implementa se decide en el diseño.</li>
+      </ul>
+      <p>Casos negativos adicionales: agregar una passkey con una sesión recién iniciada pero sin reautenticación; usar una reautenticación vencida; usar una misma reautenticación para dos acciones.</p>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Una consecuencia: justo después del alta, el usuario tiene que esperar hasta 30 segundos por un código TOTP nuevo, y a las pruebas E2E les pasa lo mismo. Queda como pendiente para el diseño.</div>
+  </article>
+
+  <article class="q" id="p9">
+    <h3><span class="qnum">P9</span> ¿Se puede desactivar el TOTP? <span class="badge-warn">⚠ Contradicción detectada</span></h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>En la pregunta 6 aprobaste que todo usuario tiene los dos caminos y que el TOTP es obligatorio. Pero ahora mencionas "<strong>desactivar</strong> o reconfigurar el TOTP". Si se desactiva, el usuario entraría solo con contraseña.</p>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> No se puede desactivar, solo reconfigurar</td><td>Se reemplaza la semilla y nunca se queda sin TOTP.</td></tr>
+        <tr><td><strong>B.</strong> Desactivar y reconfigurar en la misma acción</td><td>Equivale a A, con otra interfaz.</td></tr>
+        <tr><td><strong>C.</strong> Se puede desactivar</td><td>Mientras tanto, solo se entra con passkey.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Respeta lo aprobado y quita el botón "Disable 2FA" de la plantilla.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A. El TOTP no se puede desactivar: se quitan de la plantilla de Identity la página Disable2fa y el botón "Disable 2FA". En la pregunta 8, donde dije "desactivar o reconfigurar el TOTP", queda solo "reconfigurar el TOTP".</p>
+      <p>Reconfigurar significa reemplazar la semilla, con este orden:</p>
+      <ol>
+        <li>Reautenticación según la regla de la pregunta 8 (justo antes, un solo uso, 2 minutos). Puede hacerse con la semilla actual o con una passkey.</li>
+        <li>Se genera la semilla nueva y se muestra con su QR y su clave en texto.</li>
+        <li>El usuario confirma con un código de la semilla nueva.</li>
+        <li>Recién entonces se reemplaza la semilla anterior. Hasta ese momento la anterior sigue activa: si el usuario abandona a la mitad, la cuenta nunca queda solo con contraseña. La plantilla de Identity (página ResetAuthenticator) hace lo contrario: desactiva la verificación en dos pasos y borra la semilla antes de configurar la nueva. Esa página se reemplaza.</li>
+        <li>La semilla nueva se cifra con la clave de datos vigente (requisito 4), se avisa por correo y queda en la auditoría.</li>
+      </ol>
+      <p>Casos negativos: intentar desactivar el TOTP por cualquier ruta (página o petición directa); abandonar la reconfiguración a la mitad y comprobar que la semilla anterior sigue funcionando y la nueva no; usar un código de la semilla anterior después de confirmar la nueva.</p>
+    </div></div>
+  </article>
+
+  <article class="q" id="p10">
+    <h3><span class="qnum">P10</span> Verificación de usuario (UV)</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Efecto</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> <code>required</code></td><td>Se rechaza UV = 0; la passkey vale como factor múltiple por sí sola.</td></tr>
+        <tr><td><strong>B.</strong> <code>preferred</code></td><td>Una llave sin PIN entraría solo con tocarla.</td></tr>
+        <tr><td><strong>C.</strong> <code>discouraged</code></td><td>Solo prueba la posesión del dispositivo.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Es lo que justifica que la passkey no lleve TOTP. El caso negativo se prueba con <code>isUserVerified: false</code> en el autenticador virtual.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, required en registro y autenticación</div></div>
+  </article>
+
+  <article class="q" id="p11">
+    <h3><span class="qnum">P11</span> Atestación</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Efecto</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> <code>none</code></td><td>Se acepta cualquier autenticador que cumpla con UV.</td></tr>
+        <tr><td><strong>B.</strong> <code>direct</code> con lista de permitidos</td><td>Bloquea iCloud Keychain y Google Password Manager, y necesita internet para el FIDO Metadata Service.</td></tr>
+        <tr><td><strong>C.</strong> <code>direct</code> informativo</td><td>Se pide y se muestra, pero no bloquea.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. B rompería la demo con Touch ID.</p>
+      <p>Consecuencia: con <code>none</code>, el navegador puede poner el AAGUID en ceros, y el nombre sugerido caería en "Passkey N". Se verifica en la POC.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, attestation none</div></div>
+  </article>
+
+  <article class="q" id="p12">
+    <h3><span class="qnum">P12</span> RP ID en local</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Ya está decidido que el RP ID es el dominio del servidor de identidad. Falta el nombre de host en local.</p>
+      <table><thead><tr><th>Opción</th><th>Consecuencias</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> <code>localhost</code> con puertos fijos</td><td>Funciona igual en todos los sistemas operativos y en la CI. Las cookies no se separan por puerto, así que se usan nombres distintos con prefijo <code>__Host-</code>.</td></tr>
+        <tr><td><strong>B.</strong> Dominios <code>.test</code> en <code>/etc/hosts</code></td><td>Se parece más a producción, pero exige mkcert y editar <code>hosts</code> en cada máquina.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Además, permite mostrar dos ataques que fallan: un origin incorrecto en otro puerto, y <code>127.0.0.1</code> (el RP ID no puede ser una IP).</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, localhost con puertos fijos</div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 4 ================= -->
+<section id="t4">
+  <h2 class="theme-title"><span class="n">Tema 4</span> Recuperación</h2>
+
+  <article class="q" id="p13">
+    <h3><span class="qnum">P13</span> Contraseña olvidada y "lo perdí todo"</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Varios casos ya se resuelven con lo aprobado: si se pierde la passkey, se entra con contraseña y TOTP; si se pierde el TOTP, se entra con la passkey. Faltan la contraseña olvidada y el caso de perderlo todo.</p>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Correo más segundo factor</td><td>El enlace por Mailpit no basta: se pide además TOTP, un código o una passkey. Si se perdió todo, el instructor restablece la cuenta con un comando.</td></tr>
+        <tr><td><strong>B.</strong> Solo el correo</td><td>Como en la plantilla.</td></tr>
+        <tr><td><strong>C.</strong> Sin restablecimiento</td><td>Todo pasa por el instructor.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Con B, quien controle el correo entra con un solo factor.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A, con estas precisiones:</p>
+      <ol>
+        <li>El enlace de restablecimiento vence en 15 minutos (Identity trae 1 día por defecto: hay que configurar TokenLifespan). Deja de servir en cuanto se cambia la contraseña, porque cambia el sello de seguridad.</li>
+        <li>El segundo factor (TOTP, código de recuperación o passkey) se pide después de abrir el enlace y antes de fijar la contraseña. Sus fallos cuentan para el límite de intentos (requisito 6 de la pregunta 5).</li>
+        <li>"Olvidé mi contraseña" responde igual exista o no la cuenta, para no revelar qué correos están registrados.</li>
+        <li>Reviso mi respuesta a la pregunta 3: al registrarse se confirma el correo con un enlace que llega por Mailpit, porque el correo ahora es parte de la recuperación. La plantilla de Identity solo envía el enlace de restablecimiento si el correo está confirmado.</li>
+        <li>Si el usuario lo perdió todo, el comando local del instructor no fija ni muestra una contraseña: elimina las passkeys, la semilla TOTP y los códigos de recuperación, cierra las sesiones y envía por Mailpit un enlace de un solo uso para configurar de nuevo la contraseña y el TOTP. Así el instructor nunca conoce la credencial del usuario. Queda en la auditoría. La verificación real de identidad queda fuera de alcance.</li>
+        <li>El restablecimiento cierra las demás sesiones del usuario. Por defecto Identity revisa el sello de seguridad cada 30 minutos, así que las otras sesiones seguirían vivas hasta media hora: los detalles van en el tema 5.</li>
+      </ol>
+      <p>Casos negativos adicionales: la respuesta de "Olvidé mi contraseña" es igual para un correo registrado y uno que no existe; usar el enlace después de que la contraseña ya cambió.</p>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Lo mismo aplica al registro: si alguien se registra con un correo existente, la pantalla también debería responder igual. ¿Lo decides ahora o queda para el diseño?</div>
+  </article>
+
+  <article class="q" id="p14">
+    <h3><span class="qnum">P14</span> Uso de los códigos de recuperación</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr><td><strong>A.</strong> Reconfiguración obligatoria</td><td>Al usar un código, el usuario no puede seguir hasta reconfigurar el TOTP.</td></tr>
+        <tr class="rec"><td><strong>B.</strong> Reconfiguración sugerida</td><td>Cada uso consume el código, avisa por correo y muestra cuántos quedan; con 3 o menos, se sugiere regenerarlos.</td></tr>
+        <tr><td><strong>C.</strong> Como B, sin aviso</td><td>Sin correo ni sugerencia.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo B. Quien usa un código puede no tener un autenticador nuevo a mano.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Decídelo ya: el registro responde siempre igual en pantalla ("te enviamos un correo para confirmar tu cuenta"), exista o no el correo. Si ya existe, no se crea nada y el correo avisa que ya tiene una cuenta, con un enlace para restablecer la contraseña. Se reemplaza el mensaje de la plantilla de Identity que muestra en pantalla que el correo ya está en uso. Que el tiempo de respuesta tampoco lo delate se revisa en el diseño. Caso negativo: registrarse con un correo existente y comprobar que la pantalla es igual que con uno nuevo.</p>
+      <p>Respecto a la pregunta: Opción B, con este ajuste: al entrar con un código de recuperación, además de lo que propones, se muestra un aviso visible para reconfigurar el TOTP, sin obligar. Usar un código suele significar que el usuario perdió el teléfono, y la semilla anterior sigue activa hasta que la reemplace. El correo de aviso dice lo mismo: "Si perdiste tu teléfono, reconfigura la app autenticadora; si no fuiste tú, cambia tu contraseña, porque alguien ya la conoce."</p>
+      <p>Regenerar los códigos sigue la regla de la respuesta 8. Si el usuario no tiene TOTP ni passkey, la reautenticación consume otro código de recuperación.</p>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 5 ================= -->
+<section id="t5">
+  <h2 class="theme-title"><span class="n">Tema 5</span> Sesión</h2>
+
+  <article class="q" id="p15">
+    <h3><span class="qnum">P15</span> Tiempos de la sesión</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Inactividad</th><th>Máximo</th></tr></thead><tbody>
+        <tr><td><strong>A.</strong> Banca típica</td><td>10 minutos</td><td>8 horas</td></tr>
+        <tr><td><strong>B.</strong> Máximo permitido por NIST AAL2</td><td>1 hora</td><td>24 horas</td></tr>
+        <tr class="rec"><td><strong>C.</strong> Intermedia</td><td>15 minutos</td><td>8 horas</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo C. El máximo es absoluto (no se renueva con la actividad), ni el servidor de identidad ni el refresh token duran más, y el perfil de demostración acorta los tiempos.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Sí, vamos con la C</div></div>
+  </article>
+
+  <article class="q" id="p16">
+    <h3><span class="qnum">P16</span> Qué revoca la sesión</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Propongo esta tabla:</p>
+      <table><thead><tr><th>Evento</th><th>Sesión actual</th><th>Demás sesiones</th></tr></thead><tbody>
+        <tr><td>Cerrar sesión</td><td>Se cierra</td><td>Siguen activas</td></tr>
+        <tr><td>Cualquier cambio de credenciales</td><td>Sigue activa</td><td>Se cierran</td></tr>
+        <tr><td>Restablecer la contraseña o comando del instructor</td><td>—</td><td>Se cierran todas</td></tr>
+      </tbody></table>
+      <p>"Cerrar" significa borrar el ticket de la web, cerrar la sesión del servidor de identidad y revocar los refresh tokens, sin esperar los 30 minutos del sello de seguridad.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo la tabla, con estas precisiones:</p>
+      <ol>
+        <li>Propagación a la web: los cambios de credenciales ocurren en el servidor de identidad, pero las sesiones de la web están en su propio SessionStore. El servidor de identidad avisa a la web con OpenID Connect Back-Channel Logout 1.0 (logout token firmado con sub y sid) y la web borra los tickets de esas sesiones. Para eso, cada ticket del SessionStore guarda el usuario y el sid. Verifica en la POC si OpenIddict lo soporta; si no, se decide entre implementarlo o la alternativa simple (revocar los refresh tokens y cerrar la sesión de la web cuando falle la renovación, con un retraso de lo que dure el access token).</li>
+        <li>Sello de seguridad: Identity lo actualiza al cambiar o restablecer la contraseña y al reiniciar el autenticador, pero no al agregar o eliminar una passkey ni al regenerar los códigos de recuperación. Se llama a <code>UpdateSecurityStampAsync</code> en todos los eventos de la tabla, incluida la reconfiguración del TOTP, que es código propio. En el servidor de identidad, el sello se revisa en cada petición (<code>ValidationInterval = 0</code>) para que el cierre sea inmediato, y la sesión actual se renueva después del cambio.</li>
+        <li>"Cerrar sesión" cierra también la sesión del servidor de identidad en ese dispositivo (RP-Initiated Logout, endpoint de cierre de sesión), para que el siguiente "Iniciar sesión" pida credenciales.</li>
+        <li>Riesgo residual: con el BFF el navegador nunca recibe el access token, así que al borrar el ticket la cookie robada deja de servir. El riesgo de un access token vigente solo aplica si se filtra desde el servidor. Anótalo así, con la introspección en "Fuera de alcance".</li>
+      </ol>
+      <p>Casos negativos adicionales: después de cerrar sesión, "Iniciar sesión" pide credenciales; después de agregar una passkey en un dispositivo, la sesión del otro dispositivo en la web y en el servidor de identidad deja de servir.</p>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Back-Channel Logout es una pieza que el ADR 0001 no menciona. Queda como cambio sugerido al ADR, después de la POC.</div>
+  </article>
+</section>
+
+<!-- ================= TEMA 6 ================= -->
+<section id="t6">
+  <h2 class="theme-title"><span class="n">Tema 6</span> Cuentas y transferencias</h2>
+
+  <article class="q" id="p17">
+    <h3><span class="qnum">P17</span> Cuántas cuentas y cómo nacen</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Dos cuentas por usuario</td><td>Corriente y ahorro. Al usuario registrado se le crean con saldo inicial.</td></tr>
+        <tr><td><strong>B.</strong> Dos, con saldo solo en las precargadas</td><td>El usuario registrado empieza en cero.</td></tr>
+        <tr><td><strong>C.</strong> Una cuenta</td><td>Una cuenta con saldo.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Permite transferir entre cuentas propias y a terceros, y hacer la demo completa de alta → transferencia.</p>
+      <p>No hay forma de "agregar dinero". Los números de cuenta no son secuenciales, aunque eso no es un control: lo que protege es validar el dueño.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, con dos cuentas por usuario</div></div>
+  </article>
+
+  <article class="q" id="p18">
+    <h3><span class="qnum">P18</span> Moneda</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Moneda</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Una moneda con 2 decimales</td><td>Por ejemplo, USD.</td></tr>
+        <tr><td><strong>B.</strong> Una moneda sin decimales</td><td>Por ejemplo, CLP o COP.</td></tr>
+        <tr><td><strong>C.</strong> Varias monedas</td><td>Con conversión.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A.</p>
+      <p>Regla en cualquier caso: los montos se guardan como enteros en centavos (<code>long</code>), nunca en <code>double</code>. En SQLite, EF Core guarda <code>decimal</code> como texto.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, en USD, montos en centavos como long</div></div>
+  </article>
+
+  <article class="q" id="p19">
+    <h3><span class="qnum">P19</span> Transferencias a terceros</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Flujo</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Número de cuenta libre, con confirmación</td><td>El resumen muestra el titular enmascarado.</td></tr>
+        <tr><td><strong>B.</strong> Beneficiarios registrados</td><td>Hay que inscribir al destinatario antes de transferirle.</td></tr>
+        <tr><td><strong>C.</strong> Sin terceros</td><td>Solo cuentas propias.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. B es el control real de los bancos, pero agrega un módulo entero. C deja fuera el caso negativo central del plan maestro.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, con beneficiarios registrados en fuera de alcance</div></div>
+  </article>
+
+  <article class="q" id="p20">
+    <h3><span class="qnum">P20</span> Validaciones y límites</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Regla</th><th>Valor propuesto</th></tr></thead><tbody>
+        <tr><td>Monto mínimo</td><td>1 centavo</td></tr>
+        <tr><td>Saldo</td><td>Sin sobregiro</td></tr>
+        <tr><td>Límite por operación (a terceros)</td><td>USD 5.000</td></tr>
+        <tr><td>Límite diario (a terceros)</td><td>USD 10.000 por usuario, en una <strong>ventana móvil de 24 horas</strong></td></tr>
+        <tr><td>Entre cuentas propias</td><td>Solo se valida el saldo</td></tr>
+      </tbody></table>
+      <p>Con el día calendario se podría transferir el límite a las 23:59 y otra vez a las 00:00. Orden de las validaciones en la API: autenticación → dueño → formato → destino → límites → saldo.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Apruebo los valores y reglas tal como están</div></div>
+  </article>
+
+  <article class="q" id="p21">
+    <h3><span class="qnum">P21</span> Idempotencia y concurrencia</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <ul>
+        <li><strong>Idempotencia:</strong> clave UUID generada por la BFF; con la misma clave y la misma petición se devuelve el resultado original, y con otra petición se rechaza; las claves duran 24 horas.</li>
+        <li><strong>Concurrencia:</strong> débito, crédito y movimiento en una transacción; el saldo se descuenta con una condición en la misma sentencia; nunca leer y después actualizar.</li>
+        <li><strong>Demo:</strong> con USD 100, 10 transferencias de USD 20 en paralelo deben dejar pasar exactamente 5.</li>
+      </ul>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo la propuesta, con estas precisiones:</p>
+      <ol>
+        <li>La clave de idempotencia sigue la misma regla que el saldo: índice único sobre (usuario, clave), y la clave se inserta dentro de la misma transacción que la transferencia. Si llega la misma clave mientras la primera sigue en proceso, se responde 409 Conflict sin ejecutar. Se guarda el resultado final, incluidos los rechazos de negocio como saldo insuficiente, para devolver lo mismo en un reintento. El hash se calcula sobre los campos de la transferencia (cuenta de origen, cuenta de destino, monto), no sobre el JSON tal cual llega.</li>
+        <li>El límite diario usa el mismo patrón que el saldo: un acumulado por cuenta y día que se actualiza con una condición en la misma sentencia (total + monto &lt;= límite). Sumar los movimientos del día y después decidir no está permitido: en otros motores, como PostgreSQL con READ COMMITTED, dos transacciones pueden ver la misma suma.</li>
+        <li>Los montos se guardan como enteros en la unidad mínima (centavos, tipo long), no como decimal. En SQLite, EF Core guarda decimal como texto y solo compara bien en consultas LINQ; en SQL directo la comparación sería de texto. Las fechas, en DateTime UTC.</li>
+        <li>Si se usa otro motor, las cuentas se actualizan siempre en el mismo orden (por id) para evitar bloqueos mutuos entre A→B y B→A.</li>
+      </ol>
+      <p>Casos negativos adicionales: dos peticiones con la misma clave al mismo tiempo, que deben producir un solo movimiento; comparar montos como 100.00 y 20.00 para confirmar que no hay comparación de texto.</p>
+    </div></div>
+  </article>
+
+  <article class="q" id="p22">
+    <h3><span class="qnum">P22</span> ¿Cómo se cuenta el límite diario? <span class="badge-warn">⚠ Contradicción detectada</span></h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>La precisión 2 contradice la pregunta 20:</p>
+      <table><thead><tr><th></th><th>Pregunta 20 (aprobada)</th><th>Precisión 2</th></tr></thead><tbody>
+        <tr><td><strong>Alcance</strong></td><td>Por usuario</td><td>Por cuenta</td></tr>
+        <tr><td><strong>Ventana</strong></td><td>Móvil de 24 horas</td><td>Por día</td></tr>
+      </tbody></table>
+      <p>Además, las dos reglas no encajan: una ventana móvil no tiene un único registro que actualizar con una condición.</p>
+      <table><thead><tr><th>Opción</th><th>Cómo se hace atómico</th></tr></thead><tbody>
+        <tr><td><strong>A.</strong> Mantener la pregunta 20 y serializar por usuario</td><td>Se bloquea una fila del usuario y luego se suman las últimas 24 horas.</td></tr>
+        <tr class="rec"><td><strong>B.</strong> Por usuario y día calendario UTC</td><td>Acumulado con la condición en la sentencia; reaparece el problema de las 23:59 y las 00:00.</td></tr>
+        <tr><td><strong>C.</strong> Por cuenta y día</td><td>El usuario duplica el límite usando sus dos cuentas.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo B, porque usa un solo patrón y es más fácil de explicar.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción: A. Mantener la pregunta 20 y serializar por usuario</div></div>
+    <div class="callout teach"><span class="label">Comentario para la clase</span>El instructor no siguió la recomendación del agente. Prefirió mantener la regla de negocio más segura y aceptar un segundo patrón técnico. El agente propone; la decisión es humana.</div>
+  </article>
+
+  <article class="q" id="p23">
+    <h3><span class="qnum">P23</span> Historial de movimientos</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <ul>
+        <li>Movimientos por cuenta, paginados, con la contraparte enmascarada.</li>
+        <li>Movimientos inmutables.</li>
+        <li>Una descripción de hasta 140 caracteres, mostrada codificada (es la vía clásica de un XSS almacenado).</li>
+        <li>Si la cuenta es ajena, la respuesta es <strong>404 y no 403</strong>, para no confirmar que existe.</li>
+      </ul>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Apruebo la propuesta del historial tal como está</div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 7 ================= -->
+<section id="t7">
+  <h2 class="theme-title"><span class="n">Tema 7</span> Reautenticación</h2>
+
+  <article class="q" id="p24a">
+    <h3><span class="qnum">P24</span> Primer intento: ¿qué transferencias piden reautenticación?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Propongo: transferencias a terceros desde USD 1.000, con <em>dynamic linking</em> (la reautenticación queda ligada al origen, el destino y el monto).</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>¿Cuánto saldo tienen las cuentas?</div></div>
+  </article>
+
+  <article class="q" id="saldos">
+    <h3><span class="qnum">Interrupción</span> Los saldos</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Todavía no lo definimos. Esta es mi propuesta, pensada para cada demo:</p>
+      <table><thead><tr><th>Usuario</th><th class="num">Corriente</th><th class="num">Ahorro</th><th>Demo</th></tr></thead><tbody>
+        <tr><td><code>ana</code></td><td class="num">15.000</td><td class="num">5.000</td><td>El rechazo viene del límite y no del saldo; montos bajo y sobre el umbral.</td></tr>
+        <tr><td><code>bruno</code></td><td class="num">800</td><td class="num">200</td><td>Víctima en el ataque de cuenta ajena; saldo insuficiente.</td></tr>
+        <tr><td><code>carla</code></td><td class="num">100</td><td class="num">1.000</td><td>Carrera de concurrencia y bloqueo.</td></tr>
+        <tr><td>Usuario registrado</td><td class="num">2.000</td><td class="num">0</td><td>Transferencias bajo y sobre el umbral, en vivo.</td></tr>
+      </tbody></table>
+      <p>Además, un <em>seed</em> determinista y una forma documentada de volver al estado inicial.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Sí, apruebo los saldos que dices</div></div>
+  </article>
+
+  <article class="q" id="p24">
+    <h3><span class="qnum">P24</span> ¿Qué transferencias piden reautenticación?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Regla</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> A terceros desde USD 1.000</td><td>Las transferencias entre cuentas propias nunca la piden.</td></tr>
+        <tr><td><strong>B.</strong> Toda transferencia a terceros</td><td>Siempre se pide.</td></tr>
+        <tr><td><strong>C.</strong> A, más la primera a un destino nuevo</td><td>Se parece a los beneficiarios registrados.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A, con <em>dynamic linking</em>.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A, con el umbral de USD 1.000 en la configuración, y con estas precisiones:</p>
+      <ol>
+        <li>El umbral es acumulado, no por operación: se pide reautenticación si las transferencias a terceros hechas sin reautenticación en las últimas 24 horas, más la actual, superan el umbral. Una transferencia reautenticada no suma al acumulado. Se calcula dentro de la sección serializada por usuario de la pregunta 22. Es la misma idea que el artículo 16 de las normas técnicas de PSD2 sobre autenticación reforzada (monto acumulado desde la última autenticación reforzada), y cierra el caso de partir en varias transferencias de USD 999.</li>
+        <li>Apruebo el dynamic linking: la reautenticación queda ligada a la cuenta de origen, la de destino y el monto exactos.</li>
+        <li>El límite diario de la pregunta 20 debe ser mayor que el umbral, y los saldos de prueba deben permitir la demostración de USD 2.000.</li>
+        <li>Para el diseño, partir de los estándares: RFC 9470 (OAuth 2.0 Step Up Authentication Challenge) para que la API pida la reautenticación, y la idea de RFC 9396 (Rich Authorization Requests) para ligarla a la operación. No hace falta implementarlos completos.</li>
+      </ol>
+      <p>Casos negativos: cambia el de USD 999 por este: varias transferencias de USD 999 que juntas superan USD 1.000 deben pedir reautenticación a partir de la segunda. Las pruebas E2E usan un usuario por prueba para que el acumulado de una no afecte a otra.</p>
+    </div></div>
+    <div class="callout note"><span class="label">Nota del agente</span>Tu regla es más estricta que PSD2, que reinicia el acumulado con cada autenticación reforzada. Lo dejo escrito para que la diapositiva no diga que es exactamente PSD2.</div>
+  </article>
+
+  <article class="q" id="p25">
+    <h3><span class="qnum">P25</span> ¿Con qué factor se reautentica el usuario?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>Hasta ahora quedó caso por caso: passkey, solo el TOTP (pregunta 9) o solo un código (pregunta 14).</p>
+      <table><thead><tr><th>Opción</th><th>Factores</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Passkey, o contraseña con TOTP</td><td>Como un inicio de sesión completo.</td></tr>
+        <tr><td><strong>B.</strong> Passkey, o solo el TOTP</td><td>Sin la contraseña.</td></tr>
+        <tr><td><strong>C.</strong> Solo passkey, con respaldo</td><td>Contraseña con TOTP si no tiene passkey.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Con B, quien robe la sesión y vea un código TOTP podría hacer cambios sin la contraseña.</p>
+      <p><strong>Habría que corregir las respuestas 9 y 14.</strong></p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A. Corrige las respuestas 9 y 14: el TOTP y el código de recuperación van siempre acompañados de la contraseña cuando se usan para reautenticarse.</p>
+      <p>Agrega:</p>
+      <ul>
+        <li>Si el usuario tiene passkey, la página de reautenticación la ofrece primero, sin obligar a usarla.</li>
+        <li>Los fallos en la reautenticación cuentan para el mismo límite de intentos que el inicio de sesión.</li>
+        <li>Se documenta como limitación que la reautenticación con contraseña y TOTP no resiste un phishing con proxy; solo la passkey lo resiste.</li>
+        <li>La C se descarta porque deja sin salida a quien perdió su única passkey: no podría reautenticarse para eliminarla.</li>
+      </ul>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 8 ================= -->
+<section id="t8">
+  <h2 class="theme-title"><span class="n">Tema 8</span> Datos sensibles y secretos</h2>
+
+  <article class="q" id="p26">
+    <h3><span class="qnum">P26</span> ¿Cómo se aplica el pepper?</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Rotación</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> Cifrar el hash con AES-GCM</td><td>Se vuelve a cifrar cada hash sin el usuario.</td></tr>
+        <tr><td><strong>B.</strong> HMAC antes del hash</td><td>Solo se puede rotar cuando el usuario inicia sesión.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Usa el mismo patrón que la semilla TOTP. El pepper va en un archivo <code>.key</code> distinto del de la clave maestra.</p>
+    </div></div>
+    <div class="callout alert"><span class="label">Error del agente</span>El agente atribuyó las dos opciones a la cheat sheet de OWASP. Se corrigió en la pregunta 27.</div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>Opción A, con el pepper en un archivo .key distinto del de la clave maestra. El cifrado del hash usa el id del usuario como dato asociado, igual que la semilla TOTP, para que un hash cifrado no se pueda copiar a la fila de otro usuario.</div></div>
+  </article>
+
+  <article class="q" id="p27">
+    <h3><span class="qnum">P27</span> Algoritmo del hash</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Opción</th><th>Algoritmo</th></tr></thead><tbody>
+        <tr class="rec"><td><strong>A.</strong> PBKDF2-HMAC-SHA512 de Identity</td><td>210.000 iteraciones.</td></tr>
+        <tr><td><strong>B.</strong> Argon2id</td><td>Necesita una dependencia nueva.</td></tr>
+        <tr><td><strong>C.</strong> Valor por defecto</td><td>100.000 iteraciones.</td></tr>
+      </tbody></table>
+      <p class="reco">Recomiendo A. Usa el algoritmo del framework, sin dependencias nuevas.</p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Opción A, pero con 220.000 iteraciones, no 210.000: es el valor actual de OWASP para PBKDF2-HMAC-SHA512 y el que usa la presentación. Ya verifiqué en el código fuente de Identity (rama release/10.0) que el valor por defecto es 100.000 y que devuelve <code>SuccessRehashNeeded</code> cuando el hash tiene menos iteraciones que las configuradas. En la POC solo queda comprobar que el envoltorio del pepper conserve ese flujo.</p>
+      <p>Corrección a la pregunta 26: la versión actual de la cheat sheet de OWASP describe el pepper solo como HMAC antes o después del hash, y dice que cambiarlo obliga a que los usuarios restablezcan su contraseña. Cifrar el hash no está ahí: es el enfoque que publicó Dropbox en 2016 ("How Dropbox securely stores your passwords") para poder rotar el pepper. Se mantiene la opción A; corrige la fuente en los requisitos.</p>
+    </div></div>
+    <div class="callout teach"><span class="label">Comentario para la clase</span>El agente se equivocó en dos datos verificables, una fuente y un valor. Por eso la regla 4 del código exige documentar la fuente de cada valor de seguridad, y por eso una persona la verifica.</div>
+  </article>
+
+  <article class="q" id="p28">
+    <h3><span class="qnum">P28</span> Rotación de las claves</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <table><thead><tr><th>Clave</th><th>Qué protege</th><th>Qué implica rotarla</th></tr></thead><tbody>
+        <tr><td>Maestra</td><td>Las claves de datos</td><td>Se vuelve a cifrar solo la clave de datos.</td></tr>
+        <tr><td>De datos</td><td>Las semillas TOTP</td><td>Se vuelven a cifrar las semillas.</td></tr>
+        <tr><td>Del pepper</td><td>Los hashes</td><td>Se vuelve a cifrar cada hash, sin el usuario.</td></tr>
+      </tbody></table>
+      <ul>
+        <li>Un comando local por clave.</li>
+        <li>Al iniciar, la app verifica que existen todas las versiones en uso.</li>
+        <li>Archivos con permisos <code>600</code>.</li>
+        <li>Rotación manual.</li>
+      </ul>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo, con dos precisiones:</p>
+      <ol>
+        <li>Si la aplicación no arranca porque falta una versión de clave, el usuario no ve detalles, pero el log del operador dice qué versión falta (sin el material), para poder corregirlo.</li>
+        <li>Se documenta la diferencia entre rotar por calendario y rotar por filtración: la rotación protege lo que se cifra de ahí en adelante, no deshace un robo. Si se filtró la base o un respaldo junto con la clave maestra, las semillas se consideran comprometidas y los usuarios reconfiguran el TOTP. Si se filtró junto con el pepper, los hashes quedan expuestos a fuerza bruta y se fuerza el cambio de contraseña. Rotar solo la clave maestra basta cuando no se filtraron ni la base ni un respaldo.</li>
+      </ol>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 9 ================= -->
+<section id="t9">
+  <h2 class="theme-title"><span class="n">Tema 9</span> Auditoría y registros</h2>
+
+  <article class="q" id="p29">
+    <h3><span class="qnum">P29</span> Eventos y lo que nunca se registra</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <ul>
+        <li><strong>Auditoría:</strong> una tabla a la que solo se agregan filas, separada del log técnico.</li>
+        <li><strong>Eventos:</strong> inicio de sesión, reautenticación, credenciales, cuenta, sesión, transferencias y claves.</li>
+        <li><strong>Lo que nunca se registra:</strong> contraseñas, códigos, semillas, claves, tokens, enlaces y respuestas de WebAuthn.</li>
+        <li><strong>"Actividad reciente"</strong> visible para el usuario.</li>
+        <li><strong>Prueba automática</strong> que falla si aparece un secreto de prueba en el log.</li>
+      </ul>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo, con tres precisiones:</p>
+      <ol>
+        <li>Si alguien intenta entrar con un usuario que no existe, no se registra el identificador tal como lo escribió (puede ser una contraseña escrita en el campo equivocado): se registra como "usuario desconocido".</li>
+        <li>Los datos que vienen del usuario (User-Agent, correo) se registran con logging estructurado, nunca concatenados, para evitar inyección en el log.</li>
+        <li>"Solo agregar filas" lo garantiza la aplicación, no la base: quien tenga acceso directo a la base puede editarla. Se documenta como limitación; en producción se usa un almacenamiento aparte de solo escritura o un usuario de base sin permisos de UPDATE ni DELETE.</li>
+      </ol>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= TEMA 10 ================= -->
+<section id="t10">
+  <h2 class="theme-title"><span class="n">Tema 10</span> Requisitos no funcionales</h2>
+
+  <article class="q" id="p30">
+    <h3><span class="qnum">P30</span> Idioma, navegadores, autenticadores, ejecución y accesibilidad</h3>
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <ul>
+        <li>Interfaz en español.</li>
+        <li>Safari y Chrome en macOS, y Chrome, Edge y Firefox en Windows y Linux.</li>
+        <li>Touch ID para la demo.</li>
+        <li>Passkeys en E2E solo en Chromium.</li>
+        <li>Un script que levanta todo.</li>
+        <li>Funcionamiento sin internet.</li>
+        <li>WCAG 2.2 AA en los flujos principales.</li>
+      </ul>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo, con dos cambios:</p>
+      <ol>
+        <li>No declaramos conformidad con WCAG 2.2 AA, porque exigiría auditarla. Se mantienen las prácticas concretas: uso con teclado, campos con etiquetas, errores anunciados a lectores de pantalla y <code>autocomplete="one-time-code"</code>. El aviso de tiempo restante se muestra solo para la reautenticación.</li>
+        <li>El script que levanta Mailpit y los tres proyectos funciona en macOS, Windows y Linux.</li>
+      </ol>
+      <p><strong>Indicación general:</strong> el alcance está creciendo más de lo que cabe en la práctica (50 minutos de demostración, con la aplicación construida con agentes antes de la clase).</p>
+      <ol>
+        <li>No me preguntes la prioridad requisito por requisito. Al generar requirements.md, clasifica tú cada requisito en tres niveles: Imprescindible (se muestra en la demostración), Si da el tiempo (se implementa después de lo imprescindible) y Solo documentado (se explica en la teoría o queda como mejora). Yo reviso la clasificación completa una sola vez, en el documento.</li>
+        <li>Dime cuántas preguntas quedan. Para lo que falta, si hay una opción simple y correcta, aplícala y anótala como supuesto en requirements.md en lugar de preguntarme. Pregúntame solo lo que de verdad necesite una decisión mía.</li>
+      </ol>
+    </div></div>
+  </article>
+</section>
+
+<!-- ================= RESUMEN ================= -->
+<section id="resumen">
+  <h2>Temas 11 y 12, resumen y cierre</h2>
+
+  <article class="q">
+    <div class="msg agent"><div class="avatar">IA</div><div class="bubble"><div class="who">Agente</div>
+      <p>No quedan preguntas que necesiten una decisión tuya. Los temas 11 (demostración en clase) y 12 (fuera de alcance) los resuelvo como supuestos: las demos salen de los casos negativos aprobados, y "Fuera de alcance" junta lo que se fue descartando. También aplico como supuestos lo Propuesto en la bitácora: SQLite, la app móvil y el healer de Playwright.</p>
+      <p><em>(A continuación, el agente presentó un resumen de los 10 temas, los supuestos S-1 a S-5, los cambios sugeridos y los pendientes. El contenido aprobado está en <a href="../docs/requirements.md">docs/requirements.md</a>.)</em></p>
+    </div></div>
+    <div class="msg instr"><div class="avatar">Inst</div><div class="bubble"><div class="who">Instructor</div>
+      <p>Apruebo el resumen, con estos ajustes:</p>
+      <ol>
+        <li>S-5: acepto el criterio, pero sin inflar lo imprescindible. Como referencia, espero en "Si da el tiempo": Back-Channel Logout (lo imprescindible es la alternativa simple), "Actividad reciente", los comandos de rotación de claves y el restablecimiento de contraseña por Mailpit. Para cada requisito imprescindible que no se vea en pantalla, anota en una línea por qué hace falta para que la demostración sea segura.</li>
+        <li>Sección 2: falta que, tras varios fallos de TOTP, se exige cambiar la contraseña (requisito 6 de la pregunta 5).</li>
+        <li>Pendientes: ya están verificados, con la fuente en la bitácora, qué eventos de Identity actualizan el sello de seguridad, la ventana del TOTP y los códigos en texto claro, las versiones de Net.Codecrete (3.2.1) y otpauth (9.6.0) y el digest de Mailpit. Márcalos como verificados.</li>
+        <li>Cambios sugeridos: el plan maestro (versión 0.4) y la bitácora ya están corregidos. El ADR 0001 se actualiza después de la POC de Back-Channel Logout; déjalo como cambio sugerido.</li>
+        <li>Las indicaciones sobre la presentación que pegué en la pregunta 5: ignóralas, la presentación se maneja aparte.</li>
+      </ol>
+      <p>Con eso, escribe docs/requirements.md y docs/user-stories.md.</p>
+    </div></div>
+  </article>
+
+  <div class="card">
+    <p>Con la aprobación, el agente escribió:</p>
+    <ul>
+      <li><a href="../docs/requirements.md">docs/requirements.md</a>: 31 requisitos funcionales, 16 no funcionales, 52 de seguridad y 7 supuestos, con la prioridad, el origen y el estado de cada uno.</li>
+      <li><a href="../docs/user-stories.md">docs/user-stories.md</a>: 24 historias con criterios Dado / Cuando / Entonces y casos negativos.</li>
+    </ul>
+    <p>Al revisar los dos documentos, el instructor pidió cinco ajustes antes de aprobarlos: separar una auditoría mínima imprescindible, agregar a <code>dora</code> (una usuaria precargada sin TOTP) para mostrar la activación con el QR, limitar la frecuencia de la consulta del titular de una cuenta, precisar cuándo cae la otra sesión en la web con la versión simple de la revocación, y que la app nunca genere una clave nueva si falta un archivo <code>.key</code>.</p>
+    <p><strong>El único requisito que afecta al ADR 0001 es Back-Channel Logout (RS-24).</strong> Queda como cambio sugerido, pendiente de la POC.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="v">30</div><div class="l">preguntas en 10 temas</div></div>
+    <div class="stat"><div class="v">2</div><div class="l">contradicciones detectadas por el agente</div></div>
+    <div class="stat"><div class="v">2</div><div class="l">correcciones del instructor a datos del agente</div></div>
+    <div class="stat"><div class="v">1</div><div class="l">cambio de reglas para controlar el alcance</div></div>
+    <div class="stat"><div class="v">99</div><div class="l">requisitos aprobados</div></div>
+    <div class="stat"><div class="v">24</div><div class="l">historias de usuario</div></div>
+  </div>
+</section>
+
+<footer>
+  Versión HTML de <a href="01-requirements-interview-transcript.md">01-requirements-interview-transcript.md</a>. El Markdown es la fuente; este archivo se regenera si cambia.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

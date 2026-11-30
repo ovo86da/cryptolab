@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
-**Versión:** 0.3 · 29 de noviembre de 2026  
-**Estado:** arquitectura aprobada en el ADR 0001, condicionada a una POC. Faltan la entrevista formal de requisitos, la POC y la implementación.
+**Versión:** 0.4 · 30 de noviembre de 2026  
+**Estado:** arquitectura aprobada en el ADR 0001, condicionada a una POC. Entrevista de requisitos cerrándose; faltan la POC y la implementación.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -54,7 +54,7 @@ Explicar hash, KDF, cifrado simétrico/asimétrico, firmas, TLS y gestión de cl
 | SQLite, EF Core | SQLite propuesto: no requiere servidor en ningún sistema operativo |
 | Pruebas | xUnit para unitarias e integración; Playwright con TypeScript para E2E, con autenticador virtual. bUnit opcional |
 | Git y GitHub | Base de trabajo; configurar repositorio dedicado |
-| Entorno del instructor | macOS Apple Silicon; la demostración corre de forma nativa |
+| Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La POC usa el .NET 10 instalado en la Mac; si la demostración corre en un devcontainer (validando también Cursor) o con el SDK instalado se decide después de la POC. Mailpit corre siempre en Docker |
 | Entorno de los estudiantes | Devcontainer recomendado; README con instalación nativa para Windows, macOS y Linux; CI con matriz Ubuntu, Windows y macOS |
 
 Evaluar mantenimiento, licencias, compatibilidad, documentación, riesgos y complejidad. Registrar versiones exactas en configuración y lockfiles cuando corresponda.
@@ -85,7 +85,7 @@ Probar Docker Desktop MCP Toolkit como gateway local con perfil cryptolab, servi
 
 Credenciales: OAuth de alcance limitado cuando proceda, token granular con expiración o API key específica. GitHub: repositorio de laboratorio, lectura de contents/issues/PR inicialmente, sin administración ni workflows; escritura solo con aprobación y necesidad demostrada. Secret Store de Docker para MCP; Keychain o gestor dedicado para aplicaciones/scripts; secretos CI o federación OIDC cuando esté soportada. Nunca en prompts, Git, logs, frontend ni variables globales compartidas. .NET User Secrets no cifra y no constituye un vault. No usar credenciales empresariales. Revocar tras laboratorio. Probar acceso autorizado, denegación de escritura y repositorios ajenos, revocación y tratamiento de contenido no confiable. No realizar operaciones destructivas reales.
 
-No desplegar inicialmente AgentGateway, Obot, OpenBao ni LiteLLM; mencionarlos como alternativas empresariales. No requerir LLM Gateway adicional para el laboratorio. Verificar documentación oficial antes de configurar.
+Excepción del laboratorio: la clave maestra de la semilla TOTP y el pepper van en archivos `.key` aparte, fuera de la base de datos y de Git, solo para mostrar el patrón; en producción irían en un KMS o un HSM (bitácora). No desplegar inicialmente AgentGateway, Obot, OpenBao ni LiteLLM; mencionarlos como alternativas empresariales. No requerir LLM Gateway adicional para el laboratorio. Verificar documentación oficial antes de configurar.
 
 ## 9. Automatización de seguridad (enfoque aprobado; eventos exactos pendientes de POC)
 | Evento | Control candidato | Comportamiento |
@@ -161,7 +161,7 @@ Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrec
 
 ## 13. Próximos pasos y decisiones pendientes
 1. Preparar el entorno .NET 10 nativo en la Mac: SDK, editor, NuGet, HTTPS, Node y Playwright.
-2. Entrevista formal de requisitos en Claude Code, con el prompt de la diapositiva 101; generar `requirements.md` y `user-stories.md` y guardar el transcript en `prompts/`.
+2. Entrevista formal de requisitos en Claude Code, con el prompt de la diapositiva 102; generar `requirements.md` y `user-stories.md` y guardar el transcript en `prompts/`.
 3. POC de passkeys de Identity en el servidor OpenIddict, condición del ADR 0001; resultado en `docs/poc/`.
 4. Threat model con STRIDE sobre los límites navegador → web, web → servidor de identidad y web → API; casos de abuso.
 5. Contratos (`openapi.yaml`, registro de clientes OIDC) y plan de tareas.
@@ -192,6 +192,9 @@ No se han ejecutado estas POC ni verificado herramientas en este documento. No i
 - https://www.rfc-editor.org/rfc/rfc8252.html
 
 ## Historial de cambios
+- **0.4 · 30 de noviembre de 2026:**
+  - Entorno del instructor: se quita "la demostración corre de forma nativa", que contradecía la bitácora. Contenedores cuando sea posible; devcontainer o SDK instalado se decide después de la POC; Mailpit en Docker.
+  - §8: excepción de las claves en archivos `.key` en el laboratorio.
 - **0.3 · 29 de noviembre de 2026:**
   - Se quita Linux CachyOS: el entorno del instructor es solo macOS.
   - La práctica pasa a ser una demostración del instructor, sin retos; los estudiantes reciben el repositorio completo en lugar de un Starter.
