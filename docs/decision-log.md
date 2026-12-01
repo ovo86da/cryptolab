@@ -21,7 +21,7 @@ Registro de lo que se discute y decide durante la preparación del curso y de la
 | 5. Contratos y plan de tareas | Hecho (2026-11-30): el agente decidió las preguntas abiertas de diseño con el criterio del laboratorio (requisitos 1.3, "Preguntas abiertas"), y el instructor revisó la tabla de decisiones. Prompt en `prompts/03-design-contracts.md`. Etiqueta `stage-02-design` (pasos 3 a 5). | `openapi.yaml`, `docs/oidc-client-registration.md`, `docs/implementation-plan.md` |
 | 6. Configurar los agentes | Hecho (2026-11-30): AGENTS.md como fuente única, CLAUDE.md que lo importa, subagentes backend, frontend, backend-tester y frontend-tester, skill `implement-task`, rules para Claude Code y Cursor, y hook pre-commit con Gitleaks. Lo de Cursor queda por verificar abriendo el repositorio. Prompt en `prompts/04-agent-setup.md`. Etiqueta `stage-03-agent-setup`. | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/rules/`, `.githooks/` |
 | 7. Andamiaje | Hecho (2026-11-30): T01 solución y proyectos (Claude Code), T02 herramienta local (Claude Code) y T03 base común (Cursor, revisada por Claude Code). Etiqueta `stage-04-scaffolding`. | `tools/CryptoLab.Tool`, `src/CryptoLab.Common` |
-| 8. Implementación | En curso: T04 (sesión del servidor de identidad), T05 (OpenIddict) y T06 (contraseñas, pepper y bloqueo) hechas, con revisión cruzada. Siguen T07 a T20. | ramas locales, etiqueta `stage-05-implementation` |
+| 8. Implementación | En curso: T04 (sesión del servidor de identidad), T05 (OpenIddict), T06 (contraseñas, pepper y bloqueo) y T07 (TOTP y códigos de recuperación) hechas, con revisión cruzada. Siguen T08 a T20. | ramas locales, etiqueta `stage-05-implementation` |
 | 9. Pruebas | Pendiente | `docs/test-plan.md`, etiqueta `stage-06-testing` |
 | 10. Revisión de seguridad | Pendiente | reportes por SHA, etiqueta `stage-07-security` |
 | 11. Entrega | Pendiente | etiqueta `v1.0.0` |
@@ -123,6 +123,7 @@ La evaluación de arquitectura se adelantó a la entrevista formal. Cuando los r
 | 2026-11-30 | Entorno | `EnsureCreated` crea el esquema vacío en todos los entornos; los datos iniciales se cargan solo en Development (RF-01, US-21 ❌6). Reemplaza lo que dicen T02 y la respuesta 11 de los requisitos ("en Development"). | Decidido |
 | 2026-11-30 | OpenIddict | Los seis puntos "por verificar" del registro del cliente OIDC (§7) quedaron comprobados en T05: solo S256, claves efímeras en memoria, `auth_time` y `amr` en el access token, renovación cortada a las 8 horas, `offline_access` y código de 5 minutos. Pregunta 19 cerrada sin hallazgo (T-93): sin `UseReferenceRefreshTokens`, la base de OpenIddict no guarda el contenido de los tokens. | Decidido |
 | 2026-12-01 | Autenticación | T06 no implementó RS-05 (Si da el tiempo: tras varios fallos del TOTP, obligar a cambiar la contraseña); pasa a la fase 6 del plan (T26). La fuerza bruta la frena el bloqueo de RS-04, que sí está. T07 y T22 deben pasar sus fallos por `AccessFailedAsync` para que cuenten para el bloqueo (notas en el plan). | Decidido |
+| 2026-12-01 | Autenticación | T07: el inicio de sesión con contraseña siempre exige el TOTP (o un código de recuperación); no se puede omitir recordando el navegador. Cada código se acepta una sola vez. | Decidido |
 
 ## Reglas para el código
 
