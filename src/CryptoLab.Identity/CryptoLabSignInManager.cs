@@ -160,7 +160,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     }
 
     /// <inheritdoc />
-    public override Task SignInWithClaimsAsync(
+    public override async Task SignInWithClaimsAsync(
         ApplicationUser user,
         AuthenticationProperties? authenticationProperties,
         IEnumerable<Claim> additionalClaims)
@@ -177,6 +177,11 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             {
                 claims.RemoveAll(claim => claim.Type == AmrClaim);
                 claims.Add(new Claim(AmrClaim, PasskeyAmr));
+                // Identity no llama a ResetLockout en el camino de la passkey (entra por
+                // SignInOrTwoFactorAsync con bypassTwoFactor). Sin esto, los fallos viejos
+                // se suman y la escala de quien entra siempre con passkey no vuelve a
+                // empezar (pregunta 6).
+                await ResetLockout(user);
             }
 
             claims.RemoveAll(claim => claim.Type == AuthTimeClaim);
@@ -186,7 +191,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
                 ClaimValueTypes.Integer64));
         }
 
-        return base.SignInWithClaimsAsync(user, authenticationProperties, claims);
+        await base.SignInWithClaimsAsync(user, authenticationProperties, claims);
     }
 
     /// <summary>

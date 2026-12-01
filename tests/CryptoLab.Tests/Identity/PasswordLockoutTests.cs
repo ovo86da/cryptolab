@@ -189,6 +189,53 @@ public class PasswordLockoutTests
     }
 
     [Fact]
+    public async Task PasskeySignIn_AfterFailuresAndLockout_ResetsBothCounts()
+    {
+        // Pregunta 6: el último inicio exitoso incluye la passkey. Si no se reinician
+        // los contadores, los fallos viejos se suman y quien entra siempre con passkey
+        // llega a 60 minutos sin volver a empezar.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock, acceptPasskeys: true);
+        using var client = host.CreateClient();
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        Assert.Equal(3, (await host.ReloadAsync(email)).AccessFailedCount);
+        var afterThree = await client.PasskeySignInAsync(host.BaseUri, email);
+        Assert.True(afterThree.Succeeded);
+        var reset = await host.ReloadAsync(email);
+        Assert.Equal(0, reset.AccessFailedCount);
+        Assert.Equal(0, reset.LockoutCount);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        Assert.Equal(1, (await host.ReloadAsync(email)).LockoutCount);
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        var afterLock = await client.PasskeySignInAsync(host.BaseUri, email);
+        Assert.True(afterLock.Succeeded);
+        var cleared = await host.ReloadAsync(email);
+        Assert.Equal(0, cleared.AccessFailedCount);
+        Assert.Equal(0, cleared.LockoutCount);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        var again = await host.ReloadAsync(email);
+        Assert.Equal(1, again.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), again.LockoutEnd);
+    }
+
+    [Fact]
     public async Task RecoveryCode_Failures_CountTowardTheSameLockout()
     {
         // RS-04: Identity no cuenta un código de recuperación mal puesto. Aquí sí, y uno
