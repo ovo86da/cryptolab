@@ -287,6 +287,40 @@ public class PasswordLockoutTests
     }
 
     [Fact]
+    public async Task Login_UnknownPepperVersion_LooksLikeAWrongPassword()
+    {
+        // US-22 ❌8: el hash guardado pasa a pep1:99. Quien escribe la contraseña buena
+        // ve lo mismo que con una contraseña mala, sin la versión ni una excepción.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+
+        var wrong = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        var wrongBody = await wrong.Content.ReadAsStringAsync();
+
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await users.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            user.PasswordHash = user.PasswordHash!.Replace("pep1:1:", "pep1:99:", StringComparison.Ordinal);
+            Assert.True((await users.UpdateAsync(user)).Succeeded);
+        }
+
+        var unknown = await client.PostLoginAsync(host.BaseUri, email, Password);
+        var unknownBody = await unknown.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
+        Assert.Equal(unknown.StatusCode, wrong.StatusCode);
+        Assert.Contains("Invalid login attempt.", wrongBody, StringComparison.Ordinal);
+        Assert.Contains("Invalid login attempt.", unknownBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("pep1", unknownBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("99", unknownBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Exception", unknownBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task StoredHash_WithoutThePepper_IsNotAPbkdf2Hash()
     {
         // US-22 ❌2: en la base queda el sobre, no el PBKDF2. Con otra clave de pepper

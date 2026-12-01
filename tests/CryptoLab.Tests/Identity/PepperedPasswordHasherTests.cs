@@ -46,10 +46,10 @@ public class PepperedPasswordHasherTests
     }
 
     [Fact]
-    public void Verify_UnknownKeyVersion_FailsWithoutDetails()
+    public void Verify_UnknownKeyVersion_Fails()
     {
-        // US-22 ❌8: el hash dice una versión que no está en el anillo. Se rechaza
-        // la contraseña y no se explica qué versión falta ni se muestra la clave.
+        // US-22 ❌8, el hasher: una versión que no está en el anillo devuelve Failed
+        // y no lanza. Lo que ve quien inicia sesión lo comprueba Login.razor.
         var user = User();
         var stored = Hasher(220_000).HashPassword(user, Password);
         var unknown = stored.Replace("pep1:1:", "pep1:99:", StringComparison.Ordinal);
@@ -59,7 +59,6 @@ public class PepperedPasswordHasherTests
 
         Assert.Null(exception);
         Assert.Equal(PasswordVerificationResult.Failed, Hasher(220_000).VerifyHashedPassword(user, unknown, Password));
-        Assert.DoesNotContain("99", exception?.Message ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
