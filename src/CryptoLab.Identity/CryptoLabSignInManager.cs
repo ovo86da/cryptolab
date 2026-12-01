@@ -1,10 +1,13 @@
 // Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
+// Un replay de passkey sin la cookie del challenge no abre sesión (T08, US-02 ❌4).
+// Un challenge ya usado tampoco, aunque se reenvíe esa cookie (US-02 ❌8).
 // La reautenticación llega en T09. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 using System.Globalization;
 using System.Security.Claims;
 using CryptoLab.Identity.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace CryptoLab.Identity;
@@ -37,6 +40,8 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
 
     private readonly TimeProvider _time;
 
+    private readonly ConsumedPasskeyChallenges _consumedChallenges;
+
     // Vale solo para la petición actual: el manager es scoped.
     private bool _passkeySignIn;
 
@@ -51,10 +56,12 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         ILogger<SignInManager<ApplicationUser>> logger,
         IAuthenticationSchemeProvider schemes,
         IUserConfirmation<ApplicationUser> confirmation,
-        TimeProvider time)
+        TimeProvider time,
+        ConsumedPasskeyChallenges consumedChallenges)
         : base(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
     {
         _time = time;
+        _consumedChallenges = consumedChallenges;
     }
 
     /// <summary>Lee <c>auth_time</c> de la cookie. Devuelve null si falta o no es un entero.</summary>
@@ -149,7 +156,25 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         _passkeySignIn = true;
         try
         {
+            // La cookie de estado es un ticket: borrarla no impide volver a presentarla.
+            // El challenge se reserva antes de verificar, en el mismo paso (RS-12, US-02 ❌8).
+            // Si la verificación falla, la reserva se queda: el challenge es de un solo uso.
+            if (!_consumedChallenges.TryReserve(credentialJson))
+            {
+                Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
+                return SignInResult.Failed;
+            }
+
             return await base.PasskeySignInAsync(credentialJson);
+        }
+        catch (InvalidOperationException exception)
+            when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
+        {
+            // Solo falta la cookie del challenge: Identity lanza en vez de devolver un fallo
+            // (PerformPasskeyAssertionAsync). Otra InvalidOperationException sigue subiendo.
+            // El mensaje no lleva la credencial ni la cookie (RS-39, US-02 ❌4).
+            Logger.LogWarning("Inicio con passkey rechazado: no hay ceremonia en curso.");
+            return SignInResult.Failed;
         }
         finally
         {

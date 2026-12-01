@@ -1,67 +1,68 @@
-﻿@page "/Account/Manage/Passkeys"
+﻿@* Lista, alta y borrado de passkeys. Registrar y borrar piden reautenticación en T09.
+   El nombre se pinta como texto: es del usuario (RS-13). *@
+@page "/Account/Manage/Passkeys"
 
 @using CryptoLab.Identity.Data
 @using Microsoft.AspNetCore.Identity
-@using System.ComponentModel.DataAnnotations
 @using System.Buffers.Text
+@using System.Globalization
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Manage your passkeys</PageTitle>
+<PageTitle>Passkeys</PageTitle>
 
-<h3>Manage your passkeys</h3>
+<h3>Passkeys</h3>
 
 <StatusMessage />
 
-@if (currentPasskeys is { Count: > 0 })
-{
-    <table class="table">
-        <tbody>
-            @foreach (var passkey in currentPasskeys)
-            {
-                <tr>
-                    <td>@(passkey.Name ?? "Unnamed passkey")</td>
-                    <td>
-                        @{
-                            var credentialId = Base64Url.EncodeToString(passkey.CredentialId);
-                        }
-                        <form @formname="@($"update-passkey-{credentialId}")" @onsubmit="UpdatePasskey" method="post">
-                            <AntiforgeryToken />
-                            <div>
-                                <input type="hidden" name="CredentialId" value="@credentialId" />
-                                <button type="submit" name="Action" value="rename" class="btn btn-primary" title="Rename this passkey">Rename</button>
-                                <button type="submit" name="Action" value="delete" class="btn btn-danger" title="Remove this passkey from your account">Delete</button>
-                            </div>
-                        </form>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
-else
-{
-    <p>No passkeys are registered.</p>
-}
-
-<form @formname="add-passkey" @onsubmit="AddPasskey" method="post">
+@* Un solo formulario, también si la lista está vacía: el id viaja en el botón.
+   Un nombre de formulario por passkey no existiría para un id ajeno y el POST
+   moriría en 400 sin llegar a comprobar de quién es (US-04 ❌5). *@
+<form @formname="update-passkey" @onsubmit="UpdatePasskey" method="post">
     <AntiforgeryToken />
-    @if (currentPasskeys is { Count: >= MaxPasskeyCount })
+    @if (currentPasskeys is { Count: > 0 })
     {
-        <p class="text-danger">You have reached the maximum number of allowed passkeys. Please delete one before adding a new one.</p>
+        <table class="table">
+            <tbody>
+                @foreach (var passkey in currentPasskeys)
+                {
+                    var credentialId = Base64Url.EncodeToString(passkey.CredentialId);
+                    <tr>
+                        @* Sin MarkupString: un nombre con script no se ejecuta (US-03 ❌9, RS-13). *@
+                        <td>@(passkey.Name ?? "Passkey sin nombre")</td>
+                        @* RF-10: la lista muestra la fecha de creación, en UTC. *@
+                        <td>Creada el @passkey.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                        <td>
+                            <button type="submit" name="Action" value="rename|@credentialId" class="btn btn-primary" title="Cambiar el nombre de esta passkey">Cambiar nombre</button>
+                            <button type="submit" name="Action" value="delete|@credentialId" class="btn btn-danger" title="Quitar esta passkey de la cuenta">Eliminar</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     }
     else
     {
-        <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" class="btn btn-primary">Add a new passkey</PasskeySubmit>
+        <p>No hay passkeys.</p>
+    }
+</form>
+
+<form @formname="add-passkey" @onsubmit="AddPasskey" method="post">
+    <AntiforgeryToken />
+    @if (currentPasskeys is { Count: >= PasskeyOptions.MaxPasskeysPerUser })
+    {
+        <p class="text-danger">Ya tienes el máximo de @PasskeyOptions.MaxPasskeysPerUser passkeys. Elimina una antes de agregar otra.</p>
+    }
+    else
+    {
+        <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" class="btn btn-primary">Agregar passkey</PasskeySubmit>
     }
 
 </form>
 
 @code {
-    private const int MaxPasskeyCount = 100;
-
     private ApplicationUser? user;
     private IList<UserPasskeyInfo>? currentPasskeys;
 
@@ -70,9 +71,6 @@ else
 
     [SupplyParameterFromForm]
     private string? Action { get; set; }
-
-    [SupplyParameterFromForm]
-    private string? CredentialId { get; set; }
 
     [SupplyParameterFromForm(FormName = "add-passkey")]
     private PasskeyInputModel Input { get; set; } = default!;
@@ -106,52 +104,64 @@ else
 
         if (string.IsNullOrEmpty(Input.CredentialJson))
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: The browser did not provide a passkey.", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: el navegador no entregó una passkey.", HttpContext);
             return;
         }
 
-        if (currentPasskeys!.Count >= MaxPasskeyCount)
+        // Otra vez en el POST: ocultar el botón no basta si el formulario se manda igual (US-03 ❌8).
+        if (currentPasskeys!.Count >= PasskeyOptions.MaxPasskeysPerUser)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus($"Error: You have reached the maximum number of allowed passkeys.", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus(
+                $"Error: ya tienes el máximo de {PasskeyOptions.MaxPasskeysPerUser} passkeys.",
+                HttpContext);
             return;
         }
 
         var attestationResult = await SignInManager.PerformPasskeyAttestationAsync(Input.CredentialJson);
         if (!attestationResult.Succeeded)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus($"Error: Could not add the passkey: {attestationResult.Failure.Message}", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus($"Error: no se pudo agregar la passkey. {attestationResult.Failure.Message}", HttpContext);
             return;
         }
 
         var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, attestationResult.Passkey);
         if (!addPasskeyResult.Succeeded)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: The passkey could not be added to your account.", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: la passkey no quedó en la cuenta.", HttpContext);
             return;
         }
 
-        // Immediately prompt the user to enter a name for the credential
         var credentialIdBase64Url = Base64Url.EncodeToString(attestationResult.Passkey.CredentialId);
         RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{credentialIdBase64Url}");
     }
 
     private async Task UpdatePasskey()
     {
-        switch (Action)
+        // El id va en el botón (verbo|id). Así el formulario existe aunque la passkey no sea de esta cuenta.
+        var separator = Action?.IndexOf('|') ?? -1;
+        if (Action is null || separator <= 0 || separator == Action.Length - 1)
+        {
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: acción desconocida.", HttpContext);
+            return;
+        }
+
+        var verb = Action[..separator];
+        var credentialId = Action[(separator + 1)..];
+        switch (verb)
         {
             case "rename":
-                RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{CredentialId}");
+                RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{credentialId}");
                 break;
             case "delete":
-                await DeletePasskey();
+                await DeletePasskey(credentialId);
                 break;
             default:
-                RedirectManager.RedirectToCurrentPageWithStatus($"Error: Unknown action '{Action}'.", HttpContext);
+                RedirectManager.RedirectToCurrentPageWithStatus("Error: acción desconocida.", HttpContext);
                 break;
         }
     }
 
-    private async Task DeletePasskey()
+    private async Task DeletePasskey(string? credentialIdText)
     {
         if (user is null)
         {
@@ -162,21 +172,31 @@ else
         byte[] credentialId;
         try
         {
-            credentialId = Base64Url.DecodeFromChars(CredentialId);
+            credentialId = Base64Url.DecodeFromChars(credentialIdText);
         }
         catch (FormatException)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: The specified passkey ID had an invalid format.", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: el id de la passkey no tiene un formato válido.", HttpContext);
+            return;
+        }
+
+        // El almacén filtra por usuario y, si no está, igual devuelve éxito (UserOnlyStore,
+        // release/10.0). Sin esta lectura, el mensaje diría que se eliminó una passkey ajena
+        // (US-04 ❌5, RF-10).
+        var owned = await UserManager.GetPasskeyAsync(user, credentialId);
+        if (owned is null)
+        {
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: no se pudo eliminar la passkey.", HttpContext);
             return;
         }
 
         var result = await UserManager.RemovePasskeyAsync(user, credentialId);
         if (!result.Succeeded)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: The passkey could not be deleted.", HttpContext);
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: no se pudo eliminar la passkey.", HttpContext);
             return;
         }
 
-        RedirectManager.RedirectToCurrentPageWithStatus("Passkey deleted successfully.", HttpContext);
+        RedirectManager.RedirectToCurrentPageWithStatus("Passkey eliminada.", HttpContext);
     }
 }

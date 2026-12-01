@@ -165,9 +165,26 @@ internal sealed class SessionClient : IDisposable
 
     public SessionClient(HttpClient client) => _client = client;
 
-    public async Task<HttpResponseMessage> PostAsync(Uri uri, HttpContent? content)
+    public Task<HttpResponseMessage> PostAsync(Uri uri, HttpContent? content) =>
+        PostAsync(uri, content, headers: null);
+
+    /// <summary>
+    /// <paramref name="headers"/> deja poner <c>Origin</c> en la prueba del origin fijo (US-02 ❌5).
+    /// </summary>
+    public async Task<HttpResponseMessage> PostAsync(
+        Uri uri,
+        HttpContent? content,
+        IReadOnlyDictionary<string, string>? headers)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+        if (headers is not null)
+        {
+            foreach (var header in headers)
+            {
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
+
         Apply(request);
         var response = await _client.SendAsync(request);
         Collect(response);
@@ -321,7 +338,18 @@ internal sealed class SessionHost : IAsyncDisposable
         return new SessionClient(client);
     }
 
-    public static async Task<SessionHost> StartAsync(MutableTimeProvider clock)
+    public static Task<SessionHost> StartAsync(MutableTimeProvider clock) =>
+        StartAsync(clock, useRealPasskeyHandler: false, configureApp: null);
+
+    /// <summary>
+    /// <paramref name="useRealPasskeyHandler"/> deja el <c>PasskeyHandler</c> de Identity.
+    /// Las pruebas de T04 y T06 lo sustituyen: no tienen una firma que presentar.
+    /// <paramref name="configureApp"/> corre antes de escuchar.
+    /// </summary>
+    public static async Task<SessionHost> StartAsync(
+        MutableTimeProvider clock,
+        bool useRealPasskeyHandler,
+        Action<WebApplication>? configureApp)
     {
         using var keys = new TempDirectory();
         var master = LabKeySamples.NewKey();
@@ -345,15 +373,19 @@ internal sealed class SessionHost : IAsyncDisposable
             CryptoLabConfiguration.Apply(builder, values);
         }, services =>
         {
-            // AddSignInManager vuelve a registrar el handler real. La firma se prueba en T08.
-            services.RemoveAll<IPasskeyHandler<ApplicationUser>>();
-            services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
+            if (!useRealPasskeyHandler)
+            {
+                // AddSignInManager registra el handler real. Aquí no hay firma que presentar.
+                services.RemoveAll<IPasskeyHandler<ApplicationUser>>();
+                services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
+            }
         });
         app.MapPost("/tests/passkey-begin", BeginPasskeySignInAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-again", BeginPasskeySignInAgainAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-complete", CompletePasskeySignInAsync).DisableAntiforgery();
         app.MapPost("/tests/change-stamp", ChangeStampAsync).DisableAntiforgery();
         app.MapGet("/tests/session", ReadSession);
+        configureApp?.Invoke(app);
         await app.StartAsync();
         var address = app.Urls.Single();
         return new SessionHost(app, data, new Uri(address), webClientSecret);
