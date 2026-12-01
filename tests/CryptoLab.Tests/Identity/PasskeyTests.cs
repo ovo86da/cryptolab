@@ -224,6 +224,36 @@ public class PasskeyTests
     }
 
     [Fact]
+    public async Task PasskeySignIn_WithReplayedAssertionWhileTheStateCookieIsStillValid_IsRejected()
+    {
+        // US-02 ❌8: a los 4 minutos la cookie de estado sigue viva (vence a los 5).
+        // El registro tiene que seguir rechazando el replay. Si TryReserve guarda el
+        // challenge solo 1 minuto, esta aserción vuelve a ver el segundo inicio como válido.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var stateCookie = lab.Client.CopyCookies();
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var first = await lab.AssertAsync(credential, originHeader: null);
+        Assert.True(first.Succeeded);
+
+        lab.Clock.Advance(TimeSpan.FromMinutes(4));
+        using var attacker = lab.Host.CreateClient(allowAutoRedirect: false);
+        attacker.ReplaceCookies(stateCookie);
+        var replay = await attacker.PostAsync(
+            new Uri(lab.Host.BaseUri, "/tests/passkey-assert"),
+            new StringContent(credential, Encoding.UTF8, "application/json"));
+        var body = await replay.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<AssertionView>(body, JsonOptions);
+        Assert.NotNull(result);
+        Assert.False(result.Succeeded, body);
+    }
+
+    [Fact]
     public async Task PasskeyStateCookie_WhenTheClockAdvances_IsNotRenewedAndTheAssertionIsRejected()
     {
         // US-02 ❌8: la cookie de estado traía expiración deslizante. A los 4 minutos, un GET

@@ -150,6 +150,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Requisitos:** RF-20, RS-14, RS-15, RS-16.
 - **Leer:** RF-20, RS-14, RS-15, RS-16; US-03 ❌5, ❌6, ❌7, ❌10; US-04 ❌6; US-05 ❌5, ❌6.
 - **Qué hace:** la página de reautenticación (passkey primero; contraseña con TOTP o con un código); para las acciones del propio servidor de identidad (agregar o eliminar una passkey), una reautenticación de un solo uso que vence en 2 minutos, guardada en la base del servidor de identidad y consumida en la misma operación; confirmación en pantalla con el nombre de la passkey.
+- **Nota:** Hallazgo N4 de la revisión de T08: LoginWith2fa responde 500 cuando llega con la cookie de una ceremonia de passkey (viene de la plantilla). Corregirlo en esta tarea con una prueba que lo reproduzca.
 - **Casos ❌:** US-03 ❌5, ❌6, ❌7, ❌10 *(Si)*; US-04 ❌6; US-05 ❌5, ❌6.
 
 ### T10 · Revocación de sesiones
