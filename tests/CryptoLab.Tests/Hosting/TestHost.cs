@@ -70,6 +70,7 @@ internal static class CryptoLabConfiguration
             ["CryptoLab:LockoutMinutes:3"] = "60",
             ["CryptoLab:DailyLimitCents"] = "1000000",
             ["CryptoLab:ReauthenticationThresholdCents"] = "100000",
+            ["CryptoLab:ReauthenticationLifetimeMinutes"] = "2",
             ["CryptoLab:Balances:AnaCheckingCents"] = "1500000",
             ["CryptoLab:Balances:AnaSavingsCents"] = "500000",
             ["CryptoLab:Balances:BrunoCheckingCents"] = "80000",

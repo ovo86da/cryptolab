@@ -20,6 +20,7 @@ public class PasskeyTests
         // Con "preferred" el servidor aceptaría UV = 0 (POC 0001, comprobación 5).
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
+        await lab.GrantReauthenticationAsync();
 
         using var creation = JsonDocument.Parse(await lab.CreationOptionsAsync());
         Assert.Equal("required", creation.RootElement.GetProperty("authenticatorSelection").GetProperty("userVerification").GetString());
@@ -257,7 +258,7 @@ public class PasskeyTests
     public async Task PasskeyStateCookie_WhenTheClockAdvances_IsNotRenewedAndTheAssertionIsRejected()
     {
         // US-02 ❌8: la cookie de estado traía expiración deslizante. A los 4 minutos, un GET
-        // a /Account/LoginWith2fa la reemitía (aunque la página respondiera 500) y, a los 8,
+        // a /Account/LoginWith2fa la reemitía (la página respondía 500: hallazgo N4, corregido en T09) y, a los 8,
         // la aserción de esa ceremonia todavía abría sesión.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
@@ -463,8 +464,16 @@ internal sealed class PasskeyLab : IAsyncDisposable
         return json;
     }
 
-    public async Task<bool> AddPasskeyAsync(VirtualAuthenticator authenticator, bool userVerified)
+    public async Task<bool> AddPasskeyAsync(
+        VirtualAuthenticator authenticator,
+        bool userVerified,
+        bool grant = true)
     {
+        if (grant)
+        {
+            await GrantReauthenticationAsync();
+        }
+
         var options = await CreationOptionsAsync();
         var credential = authenticator.CreateAttestation(options, PasskeyOptions.RelyingPartyOrigin, userVerified);
         var token = await Client.AntiforgeryTokenAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"));
@@ -532,11 +541,20 @@ internal sealed class PasskeyLab : IAsyncDisposable
         });
     }
 
-    public Task<HttpResponseMessage> DeleteAsync(string credentialId) =>
+    public Task<HttpResponseMessage> GrantReauthenticationAsync() =>
+        PostWithoutTokenAsync("/tests/grant-reauthentication");
+
+    public Task<HttpResponseMessage> PostAddAsync(string credentialJson) =>
         PostFormAsync("/Account/Manage/Passkeys", new Dictionary<string, string>
         {
-            ["_handler"] = "update-passkey",
-            ["Action"] = "delete|" + credentialId,
+            ["_handler"] = "add-passkey",
+            ["Input.CredentialJson"] = credentialJson,
+        });
+
+    public Task<HttpResponseMessage> DeleteAsync(string credentialId) =>
+        PostFormAsync("/Account/Manage/DeletePasskey/" + credentialId, new Dictionary<string, string>
+        {
+            ["_handler"] = "confirm-delete",
         });
 
     public async Task<string> PasskeysHtmlAsync()
@@ -580,6 +598,14 @@ internal sealed class PasskeyLab : IAsyncDisposable
         return await Client.PostAsync(page, body);
     }
 
+    private async Task<HttpResponseMessage> PostWithoutTokenAsync(string relative)
+    {
+        var response = await Client.PostAsync(new Uri(Host.BaseUri, relative), content: null);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.NoContent, body);
+        return response;
+    }
+
     private static void Map(WebApplication app)
     {
         app.MapPost("/tests/ensure-user", async (
@@ -606,6 +632,21 @@ internal sealed class PasskeyLab : IAsyncDisposable
             }
 
             await signIn.SignInAsync(user, isPersistent: false);
+            return Results.NoContent();
+        }).DisableAntiforgery();
+
+        app.MapPost("/tests/grant-reauthentication", async (
+            HttpContext http,
+            UserManager<ApplicationUser> users,
+            ReauthenticationGrantStore grants) =>
+        {
+            var user = await users.GetUserAsync(http.User);
+            if (user is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            await grants.GrantAsync(user);
             return Results.NoContent();
         }).DisableAntiforgery();
 

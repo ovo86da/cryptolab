@@ -1,5 +1,5 @@
-﻿@* Lista, alta y borrado de passkeys. Registrar y borrar piden reautenticación en T09.
-   El nombre se pinta como texto: es del usuario (RS-13). *@
+﻿@* Lista, alta y borrado de passkeys. Agregar consume una reautenticación vigente (T09, RS-14).
+   Eliminar pide confirmación con el nombre en otra página. El nombre se pinta como texto (RS-13). *@
 @page "/Account/Manage/Passkeys"
 
 @using CryptoLab.Identity.Data
@@ -9,6 +9,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject ReauthenticationGrantStore Reauthentication
 @inject IdentityRedirectManager RedirectManager
 
 <PageTitle>Passkeys</PageTitle>
@@ -17,9 +18,8 @@
 
 <StatusMessage />
 
-@* Un solo formulario, también si la lista está vacía: el id viaja en el botón.
-   Un nombre de formulario por passkey no existiría para un id ajeno y el POST
-   moriría en 400 sin llegar a comprobar de quién es (US-04 ❌5). *@
+@* Un solo formulario de cambio de nombre, también si la lista está vacía.
+   Eliminar no se hace aquí: un POST con el verbo delete solo abre la confirmación (US-04 ❌6). *@
 <form @formname="update-passkey" @onsubmit="UpdatePasskey" method="post">
     <AntiforgeryToken />
     @if (currentPasskeys is { Count: > 0 })
@@ -36,7 +36,7 @@
                         <td>Creada el @passkey.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                         <td>
                             <button type="submit" name="Action" value="rename|@credentialId" class="btn btn-primary" title="Cambiar el nombre de esta passkey">Cambiar nombre</button>
-                            <button type="submit" name="Action" value="delete|@credentialId" class="btn btn-danger" title="Quitar esta passkey de la cuenta">Eliminar</button>
+                            <a class="btn btn-danger" href="Account/Manage/DeletePasskey/@credentialId">Eliminar</a>
                         </td>
                     </tr>
                 }
@@ -57,7 +57,14 @@
     }
     else
     {
-        <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" class="btn btn-primary">Agregar passkey</PasskeySubmit>
+        @if (canAdd)
+        {
+            <PasskeySubmit Operation="PasskeyOperation.Create" Name="Input" class="btn btn-primary">Agregar passkey</PasskeySubmit>
+        }
+        else
+        {
+            <a class="btn btn-primary" href="@AddReauthenticationLink">Reautenticarme para agregar una passkey</a>
+        }
     }
 
 </form>
@@ -65,6 +72,10 @@
 @code {
     private ApplicationUser? user;
     private IList<UserPasskeyInfo>? currentPasskeys;
+    private bool canAdd;
+
+    private string AddReauthenticationLink =>
+        "Account/Manage/Reauthenticate?returnUrl=" + Uri.EscapeDataString("/Account/Manage/Passkeys");
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -86,6 +97,7 @@
             return;
         }
         currentPasskeys = await UserManager.GetPasskeysAsync(user);
+        canAdd = await Reauthentication.HasFreshAsync(user);
     }
 
     private async Task AddPasskey()
@@ -93,6 +105,16 @@
         if (user is null)
         {
             RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        // Antes de mirar la credencial: sin la prueba no hay alta, aunque el cuerpo venga vacío
+        // (US-03 ❌5). El inicio de sesión no escribe esta fila (RS-14).
+        if (!await Reauthentication.HasFreshAsync(user))
+        {
+            RedirectManager.RedirectTo(
+                "Account/Manage/Reauthenticate",
+                new() { ["returnUrl"] = "/Account/Manage/Passkeys" });
             return;
         }
 
@@ -124,10 +146,18 @@
             return;
         }
 
-        var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, attestationResult.Passkey);
-        if (!addPasskeyResult.Succeeded)
+        var passkey = attestationResult.Passkey;
+        var added = await Reauthentication.ConsumeAndAsync(user, async () =>
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: la passkey no quedó en la cuenta.", HttpContext);
+            var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, passkey);
+            return addPasskeyResult.Succeeded;
+        });
+        if (!added)
+        {
+            // Pudo vencer o usarse en otra petición mientras se comprobaba la credencial (US-03 ❌6, ❌7).
+            RedirectManager.RedirectTo(
+                "Account/Manage/Reauthenticate",
+                new() { ["returnUrl"] = "/Account/Manage/Passkeys" });
             return;
         }
 
@@ -135,14 +165,14 @@
         RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{credentialIdBase64Url}");
     }
 
-    private async Task UpdatePasskey()
+    private Task UpdatePasskey()
     {
         // El id va en el botón (verbo|id). Así el formulario existe aunque la passkey no sea de esta cuenta.
         var separator = Action?.IndexOf('|') ?? -1;
         if (Action is null || separator <= 0 || separator == Action.Length - 1)
         {
             RedirectManager.RedirectToCurrentPageWithStatus("Error: acción desconocida.", HttpContext);
-            return;
+            return Task.CompletedTask;
         }
 
         var verb = Action[..separator];
@@ -153,50 +183,35 @@
                 RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{credentialId}");
                 break;
             case "delete":
-                await DeletePasskey(credentialId);
+                // El borrado no ocurre en este formulario: la pantalla siguiente muestra el nombre
+                // y recién ahí se consume la reautenticación (RS-16, US-04 ❌6).
+                if (!TryDecodeCredentialId(credentialId, out _))
+                {
+                    RedirectManager.RedirectToCurrentPageWithStatus("Error: el id de la passkey no tiene un formato válido.", HttpContext);
+                    break;
+                }
+
+                RedirectManager.RedirectTo($"Account/Manage/DeletePasskey/{credentialId}");
                 break;
             default:
                 RedirectManager.RedirectToCurrentPageWithStatus("Error: acción desconocida.", HttpContext);
                 break;
         }
+
+        return Task.CompletedTask;
     }
 
-    private async Task DeletePasskey(string? credentialIdText)
+    private static bool TryDecodeCredentialId(string? credentialIdText, out byte[] credentialId)
     {
-        if (user is null)
-        {
-            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
-            return;
-        }
-
-        byte[] credentialId;
         try
         {
             credentialId = Base64Url.DecodeFromChars(credentialIdText);
+            return true;
         }
         catch (FormatException)
         {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: el id de la passkey no tiene un formato válido.", HttpContext);
-            return;
+            credentialId = [];
+            return false;
         }
-
-        // El almacén filtra por usuario y, si no está, igual devuelve éxito (UserOnlyStore,
-        // release/10.0). Sin esta lectura, el mensaje diría que se eliminó una passkey ajena
-        // (US-04 ❌5, RF-10).
-        var owned = await UserManager.GetPasskeyAsync(user, credentialId);
-        if (owned is null)
-        {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: no se pudo eliminar la passkey.", HttpContext);
-            return;
-        }
-
-        var result = await UserManager.RemovePasskeyAsync(user, credentialId);
-        if (!result.Succeeded)
-        {
-            RedirectManager.RedirectToCurrentPageWithStatus("Error: no se pudo eliminar la passkey.", HttpContext);
-            return;
-        }
-
-        RedirectManager.RedirectToCurrentPageWithStatus("Passkey eliminada.", HttpContext);
     }
 }

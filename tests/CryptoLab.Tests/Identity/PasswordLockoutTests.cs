@@ -137,10 +137,9 @@ public class PasswordLockoutTests
     [Fact]
     public async Task PromptLogin_PasswordFailures_AddToTheSameLockoutAsSignIn()
     {
-        // US-05 ❌7, parcial: hoy la reautenticación real es prompt=login, que vuelve a
-        // Login.razor (T05). Tres fallos en el inicio y dos en esa página son los mismos
-        // cinco, y el quinto bloquea al minuto. La página de T09 todavía tiene que contar
-        // los fallos de TOTP y de código de recuperación, no solo los de la contraseña.
+        // US-05 ❌7, por la contraseña: prompt=login vuelve a Login.razor (T05). Tres fallos
+        // en el inicio y dos en esa página son los mismos cinco, y el quinto bloquea al minuto.
+        // Los fallos de TOTP en la página de reautenticación los cuenta T09 (RS-15).
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
         await using var host = await LockoutHost.StartAsync(clock);
         using var client = host.CreateClient();

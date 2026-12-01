@@ -92,6 +92,19 @@ public sealed class CryptoLabOptions
     /// <summary>Umbral de reautenticación por acumulado de 24 horas, en centavos (RF-29).</summary>
     public long ReauthenticationThresholdCents { get; set; }
 
+    /// <summary>
+    /// Vida de la reautenticación, en minutos. RS-14: 2, en los dos perfiles.
+    /// Un valor mayor alargaría la ventana en la que una sesión robada todavía puede
+    /// usar la prueba.
+    /// </summary>
+    public const int DesignReauthenticationLifetimeMinutes = 2;
+
+    /// <summary>
+    /// Minutos que vive una reautenticación sin usar. Tienen que ser
+    /// <see cref="DesignReauthenticationLifetimeMinutes"/>. Lo usa el servidor de identidad (T09).
+    /// </summary>
+    public int ReauthenticationLifetimeMinutes { get; set; }
+
     /// <summary>Saldos iniciales de la demostración, en centavos (RF-24).</summary>
     public DemoBalancesOptions Balances { get; set; } = new();
 }

@@ -55,6 +55,7 @@ public static class CryptoLabStartup
         {
             CollectIdentitySessionErrors(options, errors);
             CollectIdentityPasswordErrors(options, errors);
+            CollectReauthenticationErrors(options, errors);
             keys = ReadKeys(options, errors);
         }
 
@@ -110,6 +111,17 @@ public static class CryptoLabStartup
                 : string.Join(", ", options.LockoutMinutes);
             errors.Add(
                 $"La duración del bloqueo debe ser {string.Join(", ", CryptoLabOptions.DesignLockoutMinutes)} minutos (pregunta 6, RS-04). Llegó {got}.");
+        }
+    }
+
+    private static void CollectReauthenticationErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // La web y la API no guardan esta prueba. Un valor mayor dejaría viva una
+        // reautenticación que RS-14 ya da por vencida.
+        if (options.ReauthenticationLifetimeMinutes != CryptoLabOptions.DesignReauthenticationLifetimeMinutes)
+        {
+            errors.Add(
+                $"La reautenticación debe vencer a los {CryptoLabOptions.DesignReauthenticationLifetimeMinutes} minutos (RS-14). Llegó {options.ReauthenticationLifetimeMinutes}.");
         }
     }
 

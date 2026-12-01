@@ -1,0 +1,145 @@
+@* Confirmación del borrado. Muestra el nombre y, al confirmar, consume la reautenticación
+   en la misma operación que quita la passkey (T09, RS-14, RS-16). *@
+@page "/Account/Manage/DeletePasskey/{Id}"
+
+@using CryptoLab.Identity.Data
+@using Microsoft.AspNetCore.Identity
+@using System.Buffers.Text
+
+@inject UserManager<ApplicationUser> UserManager
+@inject ReauthenticationGrantStore Reauthentication
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Eliminar passkey</PageTitle>
+
+<h3>Eliminar passkey</h3>
+
+@if (passkey is null)
+{
+    <p role="alert">No se pudo eliminar la passkey.</p>
+}
+else if (!fresh)
+{
+    <p>Para eliminar esta passkey hay que reautenticarse. El inicio de sesión no alcanza.</p>
+    <a class="btn btn-primary" href="@ReauthLink">Reautenticarme</a>
+}
+else
+{
+    <p>Vas a eliminar la passkey <strong>@DisplayName</strong>. Después no servirá para entrar.</p>
+}
+
+@* El formulario va siempre: si no se renderiza, un POST con el id ajeno no llega al
+   comprobador y muere en 400 (US-04 ❌5). El botón solo se ve con la prueba vigente. *@
+<EditForm Model="Model" FormName="confirm-delete" OnSubmit="Confirm" method="post">
+    <AntiforgeryToken />
+    @if (passkey is not null && fresh)
+    {
+        <button type="submit" class="btn btn-danger">Eliminar</button>
+    }
+</EditForm>
+
+@code {
+    private ApplicationUser? user;
+    private UserPasskeyInfo? passkey;
+    private bool fresh;
+
+    private string DisplayName
+    {
+        get
+        {
+            var name = passkey?.Name;
+            return string.IsNullOrWhiteSpace(name) ? "Passkey sin nombre" : name;
+        }
+    }
+
+    private string ReauthLink =>
+        "Account/Manage/Reauthenticate?returnUrl="
+        + Uri.EscapeDataString("/Account/Manage/DeletePasskey/" + Id);
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [Parameter]
+    public string? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "confirm-delete")]
+    private ConfirmModel Model { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Model ??= new();
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        if (!TryDecode(Id, out var credentialId))
+        {
+            return;
+        }
+
+        // El almacén filtra por usuario. Sin esta lectura, un id ajeno diría que se eliminó
+        // (US-04 ❌5). RemovePasskeyAsync devuelve éxito aunque no esté (UserOnlyStore, .NET 10).
+        passkey = await UserManager.GetPasskeyAsync(user, credentialId);
+        fresh = passkey is not null && await Reauthentication.HasFreshAsync(user);
+    }
+
+    private async Task Confirm()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        if (passkey is null)
+        {
+            RedirectManager.RedirectToWithStatus(
+                "Account/Manage/Passkeys",
+                "Error: no se pudo eliminar la passkey.",
+                HttpContext);
+            return;
+        }
+
+        var name = DisplayName;
+        var credentialId = passkey.CredentialId;
+        var removed = await Reauthentication.ConsumeAndAsync(user, async () =>
+        {
+            var result = await UserManager.RemovePasskeyAsync(user, credentialId);
+            return result.Succeeded;
+        });
+        if (!removed)
+        {
+            RedirectManager.RedirectTo(
+                "Account/Manage/Reauthenticate",
+                new() { ["returnUrl"] = "/Account/Manage/DeletePasskey/" + Id });
+            return;
+        }
+
+        // RS-16: la confirmación nombra la passkey que se fue.
+        RedirectManager.RedirectToWithStatus(
+            "Account/Manage/Passkeys",
+            $"Se eliminó la passkey {name}.",
+            HttpContext);
+    }
+
+    private static bool TryDecode(string? credentialIdText, out byte[] credentialId)
+    {
+        try
+        {
+            credentialId = Base64Url.DecodeFromChars(credentialIdText);
+            return credentialId.Length > 0;
+        }
+        catch (FormatException)
+        {
+            credentialId = [];
+            return false;
+        }
+    }
+
+    private sealed class ConfirmModel
+    {
+    }
+}

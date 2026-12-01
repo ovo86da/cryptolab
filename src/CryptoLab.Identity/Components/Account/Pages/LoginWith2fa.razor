@@ -1,4 +1,6 @@
-﻿@* Segundo paso del inicio: el código TOTP. La contraseña sola no abre sesión (RF-07, T07). *@
+﻿@* Segundo paso del inicio: el código TOTP. La contraseña sola no abre sesión (RF-07, T07).
+   La cookie de este esquema también guarda la ceremonia de passkey. Sin el id del
+   usuario, la plantilla lanzaba y la respuesta era 500 (hallazgo N4, T09). *@
 @page "/Account/LoginWith2fa"
 
 @using System.ComponentModel.DataAnnotations
@@ -42,7 +44,7 @@
 
 @code {
     private string? message;
-    private ApplicationUser user = default!;
+    private ApplicationUser? user;
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -57,9 +59,14 @@
     {
         Input ??= new();
 
-        // Ensure the user has gone through the username & password screen first
-        user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
-            throw new InvalidOperationException("Unable to load two-factor authentication user.");
+        // La ceremonia de passkey vive en la misma cookie y no trae el id de quien ya
+        // escribió la contraseña. Lanzar aquí es un 500 (hallazgo N4). No se firma la
+        // salida de ese esquema: borraría el challenge (US-02 ❌8).
+        user = await SignInManager.GetTwoFactorAuthenticationUserAsync();
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+        }
     }
 
     // El enlace de la plantilla pegaba ReturnUrl sin codificar y una URL absoluta salía del sitio
@@ -72,6 +79,12 @@
 
     private async Task OnValidSubmitAsync()
     {
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+            return;
+        }
+
         var authenticatorCode = Input.TwoFactorCode!.Replace(" ", string.Empty).Replace("-", string.Empty);
         // rememberClient queda en falso: esa cookie dejaría entrar después solo con la contraseña (RF-07).
         var result = await SignInManager.TwoFactorAuthenticatorSignInAsync(authenticatorCode, RememberMe, rememberClient: false);

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
+using CryptoLab.Identity;
 using CryptoLab.Identity.Components.Account.Pages;
 using CryptoLab.Identity.Components.Account.Pages.Manage;
 using CryptoLab.Identity.Data;
@@ -62,6 +63,14 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             if (user is null)
             {
                 return Results.NotFound($"Unable to load user with ID '{userManager.GetUserId(context.User)}'.");
+            }
+
+            // Sin una reautenticación vigente no hay challenge de alta. fetch() no sigue
+            // un redirect de página: 403, y el alta de verdad también lo comprueba (US-03 ❌5).
+            var grants = context.RequestServices.GetRequiredService<ReauthenticationGrantStore>();
+            if (!await grants.HasFreshAsync(user))
+            {
+                return Results.Content("Hace falta reautenticarse.", statusCode: StatusCodes.Status403Forbidden);
             }
 
             var userId = await userManager.GetUserIdAsync(user);

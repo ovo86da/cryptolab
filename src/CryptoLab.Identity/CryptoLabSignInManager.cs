@@ -1,7 +1,9 @@
 // Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
 // Un replay de passkey sin la cookie del challenge no abre sesión (T08, US-02 ❌4).
 // Un challenge ya usado tampoco, aunque se reenvíe esa cookie (US-02 ❌8).
-// La reautenticación llega en T09. El TOTP de un solo uso está en ReplayResistantTotpProvider.
+// La reautenticación de passkey, contraseña y TOTP está en T09. El TOTP de un solo uso
+// está en ReplayResistantTotpProvider. No abre otra sesión: auth_time seguiría siendo
+// el del inicio (US-05 ❌9).
 using System.Globalization;
 using System.Security.Claims;
 using CryptoLab.Identity.Data;
@@ -209,6 +211,125 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         return result;
     }
 
+    /// <summary>
+    /// Comprueba una passkey de quien ya tiene sesión. No firma la cookie de aplicación:
+    /// un inicio nuevo pondría <c>auth_time</c> en este instante (RS-14, US-05 ❌9).
+    /// </summary>
+    /// <remarks>
+    /// La aserción tiene que ser del mismo usuario. Si no, quien robó la sesión se
+    /// reautentica con su propia passkey (RS-14).
+    /// </remarks>
+    public async Task<SignInResult> ReauthenticateWithPasskeyAsync(ApplicationUser user, string credentialJson)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (await IsLockedOut(user))
+        {
+            return await LockedOut(user);
+        }
+
+        PasskeyAssertionResult<ApplicationUser> assertion;
+        try
+        {
+            assertion = await PerformPasskeyAssertionAsync(credentialJson);
+        }
+        catch (InvalidOperationException exception)
+            when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
+        {
+            // Falta la cookie del challenge. No se registra el JSON (RS-39).
+            Logger.LogWarning("Reautenticación con passkey rechazada: no hay ceremonia en curso.");
+            return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        if (!assertion.Succeeded)
+        {
+            Logger.LogWarning("Reautenticación con passkey rechazada.");
+            return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        var assertedId = await UserManager.GetUserIdAsync(assertion.User);
+        if (!string.Equals(assertedId, user.Id, StringComparison.Ordinal))
+        {
+            // La passkey es de otra cuenta. El fallo cuenta para quien tiene la sesión.
+            Logger.LogWarning("Reautenticación con passkey rechazada: la credencial es de otro usuario.");
+            return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        return SignInResult.Success;
+    }
+
+    /// <summary>
+    /// Contraseña más TOTP, o contraseña más un código de recuperación. Ninguno de los
+    /// dos códigos se acepta solo, y sin la contraseña no se canjean (RF-20, US-05 ❌5).
+    /// </summary>
+    /// <remarks>
+    /// Un fallo suma en el mismo contador que el inicio (RS-15). Acertar no reinicia la
+    /// escala: eso lo hace el inicio de sesión, no esta prueba (pregunta 6).
+    /// </remarks>
+    public async Task<SignInResult> ReauthenticateWithPasswordAsync(
+        ApplicationUser user,
+        string? password,
+        string? authenticatorCode,
+        string? recoveryCode)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (await IsLockedOut(user))
+        {
+            return await LockedOut(user);
+        }
+
+        var totp = Digits(authenticatorCode);
+        var recovery = Compact(recoveryCode);
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            // Verificar el TOTP o canjear el código los gastaría sin la contraseña
+            // (US-05 ❌5, RS-06, RS-09).
+            if (totp.Length > 0 || recovery.Length > 0)
+            {
+                Logger.LogWarning("Reautenticación rechazada: el código llegó sin contraseña.");
+                return await CountFailureAsync(user, lockoutOnFailure: true);
+            }
+
+            return SignInResult.Failed;
+        }
+
+        if (!await UserManager.CheckPasswordAsync(user, password))
+        {
+            Logger.LogWarning("Reautenticación rechazada: la contraseña no coincide.");
+            return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        if (totp.Length > 0)
+        {
+            var valid = await UserManager.VerifyTwoFactorTokenAsync(
+                user,
+                UserManager.Options.Tokens.AuthenticatorTokenProvider,
+                totp);
+            if (!valid)
+            {
+                // El mismo código del inicio ya quedó anotado: hace falta el paso siguiente (US-05 ❌6).
+                Logger.LogWarning("Reautenticación rechazada: el TOTP no sirve.");
+                return await CountFailureAsync(user, lockoutOnFailure: true);
+            }
+
+            return SignInResult.Success;
+        }
+
+        if (recovery.Length > 0)
+        {
+            var redeemed = await UserManager.RedeemTwoFactorRecoveryCodeAsync(user, recovery);
+            if (!redeemed.Succeeded)
+            {
+                Logger.LogWarning("Reautenticación rechazada: el código de recuperación no sirve.");
+                return await CountFailureAsync(user, lockoutOnFailure: true);
+            }
+
+            return SignInResult.Success;
+        }
+
+        Logger.LogWarning("Reautenticación rechazada: la contraseña llegó sin el segundo factor.");
+        return await CountFailureAsync(user, lockoutOnFailure: true);
+    }
+
     /// <inheritdoc />
     public override async Task RefreshSignInAsync(ApplicationUser user)
     {
@@ -315,6 +436,12 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
 
         return SignInResult.Failed;
     }
+
+    private static string Digits(string? value) =>
+        Compact(value).Replace("-", "", StringComparison.Ordinal);
+
+    private static string Compact(string? value) =>
+        (value ?? "").Replace(" ", "", StringComparison.Ordinal).Trim();
 
     private static List<Claim> CopyAuthenticationClaims(ClaimsPrincipal? principal) =>
         principal?.Claims
