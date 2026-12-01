@@ -126,7 +126,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RF-07, RF-09, RF-12, RS-06, RS-07, RS-08, RS-09; US-01 ❌3, ❌4, ❌5, ❌10, ❌11; US-24 ❌5 a ❌8; US-22 ❌10; POC 0001, comprobación 1.
 - **Qué hace:**
   - inicio de sesión con contraseña y TOTP, sin camino solo con contraseña;
-  - validación propia del TOTP: pasos −1, 0 y +1, cada uno una sola vez, guardando el último paso aceptado (pregunta 14);
+  - validación propia del TOTP: pasos −1, 0 y +1, cada uno una sola vez, guardando el último paso aceptado (pregunta 14); cada fallo sigue llamando a `AccessFailedAsync`, y US-01 ❌6 tiene que seguir pasando;
   - semilla cifrada en sobre con AES-GCM y el id del usuario como dato asociado;
   - activación obligatoria para `dora`, con el QR en SVG y la clave en texto, `Cache-Control: no-store`, `RefreshSignInAsync` después de cada cambio de sello (POC S4);
   - 10 códigos de recuperación guardados con hash, que se muestran una sola vez;
@@ -260,11 +260,11 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 | Tarea | Requisitos | Casos ❌ |
 |---|---|---|
 | **T21 · Registro y alta.** Registro abierto, confirmación por Mailpit, activación del TOTP, cuentas iniciales y oferta de passkey. | RF-03, RF-04, RF-05, RS-01, RS-32 | US-09 ❌3, ❌4, ❌5; US-21 ❌5, la parte del correo: es la primera tarea que envía un correo real, y comprueba que queda en Mailpit (T02 solo probó la configuración de Mailpit). |
-| **T22 · Códigos de recuperación y contraseña olvidada.** Inicio de sesión con código (con el enlace corregido de RF-09), aviso y regeneración; restablecimiento con segundo factor. | RF-09, RF-13, RF-14, RF-18, RS-17, RS-31 | US-07 ❌5, ❌6, ❌7; US-10 ❌3, ❌4, ❌5, ❌6 |
+| **T22 · Códigos de recuperación y contraseña olvidada.** Inicio de sesión con código (con el enlace corregido de RF-09), aviso y regeneración; restablecimiento con segundo factor. Los fallos de ese segundo factor pasan por `AccessFailedAsync`: cuentan para el bloqueo (RS-04). | RF-09, RF-13, RF-14, RF-18, RS-17, RS-31 | US-07 ❌5, ❌6, ❌7; US-10 ❌3, ❌4, ❌5, ❌6 |
 | **T23 · Reconfigurar el TOTP y cambiar la contraseña.** | RF-15, RF-17, RS-01 | US-06 ❌3, ❌4, ❌6; US-08 ❌2, ❌3 |
 | **T24 · Comando del instructor y rotación de claves.** `user recover` y `keys rotate` en la herramienta. | RF-19, RS-36, RS-37 | US-11 ❌2, ❌3; US-22 ❌7, ❌8, ❌9 |
 | **T25 · Actividad y "cerrar las demás".** Página de actividad en la gestión de la cuenta (eventos de identidad) y `GET /v1/activity` en la web (eventos de transferencias); botón "Cerrar las demás sesiones". | RF-22, RF-23, RS-42, RS-51 | US-15 ❌2, ❌3 |
-| **T26 · Extras.** Nombre sugerido por el AAGUID (pendiente de la licencia de la lista), señal de contraseña comprometida, descripción de la transferencia, otros navegadores, accesibilidad y tiempo restante de la reautenticación. | RF-11, RF-31, RS-05, RS-34, RNF-03, RNF-07, RNF-14, RNF-15 | Ninguno propio. Los casos *(Si)* de T07, T09, T15 y T18 se terminan aquí si no se hicieron antes. |
+| **T26 · Extras.** Nombre sugerido por el AAGUID (pendiente de la licencia de la lista), señal de contraseña comprometida, descripción de la transferencia, otros navegadores, accesibilidad y tiempo restante de la reautenticación. RS-05 no se hizo en T06: tras 5 fallos de TOTP desde el último inicio exitoso, avisar por correo y exigir el cambio de contraseña. | RF-11, RF-31, RS-05, RS-34, RNF-03, RNF-07, RNF-14, RNF-15 | Ninguno propio. Los casos *(Si)* de T07, T09, T15 y T18 se terminan aquí si no se hicieron antes. |
 
 ## Fuera de este plan
 

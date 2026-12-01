@@ -10,8 +10,9 @@ using Microsoft.Extensions.Options;
 namespace CryptoLab.Identity;
 
 /// <summary>
-/// <see cref="SignInManager{TUser}"/> de CryptoLab. Fija <c>amr</c> en un inicio con passkey
-/// y guarda <c>auth_time</c> como claim de la cookie.
+/// <see cref="SignInManager{TUser}"/> de CryptoLab. Fija <c>amr</c> en un inicio con passkey,
+/// guarda <c>auth_time</c> como claim de la cookie y hace que el bloqueo cubra la passkey
+/// y el código de recuperación.
 /// </summary>
 /// <remarks>
 /// Identity marca el inicio con passkey como <c>amr = pwd</c> (<c>SignInOrTwoFactorAsync</c>,
@@ -70,6 +71,9 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     {
         // La bandera se ve en SignInWithClaimsAsync, que es el único punto público
         // por el que pasa el amr = pwd que pone Identity.
+        // T06: PasskeySignInCoreAsync de Identity 10.0 llama a PreSignInCheck después de
+        // la aserción, y PreSignInCheck rechaza IsLockedOut. No hace falta otro chequeo.
+        // Una cuenta bloqueada no entra con passkey (pregunta 18, RS-04, RS-59).
         _passkeySignIn = true;
         try
         {
@@ -79,6 +83,33 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         {
             _passkeySignIn = false;
         }
+    }
+
+    /// <inheritdoc />
+    public override async Task<SignInResult> TwoFactorRecoveryCodeSignInAsync(string recoveryCode)
+    {
+        // Identity no cuenta estos fallos ni mira el bloqueo antes de canjear el código
+        // (TwoFactorRecoveryCodeSignInCoreAsync, .NET 10). RS-04 sí: el fallo suma, y un
+        // código correcto no entra mientras la cuenta está bloqueada.
+        var user = await GetTwoFactorAuthenticationUserAsync();
+        if (user is not null && await IsLockedOut(user))
+        {
+            return await LockedOut(user);
+        }
+
+        var result = await base.TwoFactorRecoveryCodeSignInAsync(recoveryCode);
+        if (result.Succeeded || result.IsLockedOut || user is null)
+        {
+            return result;
+        }
+
+        var increment = await UserManager.AccessFailedAsync(user);
+        if (!increment.Succeeded || await IsLockedOut(user))
+        {
+            return increment.Succeeded ? await LockedOut(user) : SignInResult.Failed;
+        }
+
+        return result;
     }
 
     /// <inheritdoc />
@@ -102,7 +133,23 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     }
 
     /// <inheritdoc />
-    public override Task SignInWithClaimsAsync(
+    protected override async Task ResetLockout(ApplicationUser user)
+    {
+        await base.ResetLockout(user);
+        if (UserManager is CryptoLabUserManager users)
+        {
+            // El inicio exitoso es el que vuelve a empezar la escala de 1, 5, 15 y 60 minutos.
+            // Acertar la contraseña cuando todavía falta el TOTP no pasa por aquí (pregunta 6).
+            var reset = await users.ResetLockoutCountAsync(user);
+            if (!reset.Succeeded)
+            {
+                throw new InvalidOperationException(string.Join(' ', reset.Errors.Select(error => error.Code)));
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public override async Task SignInWithClaimsAsync(
         ApplicationUser user,
         AuthenticationProperties? authenticationProperties,
         IEnumerable<Claim> additionalClaims)
@@ -119,6 +166,11 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             {
                 claims.RemoveAll(claim => claim.Type == AmrClaim);
                 claims.Add(new Claim(AmrClaim, PasskeyAmr));
+                // Identity no llama a ResetLockout en el camino de la passkey (entra por
+                // SignInOrTwoFactorAsync con bypassTwoFactor). Sin esto, los fallos viejos
+                // se suman y la escala de quien entra siempre con passkey no vuelve a
+                // empezar (pregunta 6).
+                await ResetLockout(user);
             }
 
             claims.RemoveAll(claim => claim.Type == AuthTimeClaim);
@@ -128,7 +180,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
                 ClaimValueTypes.Integer64));
         }
 
-        return base.SignInWithClaimsAsync(user, authenticationProperties, claims);
+        await base.SignInWithClaimsAsync(user, authenticationProperties, claims);
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
 // Servidor de identidad de CryptoLab (ADR 0001). La plantilla es "blazor -au Individual"
 // de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict
-// (endpoints, cliente y tokens) está en T05. Las contraseñas, el TOTP y las passkeys
-// llegan de T06 a T08.
+// (endpoints, cliente y tokens) está en T05. El hash, el pepper y el bloqueo están
+// en T06. El TOTP y las passkeys llegan en T07 y T08.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CryptoLab.Identity;
 
@@ -62,10 +63,32 @@ public static class CryptoLabIdentityHost
             {
                 options.SignIn.RequireConfirmedAccount = true;
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
+                // Sin esto, una cuenta nueva no se puede bloquear (RS-04).
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts =
+                    builder.Configuration.GetValue<int>("CryptoLab:LockoutFailureLimit");
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddUserManager<CryptoLabUserManager>()
             .AddSignInManager<CryptoLabSignInManager>()
             .AddDefaultTokenProviders();
+
+        // RS-02: 220.000, no las 100.000 que trae Identity. El arranque rechaza otro valor.
+        builder.Services.Configure<PasswordHasherOptions>(options =>
+        {
+            options.IterationCount = builder.Configuration.GetValue<int>("CryptoLab:PasswordIterationCount");
+        });
+        builder.Services.RemoveAll<IPasswordHasher<ApplicationUser>>();
+        builder.Services.AddScoped<PasswordHasher<ApplicationUser>>();
+        builder.Services.AddScoped<IPasswordHasher<ApplicationUser>>(services =>
+        {
+            var holder = services.GetRequiredService<LabKeyHolder>();
+            var pepper = holder.Current?.Pepper
+                ?? throw new InvalidOperationException("No está cargado el pepper.");
+            return new PepperedPasswordHasher<ApplicationUser>(
+                services.GetRequiredService<PasswordHasher<ApplicationUser>>(),
+                PepperKeyRing.FromCurrentKey(pepper));
+        });
 
         IdentitySession.Add(builder.Services);
         OpenIddictServerSetup.Add(builder);

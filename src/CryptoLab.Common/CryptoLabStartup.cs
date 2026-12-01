@@ -54,6 +54,7 @@ public static class CryptoLabStartup
         if (component == CryptoLabComponent.Identity)
         {
             CollectIdentitySessionErrors(options, errors);
+            CollectIdentityPasswordErrors(options, errors);
             keys = ReadKeys(options, errors);
         }
 
@@ -83,6 +84,32 @@ public static class CryptoLabStartup
         {
             errors.Add(
                 $"La sesión del servidor de identidad debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
+        }
+    }
+
+    private static void CollectIdentityPasswordErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // La web y la API no hashean contraseñas. Un valor distinto dejaría los hashes
+        // por debajo de OWASP o un bloqueo fijo fácil de esperar (RS-02, RS-04, pregunta 6).
+        if (options.PasswordIterationCount != CryptoLabOptions.DesignPasswordIterationCount)
+        {
+            errors.Add(
+                $"El hash de contraseñas debe usar {CryptoLabOptions.DesignPasswordIterationCount} iteraciones de PBKDF2 (OWASP, RS-02). Llegó {options.PasswordIterationCount}.");
+        }
+
+        if (options.LockoutFailureLimit != CryptoLabOptions.DesignLockoutFailureLimit)
+        {
+            errors.Add(
+                $"El bloqueo debe ocurrir a los {CryptoLabOptions.DesignLockoutFailureLimit} fallos (pregunta 6, RS-04). Llegó {options.LockoutFailureLimit}.");
+        }
+
+        if (!options.LockoutMinutes.SequenceEqual(CryptoLabOptions.DesignLockoutMinutes))
+        {
+            var got = options.LockoutMinutes.Length == 0
+                ? "ninguna"
+                : string.Join(", ", options.LockoutMinutes);
+            errors.Add(
+                $"La duración del bloqueo debe ser {string.Join(", ", CryptoLabOptions.DesignLockoutMinutes)} minutos (pregunta 6, RS-04). Llegó {got}.");
         }
     }
 

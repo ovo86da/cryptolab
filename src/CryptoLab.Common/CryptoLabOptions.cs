@@ -48,6 +48,39 @@ public sealed class CryptoLabOptions
     public int SessionAbsoluteHours { get; set; }
 
     /// <summary>
+    /// Iteraciones de PBKDF2-HMAC-SHA512. RS-02: 220.000, el valor de OWASP.
+    /// Identity trae 100.000 y deja el hash por debajo de ese valor.
+    /// </summary>
+    public const int DesignPasswordIterationCount = 220_000;
+
+    /// <summary>
+    /// Fallos que bloquean la cuenta. Pregunta 6 y RS-04: 5, en los dos perfiles.
+    /// </summary>
+    public const int DesignLockoutFailureLimit = 5;
+
+    /// <summary>
+    /// Minutos de bloqueo según cuántas veces se bloqueó la cuenta desde el último
+    /// inicio exitoso. Pregunta 6: 1, 5, 15 y 60 (tope).
+    /// </summary>
+    public static readonly int[] DesignLockoutMinutes = [1, 5, 15, 60];
+
+    /// <summary>
+    /// Iteraciones configuradas. Tienen que ser <see cref="DesignPasswordIterationCount"/>.
+    /// Las lee el servidor de identidad (T06).
+    /// </summary>
+    public int PasswordIterationCount { get; set; }
+
+    /// <summary>
+    /// Fallos antes del bloqueo. Tienen que ser <see cref="DesignLockoutFailureLimit"/>.
+    /// </summary>
+    public int LockoutFailureLimit { get; set; }
+
+    /// <summary>
+    /// Duraciones del bloqueo, en minutos. Tienen que ser <see cref="DesignLockoutMinutes"/>.
+    /// </summary>
+    public int[] LockoutMinutes { get; set; } = [];
+
+    /// <summary>
     /// Carpeta de <c>master.key</c>, <c>pepper.key</c> y <c>web-client.secret</c>. Vacía usa
     /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35, RS-58).
     /// </summary>
