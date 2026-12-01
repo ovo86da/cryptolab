@@ -1,6 +1,7 @@
 // Servidor de identidad de CryptoLab (ADR 0001). La plantilla es "blazor -au Individual"
-// de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict, las
-// contraseñas, el TOTP y las passkeys llegan de T05 a T08.
+// de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict
+// (endpoints, cliente y tokens) está en T05. Las contraseñas, el TOTP y las passkeys
+// llegan de T06 a T08.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -67,6 +68,7 @@ public static class CryptoLabIdentityHost
             .AddDefaultTokenProviders();
 
         IdentitySession.Add(builder.Services);
+        OpenIddictServerSetup.Add(builder);
 
         builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
         configureServices?.Invoke(builder.Services);
@@ -81,15 +83,24 @@ public static class CryptoLabIdentityHost
         // dejar un esquema a medio hacer (RNF-13, RS-35).
         app.UseCryptoLab(CryptoLabComponent.Identity);
 
-        if (app.Environment.IsDevelopment())
+        // El esquema vacío se crea siempre con EnsureCreated, como la POC 0001: sin
+        // migraciones ni dotnet-ef, que no están aprobados. El cliente OIDC se registra en
+        // todos los entornos y necesita las tablas (oidc-client-registration.md §3). Los
+        // datos iniciales (seed) se cargan solo en Development (RF-01, US-21 ❌6). SQLite no crea la
+        // carpeta, así que se crea antes.
+        var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
+        var databaseDirectory = Path.GetDirectoryName(Path.GetFullPath(dataSource));
+        if (!string.IsNullOrEmpty(databaseDirectory))
         {
-            // Esquema con EnsureCreated, como la POC 0001: sin migraciones ni dotnet-ef, que no
-            // están aprobados. Después de "reset" (RF-02) la base no existe y se crea aquí; el
-            // seed de usuarios llega en T12. SQLite no crea la carpeta, así que se crea antes.
-            var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dataSource))!);
-            using var scope = app.Services.CreateScope();
+            Directory.CreateDirectory(databaseDirectory);
+        }
+
+        using (var scope = app.Services.CreateScope())
+        {
             scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();
+            // Create es síncrono y el arranque no tiene un SynchronizationContext: el registro
+            // del cliente termina antes de escuchar (oidc-client-registration.md §3).
+            OpenIddictServerSetup.EnsureClientAsync(scope.ServiceProvider).GetAwaiter().GetResult();
         }
 
         if (!app.Environment.IsDevelopment())
@@ -99,11 +110,16 @@ public static class CryptoLabIdentityHost
 
         app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
         app.UseHttpsRedirection();
+        // OpenIddict valida /connect/* dentro de este middleware y, con passthrough, sigue
+        // hasta el endpoint (T05).
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.UseAntiforgery();
         app.MapStaticAssets(StaticAssetsManifest());
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode();
         app.MapAdditionalIdentityEndpoints();
+        OpenIddictEndpoints.Map(app);
         return app;
     }
 

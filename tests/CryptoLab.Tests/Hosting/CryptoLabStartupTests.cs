@@ -19,6 +19,17 @@ internal sealed class UnixFactAttribute : FactAttribute
     }
 }
 
+internal sealed class UnixTheoryAttribute : TheoryAttribute
+{
+    public UnixTheoryAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip = "RS-35: en Windows no se comprueban los permisos del .key.";
+        }
+    }
+}
+
 public class CryptoLabStartupTests
 {
     [Fact]
@@ -126,16 +137,25 @@ public class CryptoLabStartupTests
     [Theory]
     [InlineData(CryptoLabStartup.MasterKeyFileName)]
     [InlineData(CryptoLabStartup.PepperKeyFileName)]
+    [InlineData(CryptoLabStartup.WebClientSecretFileName)]
     public void Ensure_MissingKeyFile_RefusesWithoutCreatingOneAndDoesNotLogTheMaterial(string missingName)
     {
-        // US-22 ❌6: falta master.key o pepper.key. No se genera una clave nueva (eso dejaría
-        // ilegibles las semillas y los hashes) y el log nombra el archivo, no su contenido.
+        // US-22 ❌6 y RS-58: falta master.key, pepper.key o web-client.secret. No se genera
+        // uno nuevo y el log nombra el archivo, no su contenido.
         using var temp = new Tool.TempDirectory();
-        var presentName = missingName == CryptoLabStartup.MasterKeyFileName
-            ? CryptoLabStartup.PepperKeyFileName
-            : CryptoLabStartup.MasterKeyFileName;
         var material = LabKeySamples.NewKey();
-        LabKeySamples.Write(temp.Path, presentName, material);
+        foreach (var name in new[]
+        {
+            CryptoLabStartup.MasterKeyFileName,
+            CryptoLabStartup.PepperKeyFileName,
+            CryptoLabStartup.WebClientSecretFileName,
+        })
+        {
+            if (name != missingName)
+            {
+                LabKeySamples.Write(temp.Path, name, material);
+            }
+        }
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -159,6 +179,7 @@ public class CryptoLabStartupTests
         // El log nombra el archivo y no el contenido (RS-35).
         using var temp = new Tool.TempDirectory();
         LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.WebClientSecretFileName, LabKeySamples.NewKey());
         var pepper = Path.Combine(temp.Path, CryptoLabStartup.PepperKeyFileName);
         File.WriteAllText(pepper, contents);
         if (!OperatingSystem.IsWindows())
@@ -184,21 +205,37 @@ public class CryptoLabStartupTests
         Assert.Equal(contents, File.ReadAllText(pepper));
     }
 
-    [UnixFact]
-    public void Ensure_KeyFileModeMoreOpenThan600_RefusesAndLogsTheMode()
+    [UnixTheory]
+    [InlineData(CryptoLabStartup.PepperKeyFileName)]
+    [InlineData(CryptoLabStartup.WebClientSecretFileName)]
+    public void Ensure_KeyFileModeMoreOpenThan600_RefusesAndLogsTheMode(string openName)
     {
-        // US-22 ❌11: un .key que otros usuarios de la máquina pueden leer (más abierto que
-        // 600) no debe servir para arrancar. En Windows no se comprueba: es la limitación
-        // documentada de RS-35.
+        // US-22 ❌11 y RS-58: un archivo de clave que otros usuarios de la máquina pueden leer
+        // (más abierto que 600) no debe servir para arrancar. En Windows no se comprueba:
+        // es la limitación documentada de RS-35.
         using var temp = new Tool.TempDirectory();
         var material = "material-ficticio-que-no-va-al-log";
-        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
-        var pepper = Path.Combine(temp.Path, CryptoLabStartup.PepperKeyFileName);
-        File.WriteAllText(pepper, material);
+        foreach (var name in new[]
+        {
+            CryptoLabStartup.MasterKeyFileName,
+            CryptoLabStartup.PepperKeyFileName,
+            CryptoLabStartup.WebClientSecretFileName,
+        })
+        {
+            if (name == openName)
+            {
+                continue;
+            }
+
+            LabKeySamples.Write(temp.Path, name, LabKeySamples.NewKey());
+        }
+
+        var openPath = Path.Combine(temp.Path, openName);
+        File.WriteAllText(openPath, material);
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(
-                pepper,
+                openPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
         var logs = new CollectingLoggerProvider();
@@ -209,10 +246,10 @@ public class CryptoLabStartupTests
 
         Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
         var log = string.Join('\n', logs.Messages);
-        Assert.Contains(CryptoLabStartup.PepperKeyFileName, log, StringComparison.Ordinal);
+        Assert.Contains(openName, log, StringComparison.Ordinal);
         Assert.Contains("644", log, StringComparison.Ordinal);
         Assert.DoesNotContain(material, log, StringComparison.Ordinal);
-        Assert.Equal(material, File.ReadAllText(pepper));
+        Assert.Equal(material, File.ReadAllText(openPath));
     }
 
     [Fact]
@@ -225,6 +262,8 @@ public class CryptoLabStartupTests
         var pepper = LabKeySamples.NewKey();
         LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, master);
         LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, pepper);
+        var secret = LabKeySamples.NewKey();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.WebClientSecretFileName, secret);
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -238,6 +277,8 @@ public class CryptoLabStartupTests
         var log = string.Join('\n', logs.Messages);
         Assert.DoesNotContain(Convert.ToHexString(master), log, StringComparison.Ordinal);
         Assert.DoesNotContain(Convert.ToHexString(pepper), log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(secret), log, StringComparison.Ordinal);
+        Assert.DoesNotContain(keys.WebClientSecret, log, StringComparison.Ordinal);
     }
 
     private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>

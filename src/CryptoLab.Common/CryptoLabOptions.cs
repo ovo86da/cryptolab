@@ -48,8 +48,8 @@ public sealed class CryptoLabOptions
     public int SessionAbsoluteHours { get; set; }
 
     /// <summary>
-    /// Carpeta de <c>master.key</c> y <c>pepper.key</c>. Vacía usa
-    /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35).
+    /// Carpeta de <c>master.key</c>, <c>pepper.key</c> y <c>web-client.secret</c>. Vacía usa
+    /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35, RS-58).
     /// </summary>
     public string KeysPath { get; set; } = "";
 

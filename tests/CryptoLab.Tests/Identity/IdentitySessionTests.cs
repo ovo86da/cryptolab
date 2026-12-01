@@ -196,6 +196,16 @@ internal sealed class SessionClient : IDisposable
         return CookieAssertions.SessionCookie(complete);
     }
 
+    public async Task SignInAgainAsync(Uri baseUri)
+    {
+        var begin = await PostAsync(new Uri(baseUri, "/tests/passkey-again"), null);
+        var beginBody = await begin.Content.ReadAsStringAsync();
+        Assert.True(begin.StatusCode == HttpStatusCode.NoContent, beginBody);
+        var complete = await PostAsync(new Uri(baseUri, "/tests/passkey-complete"), null);
+        var completeBody = await complete.Content.ReadAsStringAsync();
+        Assert.True(complete.StatusCode == HttpStatusCode.NoContent, completeBody);
+    }
+
     public Dictionary<string, string> CopyCookies() => new(_cookies, StringComparer.Ordinal);
 
     public void ReplaceCookies(IReadOnlyDictionary<string, string> cookies)
@@ -280,21 +290,28 @@ internal sealed class SessionHost : IAsyncDisposable
 
     private readonly string _dataDirectory;
 
-    private SessionHost(WebApplication app, string dataDirectory, Uri baseUri)
+    private SessionHost(WebApplication app, string dataDirectory, Uri baseUri, string webClientSecret)
     {
         App = app;
         _dataDirectory = dataDirectory;
         BaseUri = baseUri;
+        WebClientSecret = webClientSecret;
     }
 
     public WebApplication App { get; }
 
     public Uri BaseUri { get; }
 
-    public SessionClient CreateClient()
+    /// <summary>Texto de <c>web-client.secret</c> de este host. No se escribe en el log.</summary>
+    public string WebClientSecret { get; }
+
+    public string DatabasePath => Path.Combine(_dataDirectory, "identity.db");
+
+    public SessionClient CreateClient(bool allowAutoRedirect = true)
     {
         var client = new HttpClient(new HttpClientHandler
         {
+            AllowAutoRedirect = allowAutoRedirect,
             UseCookies = false,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
         })
@@ -311,6 +328,9 @@ internal sealed class SessionHost : IAsyncDisposable
         var pepper = LabKeySamples.NewKey();
         LabKeySamples.Write(keys.Path, CryptoLabStartup.MasterKeyFileName, master);
         LabKeySamples.Write(keys.Path, CryptoLabStartup.PepperKeyFileName, pepper);
+        var secretBytes = LabKeySamples.NewKey();
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.WebClientSecretFileName, secretBytes);
+        var webClientSecret = File.ReadAllText(Path.Combine(keys.Path, CryptoLabStartup.WebClientSecretFileName)).Trim();
         var data = Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(data);
         var values = CryptoLabConfiguration.Valid(keys.Path);
@@ -330,12 +350,13 @@ internal sealed class SessionHost : IAsyncDisposable
             services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
         });
         app.MapPost("/tests/passkey-begin", BeginPasskeySignInAsync).DisableAntiforgery();
+        app.MapPost("/tests/passkey-again", BeginPasskeySignInAgainAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-complete", CompletePasskeySignInAsync).DisableAntiforgery();
         app.MapPost("/tests/change-stamp", ChangeStampAsync).DisableAntiforgery();
         app.MapGet("/tests/session", ReadSession);
         await app.StartAsync();
         var address = app.Urls.Single();
-        return new SessionHost(app, data, new Uri(address));
+        return new SessionHost(app, data, new Uri(address), webClientSecret);
     }
 
     public async ValueTask DisposeAsync()
@@ -373,6 +394,22 @@ internal sealed class SessionHost : IAsyncDisposable
         }
 
         // Deja en la cookie el id del usuario. La firma de la passkey se comprueba en T08.
+        await signIn.MakePasskeyRequestOptionsAsync(user);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> BeginPasskeySignInAgainAsync(
+        HttpContext httpContext,
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn)
+    {
+        var user = await users.GetUserAsync(httpContext.User);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        // Misma cuenta, inicio nuevo: auth_time pasa a ser ahora (prompt=login).
         await signIn.MakePasskeyRequestOptionsAsync(user);
         return Results.NoContent();
     }

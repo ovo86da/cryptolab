@@ -12,11 +12,12 @@ namespace CryptoLab.Common;
 /// </remarks>
 public sealed class LabKeys
 {
-    /// <summary>Crea el par ya leído de disco.</summary>
-    public LabKeys(byte[] master, byte[] pepper)
+    /// <summary>Crea el material ya leído de disco.</summary>
+    public LabKeys(byte[] master, byte[] pepper, string webClientSecret)
     {
         Master = master;
         Pepper = pepper;
+        WebClientSecret = webClientSecret;
     }
 
     /// <summary>Clave maestra de la semilla TOTP (RS-35).</summary>
@@ -24,6 +25,12 @@ public sealed class LabKeys
 
     /// <summary>Pepper del hash de contraseñas (RS-35).</summary>
     public byte[] Pepper { get; }
+
+    /// <summary>
+    /// Secreto del cliente <c>cryptolab-web</c>, el texto de <c>web-client.secret</c> (RS-58).
+    /// OpenIddict lo guarda con hash; este valor no se escribe en el log.
+    /// </summary>
+    public string WebClientSecret { get; }
 
     /// <summary>No incluye el material: un log de esta instancia no puede filtrar las claves (RS-39).</summary>
     public override string ToString() => nameof(LabKeys);
