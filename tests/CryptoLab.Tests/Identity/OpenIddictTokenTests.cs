@@ -54,6 +54,8 @@ public class OpenIddictTokenTests
         // US-05 ❌8: sin sesión, a las 15:00, se pide prompt=login y se guarda la marca.
         // ana entra a las 15:10. A las 16:00, con su cookie y esa marca vieja pero otro
         // code_challenge, no se entrega el código: la marca no es de esta petición.
+        // La cookie de inactividad vence a los 15 minutos (RS-19). Se renueva cada 10 para
+        // que el rechazo sea por el hash y no por una sesión vencida.
         var clock = new MutableTimeProvider(Start);
         await using var host = await SessionHost.StartAsync(clock);
         using var client = host.CreateClient(allowAutoRedirect: false);
@@ -64,8 +66,17 @@ public class OpenIddictTokenTests
 
         clock.Advance(TimeSpan.FromMinutes(10));
         await client.SignInWithPasskeyAsync(host.BaseUri);
-        clock.Advance(TimeSpan.FromMinutes(50));
 
+        // La sesión sigue activa. Lo único que cambia respecto de la marca guardada es el code_challenge.
+        var idle = TimeSpan.Zero;
+        while (idle < TimeSpan.FromMinutes(50))
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            idle += TimeSpan.FromMinutes(10);
+            Assert.True((await client.GetSessionAsync()).Authenticated);
+        }
+
+        Assert.True((await client.GetSessionAsync()).Authenticated);
         var replay = WithMark(
             AuthorizeUri(host, Pkce.Challenge(Pkce.Verifier()), "login", null),
             mark);
@@ -124,10 +135,15 @@ public class OpenIddictTokenTests
             challenge,
             "estado",
             nonce: null);
-        var expired = ReauthenticationMark.ProtectExpired(
-            host.App.Services.GetRequiredService<IDataProtectionProvider>(),
-            Start.ToUnixTimeSeconds(),
-            binding);
+        // El vencimiento lo pone Data Protection con el reloj del sistema. El propósito es
+        // el de producción para que el servidor acepte descifrarla y la rechace por caducada.
+        var payload = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{Start.ToUnixTimeSeconds()}.{binding}");
+        var expired = host.App.Services.GetRequiredService<IDataProtectionProvider>()
+            .CreateProtector(ReauthenticationMark.Purpose)
+            .ToTimeLimitedDataProtector()
+            .Protect(payload, DateTimeOffset.UtcNow.AddMinutes(-1));
         var response = await client.GetAsync(WithMark(authorize, expired));
         AssertShowsLogin(response);
     }

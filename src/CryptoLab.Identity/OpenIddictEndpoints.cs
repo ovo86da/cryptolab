@@ -21,10 +21,10 @@ namespace CryptoLab.Identity;
 public static class OpenIddictEndpoints
 {
     /// <summary>
-    /// Marca de la hora del desafío en la URL de regreso. Va protegida con Data Protection
-    /// para que cambiarla no adelante <c>auth_time</c> (RS-14, POC 0001 comprobación 2).
+    /// Nombre del parámetro con la marca en la URL de regreso a <c>/connect/authorize</c>.
+    /// Va protegida con Data Protection para que cambiarla no adelante <c>auth_time</c>
+    /// (RS-14, POC 0001 comprobación 2).
     /// </summary>
-    /// <summary>Nombre del parámetro con la marca en la URL de regreso a <c>/connect/authorize</c>.</summary>
     public const string ReauthenticationMarkParameter = "cryptolab_reauth";
 
     /// <summary>Publica los endpoints que OpenIddict deja en passthrough.</summary>
@@ -57,9 +57,9 @@ public static class OpenIddictEndpoints
 
         // El inicio de sesión anterior no cuenta: el código solo sale si auth_time es igual
         // o posterior a la marca de esta petición (RS-14). Sin marca válida se vuelve al login.
-        // Una marca pedida sin sesión, dentro de su vida y con los mismos client_id,
-        // redirect_uri, code_challenge, state y nonce, sigue sirviendo si la víctima entra
-        // después. Eso lo cubre la API: exige un auth_time posterior a su propio desafío
+        // Una marca pedida sin sesión sigue sirviendo durante 5 minutos con los mismos
+        // client_id, redirect_uri, code_challenge, state y nonce, si la víctima entra después.
+        // Eso lo cubre la API: exige un auth_time posterior a su propio desafío
         // (RS-18, oidc-client-registration.md §6).
         if (!authenticated || (needsFresh && (mark is null || authTime < mark)))
         {
@@ -187,21 +187,26 @@ public static class OpenIddictEndpoints
 
 /// <summary>
 /// Marca de <c>prompt=login</c> y <c>max_age</c>: hora del pedido y un hash de la petición,
-/// con vencimiento (RS-14, revisión de T05).
+/// con vencimiento (revisión de T05).
 /// </summary>
 internal static class ReauthenticationMark
 {
-    private const string Purpose = "CryptoLab.Identity.ReauthenticationMark";
+    /// <summary>Propósito de Data Protection. Lo usa también la prueba de la marca vencida.</summary>
+    internal const string Purpose = "CryptoLab.Identity.ReauthenticationMark";
 
     /// <summary>
-    /// Cuánto puede reutilizarse la marca. El plan no lo fija. En la revisión de T05 el
-    /// humano eligió 2 minutos, la ventana de la reautenticación (RS-14). No es el mismo
-    /// control: allí la prueba se consume; aquí solo caduca el enlace de regreso.
+    /// Cuánto puede reutilizarse la marca. Es el mismo valor que
+    /// <see cref="OpenIddictServerSetup.AuthorizationCodeLifetime"/> a propósito: 5 minutos,
+    /// la vida del código de autorización, para dar margen al camino con contraseña y TOTP
+    /// (US-05 ❌6 puede obligar a esperar el siguiente código). Fuente: bitácora, decisión
+    /// del 2026-11-30.
+    /// No es el control de RS-14. La API sigue exigiendo un <c>auth_time</c> reciente para
+    /// la transferencia (RS-18, oidc-client-registration.md §6).
     /// <c>ToTimeLimitedDataProtector</c> cuenta esa vida con <c>DateTimeOffset.UtcNow</c>,
     /// no con el <c>TimeProvider</c> de la aplicación (ASP.NET Core 10,
     /// <c>TimeLimitedDataProtector.UnprotectCore</c>).
     /// </summary>
-    internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan Lifetime = OpenIddictServerSetup.AuthorizationCodeLifetime;
 
     /// <summary>
     /// Hash de lo que identifica la petición de autorización. Una marca de otra petición,
@@ -231,16 +236,6 @@ internal static class ReauthenticationMark
     {
         var payload = string.Create(CultureInfo.InvariantCulture, $"{unixSeconds}.{binding}");
         return Protector(provider).Protect(payload, Lifetime);
-    }
-
-    /// <summary>
-    /// Marca ya vencida, para la prueba. El reloj de la aplicación no mueve el vencimiento
-    /// de Data Protection, que compara contra <c>DateTimeOffset.UtcNow</c>.
-    /// </summary>
-    internal static string ProtectExpired(IDataProtectionProvider provider, long unixSeconds, string binding)
-    {
-        var payload = string.Create(CultureInfo.InvariantCulture, $"{unixSeconds}.{binding}");
-        return Protector(provider).Protect(payload, DateTimeOffset.UtcNow.AddMinutes(-1));
     }
 
     internal static bool TryRead(IDataProtectionProvider provider, string protectedMark, string binding, out long unixSeconds)
