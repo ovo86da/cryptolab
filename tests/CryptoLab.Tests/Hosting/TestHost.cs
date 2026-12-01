@@ -1,4 +1,4 @@
-// Apoyo de las pruebas de T03: configuración válida, log capturado y un host ya escuchando.
+// Apoyo de las pruebas de arranque (T03) y de la sesión del servidor de identidad (T04).
 using System.Buffers.Text;
 using CryptoLab.Api;
 using CryptoLab.Common;
@@ -60,6 +60,8 @@ internal static class CryptoLabConfiguration
         var values = new Dictionary<string, string?>
         {
             ["CryptoLab:Profile"] = "Demo",
+            ["CryptoLab:SessionIdleMinutes"] = "15",
+            ["CryptoLab:SessionAbsoluteHours"] = "8",
             ["CryptoLab:DailyLimitCents"] = "1000000",
             ["CryptoLab:ReauthenticationThresholdCents"] = "100000",
             ["CryptoLab:Balances:AnaCheckingCents"] = "1500000",

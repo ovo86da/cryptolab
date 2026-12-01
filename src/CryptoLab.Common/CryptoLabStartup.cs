@@ -47,6 +47,7 @@ public static class CryptoLabStartup
         LabKeys? keys = null;
         if (component == CryptoLabComponent.Identity)
         {
+            CollectIdentitySessionErrors(options, errors);
             keys = ReadKeys(options, errors);
         }
 
@@ -66,6 +67,18 @@ public static class CryptoLabStartup
     /// <summary>Carpeta de claves por defecto, la misma que usa <c>keys init</c> (RS-35).</summary>
     public static string DefaultKeysPath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cryptolab", "keys");
+
+    private static void CollectIdentitySessionErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // Cualquier otro par dejaría la sesión del servidor de identidad distinta de la de la web.
+        // Los dos perfiles usan los mismos números (pregunta 7, RS-19). La web y la API no los leen todavía.
+        if (options.SessionIdleMinutes != CryptoLabOptions.DesignSessionIdleMinutes
+            || options.SessionAbsoluteHours != CryptoLabOptions.DesignSessionAbsoluteHours)
+        {
+            errors.Add(
+                $"La sesión del servidor de identidad debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
+        }
+    }
 
     private static void CollectConfigurationErrors(CryptoLabOptions options, List<string> errors)
     {

@@ -1,4 +1,6 @@
-﻿@page "/Account/Manage/EnableAuthenticator"
+﻿@* Activación del TOTP de la plantilla. Al generar la clave y al activarlo cambia el sello;
+   esta página renueva la cookie para no cerrar la sesión actual (RS-22, T04). *@
+@page "/Account/Manage/EnableAuthenticator"
 
 @using System.ComponentModel.DataAnnotations
 @using System.Globalization
@@ -8,6 +10,7 @@
 @using CryptoLab.Identity.Data
 
 @inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
 @inject UrlEncoder UrlEncoder
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<EnableAuthenticator> Logger
@@ -115,6 +118,10 @@ else
         }
 
         await UserManager.SetTwoFactorEnabledAsync(user, true);
+        // SetTwoFactorEnabledAsync cambia el sello. Con ValidationInterval = 0, la petición
+        // siguiente echaría al usuario si la cookie siguiera con el sello anterior
+        // (RS-22, POC 0001 comprobación 1). RefreshSignInAsync no mueve auth_time.
+        await SignInManager.RefreshSignInAsync(user);
         var userId = await UserManager.GetUserIdAsync(user);
         Logger.LogInformation("User with ID '{UserId}' has enabled 2FA with an authenticator app.", userId);
 
@@ -137,6 +144,9 @@ else
         if (string.IsNullOrEmpty(unformattedKey))
         {
             await UserManager.ResetAuthenticatorKeyAsync(user);
+            // La misma razón que al activar: la clave nueva cambia el sello en esta petición,
+            // y el POST del código llegaría con la cookie vieja (RS-22).
+            await SignInManager.RefreshSignInAsync(user);
             unformattedKey = await UserManager.GetAuthenticatorKeyAsync(user);
         }
 

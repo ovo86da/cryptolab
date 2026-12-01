@@ -1,4 +1,5 @@
-﻿@page "/Account/Manage/TwoFactorAuthentication"
+﻿@* Gestión del TOTP de la plantilla. No ofrece desactivarlo: RF-16, T04. *@
+@page "/Account/Manage/TwoFactorAuthentication"
 
 @using Microsoft.AspNetCore.Http.Features
 @using Microsoft.AspNetCore.Identity
@@ -46,7 +47,8 @@
             </form>
         }
 
-        <a href="Account/Manage/Disable2fa" class="btn btn-primary">Disable 2FA</a>
+        @* RF-16: desactivar el TOTP dejaría un inicio solo con contraseña. Disable2fa y
+           ResetAuthenticator no existen hasta que T23 reemplace el restablecimiento (RF-15). *@
         <a href="Account/Manage/GenerateRecoveryCodes" class="btn btn-primary">Reset recovery codes</a>
     }
 
@@ -58,7 +60,6 @@
     else
     {
         <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Set up authenticator app</a>
-        <a href="Account/Manage/ResetAuthenticator" class="btn btn-primary">Reset authenticator app</a>
     }
 }
 else

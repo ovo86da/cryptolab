@@ -1,4 +1,4 @@
-// Arranque: configuración incoherente y archivos de clave (T03).
+// Arranque: configuración incoherente, archivos de clave (T03) y la sesión del servidor de identidad (T04).
 using CryptoLab.Api;
 using CryptoLab.Common;
 using CryptoLab.Identity;
@@ -53,6 +53,41 @@ public class CryptoLabStartupTests
         Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
         Assert.Contains(logs.Messages, message => message.Contains("USD 2.000", StringComparison.Ordinal)
             && message.Contains("100", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Ensure_IdentitySessionDiffersFromDesign_RefusesAndLogsTheReason()
+    {
+        // RS-19: 9 horas en el servidor de identidad durarían más que la sesión de la web
+        // (pregunta 7: 15 minutos y 8 horas). No se arranca.
+        using var temp = new Tool.TempDirectory();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, LabKeySamples.NewKey());
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid(temp.Path);
+        values["CryptoLab:SessionAbsoluteHours"] = "9";
+        values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateIdentity(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.Contains(logs.Messages, message => message.Contains("8 horas", StringComparison.Ordinal)
+            && message.Contains('9'));
+    }
+
+    [Fact]
+    public void Ensure_ApiWithoutSessionSettings_Starts()
+    {
+        // La web y la API todavía no leen la sesión. No deben exigir esos valores (T04).
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values.Remove("CryptoLab:SessionIdleMinutes");
+        values.Remove("CryptoLab:SessionAbsoluteHours");
+
+        using var app = CreateApi(logs, values);
+
+        Assert.Empty(logs.Errors);
+        Assert.NotNull(app);
     }
 
     [Theory]

@@ -24,6 +24,30 @@ public sealed class CryptoLabOptions
     public string Profile { get; set; } = "";
 
     /// <summary>
+    /// Inactividad de la sesión, en minutos. Pregunta 7 y RS-19: 15, en los dos perfiles.
+    /// El servidor de identidad lo lee; la web usará el mismo par cuando tenga sesión.
+    /// </summary>
+    public const int DesignSessionIdleMinutes = 15;
+
+    /// <summary>
+    /// Tope de la sesión desde <c>auth_time</c>, en horas. Pregunta 7 y RS-19: 8.
+    /// No puede alargarse: si no, la sesión del servidor de identidad duraría más que la de la web.
+    /// </summary>
+    public const int DesignSessionAbsoluteHours = 8;
+
+    /// <summary>
+    /// Minutos de inactividad, con expiración deslizante. Tiene que ser
+    /// <see cref="DesignSessionIdleMinutes"/>. Lo usa el servidor de identidad (T04).
+    /// </summary>
+    public int SessionIdleMinutes { get; set; }
+
+    /// <summary>
+    /// Horas de tope desde <c>auth_time</c>. Tiene que ser <see cref="DesignSessionAbsoluteHours"/>.
+    /// Lo usa el servidor de identidad (T04).
+    /// </summary>
+    public int SessionAbsoluteHours { get; set; }
+
+    /// <summary>
     /// Carpeta de <c>master.key</c> y <c>pepper.key</c>. Vacía usa
     /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35).
     /// </summary>
