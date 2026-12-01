@@ -505,6 +505,8 @@ internal sealed class LockoutHost : IAsyncDisposable
         });
         app.MapPost("/tests/passkey-begin", BeginPasskeyAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-complete", CompletePasskeyAsync).DisableAntiforgery();
+        // La casilla ya no escribe esta cookie. La prueba de US-01 ❌3 la pide como la dejaba Identity.
+        app.MapPost("/tests/remember-machine", RememberMachineAsync).DisableAntiforgery();
         await app.StartAsync();
         return new LockoutHost(app, data, new Uri(app.Urls.Single()));
     }
@@ -642,6 +644,21 @@ internal sealed class LockoutHost : IAsyncDisposable
         }
     }
 
+    private static async Task<IResult> RememberMachineAsync(
+        string email,
+        SignInManager<ApplicationUser> signIn,
+        UserManager<ApplicationUser> users)
+    {
+        var user = await users.FindByEmailAsync(email);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        await signIn.RememberTwoFactorClientAsync(user);
+        return Results.NoContent();
+    }
+
     private static async Task<IResult> BeginPasskeyAsync(
         HttpContext httpContext,
         UserManager<ApplicationUser> users,
@@ -683,16 +700,30 @@ internal static class LockoutClient
         return await client.PostAsync(loginPage, body);
     }
 
-    public static async Task<HttpResponseMessage> PostTotpAsync(this SessionClient client, Uri baseUri, string code)
+    public static Task<HttpResponseMessage> PostTotpAsync(this SessionClient client, Uri baseUri, string code) =>
+        client.PostTotpAsync(baseUri, code, rememberMachine: false);
+
+    public static async Task<HttpResponseMessage> PostTotpAsync(
+        this SessionClient client,
+        Uri baseUri,
+        string code,
+        bool rememberMachine)
     {
         var page = new Uri(baseUri, "/Account/LoginWith2fa");
         var token = await client.AntiforgeryTokenAsync(page);
-        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        var fields = new Dictionary<string, string>
         {
             ["_handler"] = "login-with-2fa",
             ["__RequestVerificationToken"] = token,
             ["Input.TwoFactorCode"] = code,
-        });
+        };
+        if (rememberMachine)
+        {
+            // La página ya no tiene la casilla. Un cliente viejo todavía puede mandar el campo.
+            fields["Input.RememberMachine"] = "true";
+        }
+
+        using var body = new FormUrlEncodedContent(fields);
         return await client.PostAsync(page, body);
     }
 

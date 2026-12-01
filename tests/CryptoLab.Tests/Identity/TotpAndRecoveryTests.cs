@@ -14,6 +14,8 @@ public class TotpAndRecoveryTests
 {
     private const string Password = "Contraseña-de-prueba-1";
 
+    private const string RememberMachineCookie = "__Host-cryptolab-idp-2fa-remember";
+
     private static readonly DateTimeOffset Start = new(2026, 11, 30, 15, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -32,6 +34,17 @@ public class TotpAndRecoveryTests
         Assert.Equal("", LocalReturnUrl.Normalize("//sitio-falso.example"));
         Assert.Equal("/connect/authorize?client_id=cryptolab-web", LocalReturnUrl.Normalize("/connect/authorize?client_id=cryptolab-web"));
         Assert.Equal("Account/Lockout", LocalReturnUrl.Normalize("Account/Lockout"));
+    }
+
+    [Fact]
+    public void Compute_MatchesRfc6238AppendixB()
+    {
+        // Vectores SHA-1 del RFC 6238, apéndice B, semilla "12345678901234567890".
+        // El cálculo es el de TotpCode, no el del proveedor: si el código se desvía, se ve aquí.
+        const string seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        Assert.Equal(287082, TotpCode.Compute(seed, 59 / 30));
+        Assert.Equal("081804", TotpCode.Format(TotpCode.Compute(seed, 1111111109L / 30)));
+        Assert.Equal(279037, TotpCode.Compute(seed, 2000000000L / 30));
     }
 
     [Fact]
@@ -60,6 +73,44 @@ public class TotpAndRecoveryTests
         var location = authorize.Headers.Location?.OriginalString ?? "";
         Assert.Contains("/Account/LoginWith2fa", location, StringComparison.Ordinal);
         Assert.DoesNotContain("code=", location, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PasswordSignIn_WithRememberMachineCookie_StillRequiresTotp()
+    {
+        // US-01 ❌3: "Remember this machine" dejaba __Host-cryptolab-idp-2fa-remember.
+        // Un cliente que solo presenta esa cookie y envía la contraseña abría sesión
+        // sin el TOTP (RF-07). El formulario sigue mandando el campo; no debe escribir la cookie.
+        // La petición de prueba la deja como la dejaba Identity, para una cookie ya emitida.
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: true);
+
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostLoginAsync(host.BaseUri, email, Password)).StatusCode);
+        var remembered = await client.PostTotpAsync(
+            host.BaseUri,
+            await host.CurrentTotpAsync(email),
+            rememberMachine: true);
+        AssertSignedIn(remembered);
+        Assert.False(SetsCookie(remembered, RememberMachineCookie));
+
+        var issued = await client.PostAsync(
+            new Uri(host.BaseUri, "/tests/remember-machine?email=" + Uri.EscapeDataString(email)),
+            null);
+        Assert.Equal(HttpStatusCode.NoContent, issued.StatusCode);
+        Assert.True(client.CopyCookies().TryGetValue(RememberMachineCookie, out var remember));
+
+        using var other = host.CreateClient();
+        other.ReplaceCookies(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [RememberMachineCookie] = remember,
+        });
+        var password = await other.PostLoginAsync(host.BaseUri, email, Password);
+        Assert.Equal(HttpStatusCode.Redirect, password.StatusCode);
+        Assert.Contains("/Account/LoginWith2fa", password.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        AssertNoApplicationCookie(password);
     }
 
     [Fact]
@@ -147,7 +198,8 @@ public class TotpAndRecoveryTests
         AssertSignedIn(slash);
 
         using var local = host.CreateClient();
-        var localLogin = new Uri(host.BaseUri, "/Account/Login?ReturnUrl=/auth");
+        // "://" en la query no convierte la ruta en absoluta: si no, el inicio cae en "/".
+        var localLogin = new Uri(host.BaseUri, "/Account/Login?ReturnUrl=" + Uri.EscapeDataString("/auth?next=https://x"));
         var toLocal = await local.PostLoginAsync(localLogin, email, Password);
         var toLocalText = toLocal.Headers.Location?.OriginalString ?? "";
         Assert.True(
@@ -156,9 +208,17 @@ public class TotpAndRecoveryTests
             toLocalText);
         // El código del paso anterior ya se usó en esta prueba. El siguiente periodo sí entra.
         clock.Advance(TimeSpan.FromSeconds(30));
-        var entered = await local.PostTotpToAsync(host.BaseUri, "/Account/LoginWith2fa?ReturnUrl=/auth", await host.CurrentTotpAsync(email));
+        var entered = await local.PostTotpToAsync(
+            host.BaseUri,
+            "/Account/LoginWith2fa?ReturnUrl=" + Uri.EscapeDataString("/auth?next=https://x"),
+            await host.CurrentTotpAsync(email));
         AssertSignedIn(entered);
-        Assert.Contains("/auth", entered.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        var enteredAt = entered.Headers.Location ?? throw new InvalidOperationException("El TOTP no redirigió.");
+        var enteredUri = enteredAt.IsAbsoluteUri ? enteredAt : new Uri(host.BaseUri, enteredAt);
+        Assert.Equal(host.BaseUri.Host, enteredUri.Host);
+        Assert.Equal(host.BaseUri.Port, enteredUri.Port);
+        Assert.StartsWith("/auth", enteredUri.PathAndQuery, StringComparison.Ordinal);
+        Assert.Contains("next=", enteredUri.Query, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -261,7 +321,7 @@ public class TotpAndRecoveryTests
         const string email = "dora@cryptolab.test";
         await host.CreateUserAsync(email, Password, twoFactor: false);
 
-        await client.PostLoginAsync(host.BaseUri, email, Password);
+        var password = await client.PostLoginAsync(host.BaseUri, email, Password);
         var page = await client.GetAsync(new Uri(host.BaseUri, "/Account/ActivateTotp"));
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("no-store", page.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
@@ -269,7 +329,12 @@ public class TotpAndRecoveryTests
         var key = Regex.Match(html, "id=\"totp-key\">([^<]+)<").Groups[1].Value;
         Assert.False(string.IsNullOrWhiteSpace(key));
         var compact = key.Replace(" ", "", StringComparison.Ordinal);
-        Assert.DoesNotContain(compact, page.RequestMessage?.RequestUri?.OriginalString, StringComparison.OrdinalIgnoreCase);
+        AssertLocationHidesSecret(password, compact);
+        var activated = await client.PostActivateAsync(host.BaseUri, await host.CurrentTotpAsync(email));
+        AssertLocationHidesSecret(activated, compact);
+        var again = await client.GetAsync(new Uri(host.BaseUri, "/Account/ActivateTotp"));
+        Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+        AssertLocationHidesSecret(again, compact);
         var written = string.Join('\n', logs.Messages);
         Assert.DoesNotContain(compact, written, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("otpauth://", written, StringComparison.OrdinalIgnoreCase);
@@ -348,6 +413,23 @@ public class TotpAndRecoveryTests
             ["state"] = "estado",
         };
         return new Uri(QueryHelpers.AddQueryString(new Uri(host.BaseUri, "/connect/authorize").AbsoluteUri, query));
+    }
+
+    private static void AssertLocationHidesSecret(HttpResponseMessage response, string compactKey)
+    {
+        var location = response.Headers.Location?.OriginalString ?? "";
+        Assert.DoesNotContain(compactKey, location, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("otpauth", location, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool SetsCookie(HttpResponseMessage response, string name)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var cookies))
+        {
+            return false;
+        }
+
+        return cookies.Any(cookie => cookie.StartsWith(name + "=", StringComparison.Ordinal));
     }
 
     private static void AssertNoApplicationCookie(HttpResponseMessage response)
