@@ -1,0 +1,618 @@
+// Hash con pepper, bloqueo progresivo y passkey bloqueada (T06).
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CryptoLab.Common;
+using CryptoLab.Identity;
+using CryptoLab.Identity.Data;
+using CryptoLab.Tests.Hosting;
+using CryptoLab.Tests.Tool;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CryptoLab.Tests.Identity;
+
+public class PasswordLockoutTests
+{
+    private const string Password = "Contraseña-de-prueba-1";
+    private const string OtherPassword = "Otra-contraseña-distinta-2";
+    private const string WrongPassword = "Contraseña-incorrecta-9";
+
+    [Fact]
+    public async Task PasswordSignIn_AfterRepeatedFailures_RejectsTheCorrectPasswordUntilTheLockoutGrows()
+    {
+        // US-01 ❌9: varias contraseñas incorrectas bloquean la cuenta. Durante el bloqueo
+        // también se rechaza la correcta. La duración crece (1, luego 5 minutos) y un
+        // inicio exitoso vuelve a dejarla en 1 minuto (pregunta 6, RS-04).
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "carla@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var rejected = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            Assert.Contains("Invalid login attempt.", await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        var locked = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        AssertLockedOut(locked);
+        var correctWhileLocked = await client.PostLoginAsync(host.BaseUri, email, Password);
+        AssertLockedOut(correctWhileLocked);
+        var first = await host.ReloadAsync(email);
+        Assert.Equal(1, first.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), first.LockoutEnd);
+
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        var stillShort = await client.PostLoginAsync(host.BaseUri, email, Password);
+        AssertLockedOut(stillShort);
+        var second = await host.ReloadAsync(email);
+        Assert.Equal(2, second.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(5), second.LockoutEnd);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        AssertLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+
+        clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(1));
+        var entered = await client.PostLoginAsync(host.BaseUri, email, Password);
+        Assert.NotEqual(HttpStatusCode.OK, entered.StatusCode);
+        AssertNotLockedOut(entered);
+        Assert.Equal(0, (await host.ReloadAsync(email)).LockoutCount);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        var afterSuccess = await host.ReloadAsync(email);
+        Assert.Equal(1, afterSuccess.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), afterSuccess.LockoutEnd);
+    }
+
+    [Fact]
+    public async Task TotpSignIn_AfterRepeatedFailures_RejectsAValidCodeWhileLocked()
+    {
+        // US-01 ❌6: con la contraseña ya acertada, varios TOTP incorrectos bloquean la
+        // cuenta por un tiempo que crece. Durante el bloqueo se rechaza hasta un código
+        // válido. Acertar la contraseña no reinicia la escala; solo el inicio completo.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "carla@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: true);
+
+        AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var wrong = await client.PostTotpAsync(host.BaseUri, WrongCode(attempt));
+            Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
+            Assert.Contains("Invalid authenticator code.", await wrong.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        AssertLockedOut(await client.PostTotpAsync(host.BaseUri, WrongCode(4)));
+        AssertLockedOut(await client.PostTotpAsync(host.BaseUri, await host.CurrentTotpAsync(email)));
+        var first = await host.ReloadAsync(email);
+        Assert.Equal(1, first.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), first.LockoutEnd);
+
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        Assert.Equal(1, (await host.ReloadAsync(email)).LockoutCount);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostTotpAsync(host.BaseUri, WrongCode(attempt));
+        }
+
+        var second = await host.ReloadAsync(email);
+        Assert.Equal(2, second.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(5), second.LockoutEnd);
+        AssertLockedOut(await client.PostTotpAsync(host.BaseUri, await host.CurrentTotpAsync(email)));
+
+        clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
+        // La cookie del TOTP dura 5 minutos. Al adelantar el reloj hay que volver a
+        // escribir la contraseña, como haría la persona cuando el bloqueo ya pasó.
+        AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        var entered = await client.PostTotpAsync(host.BaseUri, await host.CurrentTotpAsync(email));
+        AssertNotLockedOut(entered);
+        Assert.Equal(0, (await host.ReloadAsync(email)).LockoutCount);
+    }
+
+    [Fact]
+    public async Task Reauthentication_Failures_AddToTheSameLockoutAsSignIn()
+    {
+        // US-05 ❌7: tres fallos en el inicio y dos en la reautenticación son los mismos
+        // cinco. El quinto bloquea con la misma regla de un minuto.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: true);
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var rejected = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        }
+
+        Assert.Equal(3, (await host.ReloadAsync(email)).AccessFailedCount);
+        var fourth = await client.PostReauthAsync(host.BaseUri, email, WrongPassword);
+        Assert.False(fourth.IsLockedOut);
+        Assert.False(fourth.Succeeded);
+
+        var fifth = await client.PostReauthAsync(host.BaseUri, email, WrongPassword);
+        Assert.True(fifth.IsLockedOut);
+        Assert.False(fifth.Succeeded);
+        var locked = await host.ReloadAsync(email);
+        Assert.Equal(1, locked.LockoutCount);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(1), locked.LockoutEnd);
+        AssertLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WhileAccountIsLocked_IsRejected()
+    {
+        // Pregunta 18 y RS-59: el bloqueo frena también la passkey. Identity 10.0 lo hace
+        // en PreSignInCheck, después de la aserción; esta prueba lo confirma. Cuando el
+        // minuto pasa, la misma passkey entra.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock, acceptPasskeys: true);
+        using var client = host.CreateClient();
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
+        }
+
+        Assert.Equal(1, (await host.ReloadAsync(email)).LockoutCount);
+        var locked = await client.PasskeySignInAsync(host.BaseUri, email);
+        Assert.True(locked.IsLockedOut);
+        Assert.False(locked.Succeeded);
+
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        var entered = await client.PasskeySignInAsync(host.BaseUri, email);
+        Assert.True(entered.Succeeded);
+        Assert.False(entered.IsLockedOut);
+    }
+
+    [Fact]
+    public async Task RecoveryCode_Failures_CountTowardTheSameLockout()
+    {
+        // RS-04: Identity no cuenta un código de recuperación mal puesto. Aquí sí, y uno
+        // que sí es válido no entra mientras la cuenta está bloqueada ni se consume.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        using var client = host.CreateClient();
+        const string email = "bruno@cryptolab.test";
+        var code = await host.CreateUserWithRecoveryCodeAsync(email, Password);
+
+        AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var wrong = await client.PostRecoveryCodeAsync(host.BaseUri, $"no-es-codigo-{attempt}");
+            Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
+        }
+
+        AssertLockedOut(await client.PostRecoveryCodeAsync(host.BaseUri, "tampoco-este"));
+        AssertLockedOut(await client.PostRecoveryCodeAsync(host.BaseUri, code));
+        Assert.Equal(1, (await host.ReloadAsync(email)).LockoutCount);
+
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        var entered = await client.PostRecoveryCodeAsync(host.BaseUri, code);
+        AssertNotLockedOut(entered);
+    }
+
+    [Fact]
+    public async Task StoredHash_WithoutThePepper_IsNotAPbkdf2Hash()
+    {
+        // US-22 ❌2: en la base queda el sobre, no el PBKDF2. Con otra clave de pepper
+        // la contraseña no verifica y no hay un hash de Identity que atacar.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+        var stored = (await host.ReloadAsync(email)).PasswordHash!;
+
+        Assert.StartsWith("pep1:1:", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("AQAAAA", stored, StringComparison.Ordinal);
+        Assert.ThrowsAny<FormatException>(() => Convert.FromBase64String(stored));
+
+        var user = await host.ReloadAsync(email);
+        var other = new PepperKeyRing(1, new Dictionary<int, byte[]> { [1] = RandomNumberGenerator.GetBytes(32) });
+        var hasher = new PepperedPasswordHasher<ApplicationUser>(
+            new PasswordHasher<ApplicationUser>(Microsoft.Extensions.Options.Options.Create(new PasswordHasherOptions())),
+            other);
+        Assert.Equal(PasswordVerificationResult.Failed, hasher.VerifyHashedPassword(user, stored, Password));
+    }
+
+    [Fact]
+    public async Task StoredHash_CopiedToAnotherUser_DoesNotVerify()
+    {
+        // US-22 ❌3: se copia el hash cifrado de ana a la fila de bruno. La contraseña
+        // de ana no abre la cuenta de bruno.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        await host.CreateUserAsync("ana@cryptolab.test", Password, twoFactor: false);
+        await host.CreateUserAsync("bruno@cryptolab.test", OtherPassword, twoFactor: false);
+
+        using var scope = host.App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var ana = await users.FindByEmailAsync("ana@cryptolab.test");
+        var bruno = await users.FindByEmailAsync("bruno@cryptolab.test");
+        Assert.NotNull(ana);
+        Assert.NotNull(bruno);
+        bruno.PasswordHash = ana.PasswordHash;
+        var updated = await users.UpdateAsync(bruno);
+        Assert.True(updated.Succeeded, string.Join(' ', updated.Errors.Select(error => error.Code)));
+
+        Assert.False(await users.CheckPasswordAsync(bruno, Password));
+        Assert.True(await users.CheckPasswordAsync(ana, Password));
+    }
+
+    [Fact]
+    public async Task CheckPassword_WhenStoredIterationsAreLower_RehashesAt220000()
+    {
+        // RS-02: un hash de 100.000 iteraciones, al verificar, se vuelve a guardar cifrado
+        // y con 220.000. El sobre sigue siendo pep1.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await LockoutHost.StartAsync(clock);
+        const string email = "ana@cryptolab.test";
+        await host.CreateUserAsync(email, Password, twoFactor: false);
+
+        using var scope = host.App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var holder = scope.ServiceProvider.GetRequiredService<LabKeyHolder>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        var pepper = holder.Current!.Pepper;
+        var weak = new PepperedPasswordHasher<ApplicationUser>(
+            new PasswordHasher<ApplicationUser>(Microsoft.Extensions.Options.Options.Create(
+                new PasswordHasherOptions { IterationCount = 100_000 })),
+            PepperKeyRing.FromCurrentKey(pepper));
+        user.PasswordHash = weak.HashPassword(user, Password);
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
+
+        Assert.True(await users.CheckPasswordAsync(user, Password));
+        var stored = (await users.FindByIdAsync(user.Id))!.PasswordHash!;
+        Assert.StartsWith("pep1:1:", stored, StringComparison.Ordinal);
+        Assert.Equal(220_000, InnerIterations(user.Id, stored, pepper));
+    }
+
+    private static void AssertLockedOut(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("Account/Lockout", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
+    }
+
+    private static void AssertNotLockedOut(HttpResponseMessage response)
+    {
+        var location = response.Headers.Location?.OriginalString ?? "";
+        Assert.DoesNotContain("Account/Lockout", location, StringComparison.Ordinal);
+    }
+
+    private static string WrongCode(int attempt) => (100_000 + attempt).ToString();
+
+    private static int InnerIterations(string userId, string stored, byte[] key)
+    {
+        var blob = Convert.FromBase64String(stored.Split(':')[2]);
+        var plaintext = new byte[blob.Length - 28];
+        using var aes = new AesGcm(key, 16);
+        aes.Decrypt(
+            blob.AsSpan(0, 12),
+            blob.AsSpan(28),
+            blob.AsSpan(12, 16),
+            plaintext,
+            Encoding.UTF8.GetBytes($"{userId}|1"));
+        var inner = Convert.FromBase64String(Encoding.UTF8.GetString(plaintext));
+        return (inner[5] << 24) | (inner[6] << 16) | (inner[7] << 8) | inner[8];
+    }
+}
+
+/// <summary>Respuesta de los endpoints de prueba que no son la página de inicio.</summary>
+internal sealed record LockoutSignInView(bool Succeeded, bool IsLockedOut);
+
+internal sealed class LockoutHost : IAsyncDisposable
+{
+    private readonly string _dataDirectory;
+
+    private LockoutHost(WebApplication app, string dataDirectory, Uri baseUri)
+    {
+        App = app;
+        _dataDirectory = dataDirectory;
+        BaseUri = baseUri;
+    }
+
+    public WebApplication App { get; }
+
+    public Uri BaseUri { get; }
+
+    public static async Task<LockoutHost> StartAsync(MutableTimeProvider clock, bool acceptPasskeys = false)
+    {
+        using var keys = new TempDirectory();
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.PepperKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.WebClientSecretFileName, LabKeySamples.NewKey());
+        var data = Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(data);
+        var values = CryptoLabConfiguration.Valid(keys.Path);
+        values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(data, "identity.db")}";
+
+        var app = CryptoLabIdentityHost.Create([], builder =>
+        {
+            builder.WebHost.UseUrls("https://127.0.0.1:0");
+            builder.Environment.EnvironmentName = Environments.Development;
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            CryptoLabConfiguration.Apply(builder, values);
+        }, services =>
+        {
+            if (!acceptPasskeys)
+            {
+                return;
+            }
+
+            // La firma de la passkey se prueba en T08. Aquí solo importa el bloqueo.
+            services.RemoveAll<IPasskeyHandler<ApplicationUser>>();
+            services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
+        });
+        app.MapPost("/tests/reauth-password", ReauthenticateAsync).DisableAntiforgery();
+        app.MapPost("/tests/passkey-begin", BeginPasskeyAsync).DisableAntiforgery();
+        app.MapPost("/tests/passkey-complete", CompletePasskeyAsync).DisableAntiforgery();
+        await app.StartAsync();
+        return new LockoutHost(app, data, new Uri(app.Urls.Single()));
+    }
+
+    public SessionClient CreateClient() =>
+        new(new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+        })
+        {
+            BaseAddress = BaseUri,
+        });
+
+    public async Task CreateUserAsync(string email, string password, bool twoFactor)
+    {
+        using var scope = App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+        };
+        var created = await users.CreateAsync(user, password);
+        Assert.True(created.Succeeded, string.Join(' ', created.Errors.Select(error => error.Code)));
+        if (!twoFactor)
+        {
+            return;
+        }
+
+        Assert.True((await users.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        Assert.True((await users.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+    }
+
+    public async Task<string> CreateUserWithRecoveryCodeAsync(string email, string password)
+    {
+        using var scope = App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            TwoFactorEnabled = true,
+        };
+        var created = await users.CreateAsync(user, password);
+        Assert.True(created.Succeeded, string.Join(' ', created.Errors.Select(error => error.Code)));
+        Assert.True((await users.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        Assert.True((await users.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+        var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        Assert.NotNull(codes);
+        return codes.First();
+    }
+
+    public async Task<string> CurrentTotpAsync(string email)
+    {
+        using var scope = App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        // GenerateAsync del proveedor de Identity devuelve vacío: el código no se envía,
+        // lo calcula la app autenticadora. La prueba usa el mismo HMAC-SHA1 y el paso
+        // de 30 s que ValidateAsync (.NET 10), con el reloj real.
+        var key = await users.GetAuthenticatorKeyAsync(user);
+        Assert.False(string.IsNullOrEmpty(key));
+        var timestep = (ulong)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+        return Totp.Compute(key, timestep).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public async Task<ApplicationUser> ReloadAsync(string email)
+    {
+        using var scope = App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        return user;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+    }
+
+    private static async Task<IResult> ReauthenticateAsync(
+        ReauthBody body,
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn)
+    {
+        var user = await users.FindByEmailAsync(body.Email);
+        if (user is null || signIn is not CryptoLabSignInManager cryptoLab)
+        {
+            return Results.NotFound();
+        }
+
+        var result = await cryptoLab.ReauthenticatePasswordAsync(user, body.Password);
+        return Results.Json(new LockoutSignInView(result.Succeeded, result.IsLockedOut));
+    }
+
+    private static async Task<IResult> BeginPasskeyAsync(
+        HttpContext httpContext,
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn)
+    {
+        var user = await users.FindByEmailAsync(httpContext.Request.Query["email"].ToString());
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        await signIn.MakePasskeyRequestOptionsAsync(user);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> CompletePasskeyAsync(SignInManager<ApplicationUser> signIn)
+    {
+        var result = await signIn.PasskeySignInAsync("{}");
+        return Results.Json(new LockoutSignInView(result.Succeeded, result.IsLockedOut));
+    }
+}
+
+internal sealed record ReauthBody(string Email, string Password);
+
+internal static class LockoutClient
+{
+    public static async Task<HttpResponseMessage> PostLoginAsync(this SessionClient client, Uri baseUri, string email, string password)
+    {
+        var loginPage = new Uri(baseUri, "/Account/Login");
+        var token = await client.AntiforgeryTokenAsync(loginPage);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "login",
+            ["__RequestVerificationToken"] = token,
+            ["Input.Email"] = email,
+            ["Input.Password"] = password,
+        });
+        return await client.PostAsync(loginPage, body);
+    }
+
+    public static async Task<HttpResponseMessage> PostTotpAsync(this SessionClient client, Uri baseUri, string code)
+    {
+        var page = new Uri(baseUri, "/Account/LoginWith2fa");
+        var token = await client.AntiforgeryTokenAsync(page);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "login-with-2fa",
+            ["__RequestVerificationToken"] = token,
+            ["Input.TwoFactorCode"] = code,
+        });
+        return await client.PostAsync(page, body);
+    }
+
+    public static async Task<HttpResponseMessage> PostRecoveryCodeAsync(this SessionClient client, Uri baseUri, string code)
+    {
+        var page = new Uri(baseUri, "/Account/LoginWithRecoveryCode");
+        var token = await client.AntiforgeryTokenAsync(page);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "login-with-recovery-code",
+            ["__RequestVerificationToken"] = token,
+            ["Input.RecoveryCode"] = code,
+        });
+        return await client.PostAsync(page, body);
+    }
+
+    public static async Task<LockoutSignInView> PostReauthAsync(this SessionClient client, Uri baseUri, string email, string password)
+    {
+        var response = await client.PostAsync(
+            new Uri(baseUri, "/tests/reauth-password"),
+            JsonContent.Create(new ReauthBody(email, password)));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        return JsonSerializer.Deserialize<LockoutSignInView>(body, JsonOptions)
+            ?? throw new InvalidOperationException(body);
+    }
+
+    public static async Task<LockoutSignInView> PasskeySignInAsync(this SessionClient client, Uri baseUri, string email)
+    {
+        var begin = await client.PostAsync(new Uri(baseUri, "/tests/passkey-begin?email=" + Uri.EscapeDataString(email)), null);
+        Assert.Equal(HttpStatusCode.NoContent, begin.StatusCode);
+        var complete = await client.PostAsync(new Uri(baseUri, "/tests/passkey-complete"), null);
+        var body = await complete.Content.ReadAsStringAsync();
+        Assert.True(complete.StatusCode == HttpStatusCode.OK, body);
+        return JsonSerializer.Deserialize<LockoutSignInView>(body, JsonOptions)
+            ?? throw new InvalidOperationException(body);
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+}
+
+/// <summary>
+/// Código TOTP de 6 dígitos, el mismo cálculo que <c>AuthenticatorTokenProvider.ValidateAsync</c>
+/// de Identity 10.0: HMAC-SHA1 y el paso de 30 segundos del reloj real.
+/// </summary>
+internal static class Totp
+{
+    public static int Compute(string base32Key, ulong timestep)
+    {
+        var key = FromBase32(base32Key);
+        Span<byte> timestepBytes = stackalloc byte[8];
+        // El mismo entero de 8 bytes en orden de red que usa Identity (RFC 4226).
+        BinaryPrimitives.WriteInt64BigEndian(timestepBytes, (long)timestep);
+
+        Span<byte> hash = stackalloc byte[HMACSHA1.HashSizeInBytes];
+        HMACSHA1.TryHashData(key, timestepBytes, hash, out _);
+        var offset = hash[^1] & 0xf;
+        var binary = ((hash[offset] & 0x7f) << 24)
+            | ((hash[offset + 1] & 0xff) << 16)
+            | ((hash[offset + 2] & 0xff) << 8)
+            | (hash[offset + 3] & 0xff);
+        return binary % 1_000_000;
+    }
+
+    private static byte[] FromBase32(string text)
+    {
+        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var cleaned = text.Trim().TrimEnd('=').Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+        var output = new List<byte>(cleaned.Length * 5 / 8);
+        var buffer = 0;
+        var bits = 0;
+        foreach (var character in cleaned)
+        {
+            var index = Alphabet.IndexOf(character);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            buffer = (buffer << 5) | index;
+            bits += 5;
+            if (bits >= 8)
+            {
+                bits -= 8;
+                output.Add((byte)((buffer >> bits) & 0xff));
+            }
+        }
+
+        return output.ToArray();
+    }
+}

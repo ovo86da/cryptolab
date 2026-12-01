@@ -89,11 +89,18 @@ public class CryptoLabStartupTests
     [Fact]
     public void Ensure_ApiWithoutSessionSettings_Starts()
     {
-        // La web y la API todavía no leen la sesión. No deben exigir esos valores (T04).
+        // La web y la API no leen la sesión ni el bloqueo de contraseñas. No deben exigir
+        // esos valores: solo los usa el servidor de identidad (T04, T06).
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid();
         values.Remove("CryptoLab:SessionIdleMinutes");
         values.Remove("CryptoLab:SessionAbsoluteHours");
+        values.Remove("CryptoLab:PasswordIterationCount");
+        values.Remove("CryptoLab:LockoutFailureLimit");
+        values.Remove("CryptoLab:LockoutMinutes:0");
+        values.Remove("CryptoLab:LockoutMinutes:1");
+        values.Remove("CryptoLab:LockoutMinutes:2");
+        values.Remove("CryptoLab:LockoutMinutes:3");
 
         using var app = CreateApi(logs, values);
 
