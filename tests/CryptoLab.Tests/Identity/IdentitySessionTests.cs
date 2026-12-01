@@ -1,6 +1,7 @@
 // Sesión del servidor de identidad: auth_time, amr de la passkey y TOTP que no se desactiva (T04).
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using CryptoLab.Common;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
@@ -47,8 +48,19 @@ public class IdentitySessionTests
             Assert.Equal(["hwk"], during.Amr);
         }
 
+        // RS-22: la cookie anterior al cambio de sello se rechaza en cuanto pasa algo de tiempo.
+        // Con el reloj quieto, Identity no valida (el transcurrido tiene que ser mayor que cero).
+        var beforeStamp = client.CopyCookies();
         var stamp = await client.PostAsync(new Uri(host.BaseUri, "/tests/change-stamp"), null);
         Assert.Equal(HttpStatusCode.NoContent, stamp.StatusCode);
+        var afterStampCookies = client.CopyCookies();
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        client.ReplaceCookies(beforeStamp);
+        var rejected = await client.GetSessionAsync();
+        Assert.False(rejected.Authenticated);
+
+        client.ReplaceCookies(afterStampCookies);
         var afterStamp = await client.GetSessionAsync();
         Assert.True(afterStamp.Authenticated);
         Assert.Equal(authTime, afterStamp.AuthTime);
@@ -77,9 +89,9 @@ public class IdentitySessionTests
     [Fact]
     public async Task Disable2fa_DirectRequest_RouteMissingAndTotpStaysEnabled()
     {
-        // US-06 ❌5: se busca la página Disable2fa de la plantilla, o se le hace una
-        // petición directa, para dejar la cuenta solo con contraseña. La ruta no existe
-        // y el TOTP sigue activo (RF-16).
+        // US-06 ❌5: una petición directa a Disable2fa o a ResetAuthenticator dejaría la
+        // cuenta solo con contraseña. Las dos rutas no existen y el TOTP sigue activo (RF-16).
+        // El POST lleva el token de antiforgery: si la página existiera, el formulario se ejecutaría.
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
         await using var host = await SessionHost.StartAsync(clock);
         using var client = host.CreateClient();
@@ -97,14 +109,22 @@ public class IdentitySessionTests
         Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
         Assert.DoesNotContain("Disable2fa", manageBody, StringComparison.Ordinal);
         Assert.DoesNotContain("Disable 2FA", manageBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResetAuthenticator", manageBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Reset authenticator", manageBody, StringComparison.OrdinalIgnoreCase);
 
-        var disable = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage/Disable2fa"));
-        Assert.Equal(HttpStatusCode.NotFound, disable.StatusCode);
-        // El POST no tiene token de antiforgery: se rechaza. Tampoco hay acción que desactive el TOTP.
-        var posted = await client.PostAsync(new Uri(host.BaseUri, "/Account/Manage/Disable2fa"), null);
-        Assert.True(
-            posted.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest,
-            posted.StatusCode.ToString());
+        var token = await client.AntiforgeryTokenAsync(new Uri(host.BaseUri, "/Account/Manage/GenerateRecoveryCodes"));
+        foreach (var route in new[] { "/Account/Manage/Disable2fa", "/Account/Manage/ResetAuthenticator" })
+        {
+            var get = await client.GetAsync(new Uri(host.BaseUri, route));
+            Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+            using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token,
+            });
+            // Sin la página, el POST no tiene acción: 405. Si existiera, el formulario se ejecutaría.
+            var posted = await client.PostAsync(new Uri(host.BaseUri, route), body);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, posted.StatusCode);
+        }
 
         using var check = host.App.Services.CreateScope();
         var again = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -174,6 +194,30 @@ internal sealed class SessionClient : IDisposable
         var completeBody = await complete.Content.ReadAsStringAsync();
         Assert.True(complete.StatusCode == HttpStatusCode.NoContent, completeBody);
         return CookieAssertions.SessionCookie(complete);
+    }
+
+    public Dictionary<string, string> CopyCookies() => new(_cookies, StringComparer.Ordinal);
+
+    public void ReplaceCookies(IReadOnlyDictionary<string, string> cookies)
+    {
+        _cookies.Clear();
+        foreach (var cookie in cookies)
+        {
+            _cookies[cookie.Key] = cookie.Value;
+        }
+    }
+
+    public async Task<string> AntiforgeryTokenAsync(Uri page)
+    {
+        var response = await GetAsync(page);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var match = Regex.Match(
+            html,
+            "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"",
+            RegexOptions.CultureInvariant);
+        Assert.True(match.Success);
+        return match.Groups[1].Value;
     }
 
     public async Task<SessionView> GetSessionAsync()
@@ -251,6 +295,7 @@ internal sealed class SessionHost : IAsyncDisposable
     {
         var client = new HttpClient(new HttpClientHandler
         {
+            UseCookies = false,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
         })
         {
@@ -319,6 +364,14 @@ internal sealed class SessionHost : IAsyncDisposable
             return Results.BadRequest(string.Join(' ', created.Errors.Select(error => error.Code)));
         }
 
+        // La gestión del TOTP muestra la sección del autenticador solo si hay clave.
+        // Así la prueba ve el sitio donde la plantilla enlazaba ResetAuthenticator.
+        var key = await users.ResetAuthenticatorKeyAsync(user);
+        if (!key.Succeeded)
+        {
+            return Results.BadRequest(string.Join(' ', key.Errors.Select(error => error.Code)));
+        }
+
         // Deja en la cookie el id del usuario. La firma de la passkey se comprueba en T08.
         await signIn.MakePasskeyRequestOptionsAsync(user);
         return Results.NoContent();
@@ -368,9 +421,11 @@ internal sealed class SessionHost : IAsyncDisposable
 /// </summary>
 public sealed class AcceptingPasskeyHandler(UserManager<ApplicationUser> users) : IPasskeyHandler<ApplicationUser>
 {
+    /// <summary>La prueba no registra passkeys. T08 cubre el alta.</summary>
     public Task<PasskeyCreationOptionsResult> MakeCreationOptionsAsync(PasskeyUserEntity userEntity, HttpContext httpContext) =>
         throw new NotSupportedException();
 
+    /// <summary>Guarda el id del usuario en el estado que viaja en la cookie de la aserción.</summary>
     public Task<PasskeyRequestOptionsResult> MakeRequestOptionsAsync(ApplicationUser? user, HttpContext httpContext) =>
         Task.FromResult(new PasskeyRequestOptionsResult
         {
@@ -378,9 +433,11 @@ public sealed class AcceptingPasskeyHandler(UserManager<ApplicationUser> users) 
             AssertionState = user?.Id,
         });
 
+    /// <summary>La prueba no atestigua passkeys. T08 cubre el alta.</summary>
     public Task<PasskeyAttestationResult> PerformAttestationAsync(PasskeyAttestationContext context) =>
         throw new NotSupportedException();
 
+    /// <summary>No verifica la firma. La comprobación criptográfica es de T08.</summary>
     public async Task<PasskeyAssertionResult<ApplicationUser>> PerformAssertionAsync(PasskeyAssertionContext context)
     {
         var user = await users.FindByIdAsync(context.AssertionState!);

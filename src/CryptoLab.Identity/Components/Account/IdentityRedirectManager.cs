@@ -1,3 +1,5 @@
+// Redirecciones de las páginas de cuenta. La cookie de mensaje usa __Host- para no
+// mezclarse con otro componente en localhost (RS-21).
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
 using CryptoLab.Identity.Data;
@@ -6,7 +8,11 @@ namespace CryptoLab.Identity.Components.Account;
 
 internal sealed class IdentityRedirectManager(NavigationManager navigationManager)
 {
-    public const string StatusCookieName = "Identity.StatusMessage";
+    /// <summary>
+    /// Mensaje de una redirección. <c>__Host-</c> exige Secure, Path=/ y sin Domain (RS-21):
+    /// en localhost las cookies no se separan por puerto.
+    /// </summary>
+    public const string StatusCookieName = "__Host-cryptolab-idp-status";
 
     private static readonly CookieBuilder StatusCookieBuilder = new()
     {
@@ -14,6 +20,8 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
         HttpOnly = true,
         IsEssential = true,
         MaxAge = TimeSpan.FromSeconds(5),
+        SecurePolicy = CookieSecurePolicy.Always,
+        Path = "/",
     };
 
     public void RedirectTo(string? uri)
@@ -42,6 +50,10 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
         context.Response.Cookies.Append(StatusCookieName, message, StatusCookieBuilder.Build(context));
         RedirectTo(uri);
     }
+
+    /// <summary>Borra el mensaje con las mismas opciones con las que se escribió. Si no, el navegador no lo quita.</summary>
+    public void ClearStatusMessage(HttpContext context) =>
+        context.Response.Cookies.Delete(StatusCookieName, StatusCookieBuilder.Build(context));
 
     private string CurrentPath => navigationManager.ToAbsoluteUri(navigationManager.Uri).GetLeftPart(UriPartial.Path);
 

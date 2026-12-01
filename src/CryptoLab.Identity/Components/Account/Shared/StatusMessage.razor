@@ -1,4 +1,6 @@
-﻿@if (!string.IsNullOrEmpty(DisplayMessage))
+﻿@* Muestra el mensaje que dejó una redirección y borra esa cookie (plantilla de Identity, T04). *@
+@using CryptoLab.Identity.Components.Account
+@if (!string.IsNullOrEmpty(DisplayMessage))
 {
     var statusMessageClass = DisplayMessage.StartsWith("Error") ? "danger" : "success";
     <div class="alert alert-@statusMessageClass" role="alert">
@@ -15,6 +17,9 @@
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 
+    [Inject]
+    private IdentityRedirectManager RedirectManager { get; set; } = default!;
+
     private string? DisplayMessage => Message ?? messageFromCookie;
 
     protected override void OnInitialized()
@@ -23,7 +28,7 @@
 
         if (messageFromCookie is not null)
         {
-            HttpContext.Response.Cookies.Delete(IdentityRedirectManager.StatusCookieName);
+            RedirectManager.ClearStatusMessage(HttpContext);
         }
     }
 }

@@ -29,7 +29,8 @@ public static class CryptoLabIdentityHost
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
 
-        // Las pruebas registran el suyo antes, en configure. El último registro es el que se usa.
+        // Si la prueba ya registró un TimeProvider, no se añade el del sistema: un segundo
+        // registro sería el que se resuelve y el reloj de la prueba dejaría de valer.
         if (!builder.Services.Any(descriptor => descriptor.ServiceType == typeof(TimeProvider)))
         {
             builder.Services.AddSingleton(TimeProvider.System);

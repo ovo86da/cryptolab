@@ -1,4 +1,4 @@
-// Apoyo de las pruebas de T03: configuración válida, log capturado y un host ya escuchando.
+// Apoyo de las pruebas de arranque (T03) y de la sesión del servidor de identidad (T04).
 using System.Buffers.Text;
 using CryptoLab.Api;
 using CryptoLab.Common;

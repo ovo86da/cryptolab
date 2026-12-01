@@ -47,6 +47,7 @@ public static class CryptoLabStartup
         LabKeys? keys = null;
         if (component == CryptoLabComponent.Identity)
         {
+            CollectIdentitySessionErrors(options, errors);
             keys = ReadKeys(options, errors);
         }
 
@@ -67,25 +68,24 @@ public static class CryptoLabStartup
     public static string DefaultKeysPath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cryptolab", "keys");
 
+    private static void CollectIdentitySessionErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // Cualquier otro par dejaría la sesión del servidor de identidad distinta de la de la web.
+        // Los dos perfiles usan los mismos números (pregunta 7, RS-19). La web y la API no los leen todavía.
+        if (options.SessionIdleMinutes != CryptoLabOptions.DesignSessionIdleMinutes
+            || options.SessionAbsoluteHours != CryptoLabOptions.DesignSessionAbsoluteHours)
+        {
+            errors.Add(
+                $"La sesión del servidor de identidad debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
+        }
+    }
+
     private static void CollectConfigurationErrors(CryptoLabOptions options, List<string> errors)
     {
         if (options.Profile is not ("Normal" or "Demo"))
         {
             var profile = options.Profile.Replace("\r", "").Replace("\n", "");
             errors.Add($"El perfil '{profile}' no es válido: CryptoLab solo arranca con Profile = Normal o Demo.");
-        }
-
-        // La sesión no puede quedar infinita ni con un tope más corto que la inactividad:
-        // si no, la expiración deslizante de 15 minutos duraría más que las 8 horas de RS-19.
-        if (options.SessionIdleMinutes <= 0 || options.SessionAbsoluteHours <= 0)
-        {
-            errors.Add(
-                $"La sesión debe durar un tiempo positivo: inactividad {options.SessionIdleMinutes} minutos, tope {options.SessionAbsoluteHours} horas.");
-        }
-        else if (TimeSpan.FromHours(options.SessionAbsoluteHours) <= TimeSpan.FromMinutes(options.SessionIdleMinutes))
-        {
-            errors.Add(
-                $"El tope de la sesión ({options.SessionAbsoluteHours} horas) no supera la inactividad ({options.SessionIdleMinutes} minutos).");
         }
 
         // El límite diario tiene que dejar margen por encima del umbral: si cupiera una

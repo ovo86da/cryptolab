@@ -47,8 +47,8 @@
             </form>
         }
 
-        @* RF-16: desactivar el TOTP dejaría un inicio de sesión solo con contraseña.
-           La página Disable2fa de la plantilla no existe. *@
+        @* RF-16: desactivar el TOTP dejaría un inicio solo con contraseña. Disable2fa y
+           ResetAuthenticator no existen hasta que T23 reemplace el restablecimiento (RF-15). *@
         <a href="Account/Manage/GenerateRecoveryCodes" class="btn btn-primary">Reset recovery codes</a>
     }
 
@@ -60,7 +60,6 @@
     else
     {
         <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Set up authenticator app</a>
-        <a href="Account/Manage/ResetAuthenticator" class="btn btn-primary">Reset authenticator app</a>
     }
 }
 else
