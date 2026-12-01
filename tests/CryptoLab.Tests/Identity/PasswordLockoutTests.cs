@@ -320,8 +320,11 @@ public class PasswordLockoutTests
         Assert.Equal(unknown.StatusCode, wrong.StatusCode);
         Assert.Contains("Invalid login attempt.", wrongBody, StringComparison.Ordinal);
         Assert.Contains("Invalid login attempt.", unknownBody, StringComparison.Ordinal);
-        Assert.DoesNotContain("pep1", unknownBody, StringComparison.Ordinal);
-        Assert.DoesNotContain("99", unknownBody, StringComparison.Ordinal);
+        // El token de antiforgery puede contener "99" por azar. El mensaje visible no.
+        var message = MessageAround(unknownBody, "Invalid login attempt.");
+        Assert.DoesNotContain("pep1", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("99", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("versión", message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Exception", unknownBody, StringComparison.Ordinal);
     }
 
@@ -399,6 +402,15 @@ public class PasswordLockoutTests
         var stored = (await users.FindByIdAsync(user.Id))!.PasswordHash!;
         Assert.StartsWith("pep1:1:", stored, StringComparison.Ordinal);
         Assert.Equal(220_000, InnerIterations(user.Id, stored, pepper));
+    }
+
+    private static string MessageAround(string html, string marker)
+    {
+        var index = html.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(index >= 0);
+        var start = Math.Max(0, index - 40);
+        var end = Math.Min(html.Length, index + marker.Length + 40);
+        return html[start..end];
     }
 
     private static void AssertLockedOut(HttpResponseMessage response)
