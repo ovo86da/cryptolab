@@ -2,7 +2,7 @@
 // de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict
 // (endpoints, cliente y tokens) está en T05. El hash, el pepper y el bloqueo están
 // en T06. El TOTP, el sobre de la semilla y los códigos de recuperación están en T07.
-// Las passkeys llegan en T08.
+// Las passkeys (UV, origin fijo y el tope de 10) están en T08.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -76,6 +76,8 @@ public static class CryptoLabIdentityHost
             .AddSignInManager<CryptoLabSignInManager>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<ReplayResistantTotpProvider>(ReplayResistantTotpProvider.ProviderName);
+
+        PasskeyOptions.Add(builder.Services);
 
         builder.Services.RemoveAll<IUserStore<ApplicationUser>>();
         builder.Services.AddSingleton<TotpDataKeyRing>();

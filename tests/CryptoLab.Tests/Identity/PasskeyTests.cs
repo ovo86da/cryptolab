@@ -1,0 +1,469 @@
+// Passkeys: UV, origin fijo, firma, replay y gestión (T08).
+using System.Buffers.Text;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using CryptoLab.Identity;
+using CryptoLab.Identity.Data;
+using Microsoft.AspNetCore.Identity;
+
+namespace CryptoLab.Tests.Identity;
+
+public class PasskeyTests
+{
+    [Fact]
+    public async Task PasskeyOptions_SentToTheBrowser_RequireUserVerificationAndNoAttestation()
+    {
+        // RS-10 y RS-11: las opciones que ve el navegador piden UV y no piden atestación.
+        // Con "preferred" el servidor aceptaría UV = 0 (POC 0001, comprobación 5).
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+
+        using var creation = JsonDocument.Parse(await lab.CreationOptionsAsync());
+        Assert.Equal("required", creation.RootElement.GetProperty("authenticatorSelection").GetProperty("userVerification").GetString());
+        Assert.Equal("none", creation.RootElement.GetProperty("attestation").GetString());
+        Assert.Equal(PasskeyOptions.RelyingPartyId, creation.RootElement.GetProperty("rp").GetProperty("id").GetString());
+
+        using var authenticator = VirtualAuthenticator.Create();
+        await lab.AddPasskeyAsync(authenticator, userVerified: true);
+        using var request = JsonDocument.Parse(await lab.RequestOptionsAsync("ana@cryptolab.test"));
+        Assert.Equal("required", request.RootElement.GetProperty("userVerification").GetString());
+        Assert.Equal(PasskeyOptions.RelyingPartyId, request.RootElement.GetProperty("rpId").GetString());
+    }
+
+    [Fact]
+    public async Task AddPasskey_WithoutUserVerification_IsRejected()
+    {
+        // RS-10: el registro con el flag UV en 0 no crea la credencial. La misma regla que
+        // US-02 ❌3, del lado del alta (POC 0001, comprobación 5).
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+
+        var added = await lab.AddPasskeyAsync(authenticator, userVerified: false);
+
+        Assert.False(added);
+        Assert.Empty(await lab.PasskeysAsync("ana@cryptolab.test"));
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithoutUserVerification_IsRejected()
+    {
+        // US-02 ❌3: una aserción construida con UV en 0. El navegador ni la envía (la E2E);
+        // el servidor la rechaza igual (POC 0001, comprobación 5).
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: false);
+        var result = await lab.AssertAsync(credential, originHeader: null);
+
+        Assert.False(result.Succeeded);
+        Assert.False(await lab.IsAuthenticatedAsync());
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_ThroughTheLoginForm_StartsASessionWithoutTotp()
+    {
+        // RF-08: la passkey entra sola, sin TOTP, y la cookie queda con amr hwk.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var login = await lab.PostLoginAsync(credential);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+
+        var session = await lab.SessionAsync();
+        Assert.True(session.Authenticated);
+        Assert.Equal(["hwk"], session.Amr);
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WhenTheAssertionWasAlreadyUsed_IsRejected()
+    {
+        // US-02 ❌4: la misma respuesta, otra vez, ya sin la cookie del challenge.
+        // Identity la borra al leerla (RetrievePasskeyAuthenticationInfoAsync). Sin ella
+        // no hay ceremonia y no hay sesión.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var first = await lab.AssertAsync(credential, originHeader: null);
+        Assert.True(first.Succeeded);
+
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+        var replay = await lab.AssertAsync(credential, originHeader: null);
+        Assert.False(replay.Succeeded);
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithForeignOriginAndMatchingHeader_IsRejected()
+    {
+        // US-02 ❌5: la firma es de https://localhost:7102 y el header Origin dice lo mismo.
+        // Sin lista fija, Identity la aceptaría (POC 0001, sorpresa S2). El antiforgery del
+        // formulario frenaría este header antes; el endpoint de la prueba llega a ValidateOrigin.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        const string ForeignOrigin = "https://localhost:7102";
+        var rejectedOptions = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var rejectedCredential = authenticator.CreateAssertion(rejectedOptions, ForeignOrigin, userVerified: true);
+        var rejected = await lab.AssertAsync(rejectedCredential, ForeignOrigin);
+        Assert.False(rejected.Succeeded);
+
+        var allowedOptions = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var allowedCredential = authenticator.CreateAssertion(
+            allowedOptions,
+            PasskeyOptions.RelyingPartyOrigin,
+            userVerified: true);
+        var allowed = await lab.AssertAsync(allowedCredential, PasskeyOptions.RelyingPartyOrigin);
+        Assert.True(allowed.Succeeded);
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithTamperedSignature_IsRejected()
+    {
+        // US-02 ❌7: se cambia un byte de la firma. Identity la verifica con la clave pública
+        // guardada (PasskeyHandler.PerformAssertionCoreAsync, release/10.0) y la rechaza.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(
+            options,
+            PasskeyOptions.RelyingPartyOrigin,
+            userVerified: true,
+            tamperSignature: true);
+        var result = await lab.AssertAsync(credential, originHeader: null);
+
+        Assert.False(result.Succeeded);
+        Assert.False(await lab.IsAuthenticatedAsync());
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithReplayedAssertionAndStateCookie_IsAccepted()
+    {
+        // US-02 ❌8: la respuesta ya usada, junto con la cookie de estado del challenge.
+        // Hallazgo: se acepta. RS-12 pide un challenge de un solo uso, pero Identity solo
+        // lo guarda en la cookie (SignInManager.StorePasskeyAuthenticationInfoAsync) y
+        // SignOutAsync no invalida el ticket ya emitido. Con signCount 0 el contador
+        // tampoco frena el replay (PasskeyHandler, release/10.0). Queda para decidir.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var stateCookie = lab.Client.CopyCookies();
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var first = await lab.AssertAsync(credential, originHeader: null);
+        Assert.True(first.Succeeded);
+
+        using var attacker = lab.Host.CreateClient(allowAutoRedirect: false);
+        attacker.ReplaceCookies(stateCookie);
+        var replay = await attacker.PostAsync(
+            new Uri(lab.Host.BaseUri, "/tests/passkey-assert"),
+            new StringContent(credential, Encoding.UTF8, "application/json"));
+        var body = await replay.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<AssertionView>(body, JsonOptions);
+        Assert.NotNull(result);
+        Assert.True(result.Succeeded, body);
+    }
+
+    [Fact]
+    public async Task AddPasskey_WhenTheUserAlreadyHasTen_IsRejected()
+    {
+        // US-03 ❌8: la undécima passkey no se guarda (RF-10, RS-13).
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        for (var index = 0; index < PasskeyOptions.MaxPasskeysPerUser; index++)
+        {
+            using var authenticator = VirtualAuthenticator.Create();
+            Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        }
+
+        using var extra = VirtualAuthenticator.Create();
+        var added = await lab.AddPasskeyAsync(extra, userVerified: true);
+
+        Assert.False(added);
+        Assert.Equal(PasskeyOptions.MaxPasskeysPerUser, (await lab.PasskeysAsync("ana@cryptolab.test")).Count);
+    }
+
+    [Fact]
+    public async Task RenamePasskey_WithScriptName_IsEncodedAndOverlongNameIsRejected()
+    {
+        // US-03 ❌9: el nombre es texto del usuario. Un script se ve codificado, y un nombre
+        // por encima del tope no se guarda (RS-13).
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        const string Script = "<script>alert(1)</script>";
+        var renamed = await lab.RenameAsync(authenticator, Script);
+        Assert.Equal(HttpStatusCode.Redirect, renamed.StatusCode);
+
+        var html = await lab.PasskeysHtmlAsync();
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script>alert(1)</script>", html, StringComparison.Ordinal);
+
+        var tooLong = new string('a', PasskeyOptions.MaxPasskeyNameLength + 1);
+        var rejected = await lab.RenameAsync(authenticator, tooLong);
+        var rejectedHtml = await rejected.Content.ReadAsStringAsync();
+        Assert.Contains("200", rejectedHtml, StringComparison.Ordinal);
+        var stored = await lab.PasskeysAsync("ana@cryptolab.test");
+        Assert.Equal(Script, Assert.Single(stored).Name);
+    }
+
+    [Fact]
+    public async Task DeletePasskey_WhenTheCredentialBelongsToAnotherUser_LeavesItInPlace()
+    {
+        // US-04 ❌5: ana conoce el id de una passkey de bruno y manda el formulario de borrado.
+        // La de bruno sigue en la cuenta.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("bruno@cryptolab.test");
+        using var brunoKey = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(brunoKey, userVerified: true));
+        var brunoId = Base64Url.EncodeToString(brunoKey.CredentialId);
+
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        var deleted = await lab.DeleteAsync(brunoId);
+        var status = deleted.Headers.TryGetValues("Set-Cookie", out var cookies)
+            ? string.Join(" | ", cookies)
+            : "";
+
+        // El formulario se ejecuta: redirige con el error, no con "Passkey eliminada".
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        Assert.Contains("no%20se%20pudo%20eliminar", status, StringComparison.OrdinalIgnoreCase);
+        var remaining = await lab.PasskeysAsync("bruno@cryptolab.test");
+        Assert.Equal(brunoKey.CredentialId, Assert.Single(remaining).CredentialId);
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+}
+
+internal sealed record AssertionView(bool Succeeded, string Detail);
+
+internal sealed class PasskeyLab : IAsyncDisposable
+{
+    private PasskeyLab(SessionHost host, SessionClient client)
+    {
+        Host = host;
+        Client = client;
+    }
+
+    public SessionHost Host { get; }
+
+    public SessionClient Client { get; }
+
+    public static async Task<PasskeyLab> StartAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero));
+        var host = await SessionHost.StartAsync(clock, useRealPasskeyHandler: true, Map);
+        return new PasskeyLab(host, host.CreateClient(allowAutoRedirect: false));
+    }
+
+    public async Task EnsureUserAsync(string email)
+    {
+        var response = await Client.PostAsync(
+            new Uri(Host.BaseUri, "/tests/ensure-user?email=" + Uri.EscapeDataString(email)),
+            content: null);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.NoContent, body);
+    }
+
+    public async Task<string> CreationOptionsAsync()
+    {
+        var token = await Client.AntiforgeryTokenAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"));
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+        });
+        var response = await Client.PostAsync(new Uri(Host.BaseUri, "/Account/PasskeyCreationOptions"), body);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, json);
+        return json;
+    }
+
+    public async Task<string> RequestOptionsAsync(string email)
+    {
+        var token = await Client.AntiforgeryTokenAsync(new Uri(Host.BaseUri, "/Account/Login"));
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+        });
+        var response = await Client.PostAsync(
+            new Uri(Host.BaseUri, "/Account/PasskeyRequestOptions?username=" + Uri.EscapeDataString(email)),
+            body);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, json);
+        return json;
+    }
+
+    public async Task<bool> AddPasskeyAsync(VirtualAuthenticator authenticator, bool userVerified)
+    {
+        var options = await CreationOptionsAsync();
+        var credential = authenticator.CreateAttestation(options, PasskeyOptions.RelyingPartyOrigin, userVerified);
+        var token = await Client.AntiforgeryTokenAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"));
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "add-passkey",
+            ["__RequestVerificationToken"] = token,
+            ["Input.CredentialJson"] = credential,
+        });
+        var response = await Client.PostAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"), body);
+        if (response.StatusCode != HttpStatusCode.Redirect)
+        {
+            return false;
+        }
+
+        var location = response.Headers.Location?.OriginalString ?? "";
+        return location.Contains("RenamePasskey", StringComparison.Ordinal);
+    }
+
+    public async Task<AssertionView> AssertAsync(string credentialJson, string? originHeader)
+    {
+        using var body = new StringContent(credentialJson, Encoding.UTF8, "application/json");
+        Dictionary<string, string>? headers = originHeader is null
+            ? null
+            : new Dictionary<string, string> { ["Origin"] = originHeader };
+        var response = await Client.PostAsync(new Uri(Host.BaseUri, "/tests/passkey-assert"), body, headers);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, json);
+        return JsonSerializer.Deserialize<AssertionView>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? new AssertionView(false, json);
+    }
+
+    public Task<HttpResponseMessage> PostLoginAsync(string credentialJson)
+    {
+        return PostFormAsync("/Account/Login", new Dictionary<string, string>
+        {
+            ["_handler"] = "login",
+            ["Input.Email"] = "ana@cryptolab.test",
+            ["Input.Password"] = "no-se-usa",
+            ["Input.Passkey.CredentialJson"] = credentialJson,
+        });
+    }
+
+    public async Task<HttpResponseMessage> RenameAsync(VirtualAuthenticator authenticator, string name)
+    {
+        var id = Base64Url.EncodeToString(authenticator.CredentialId);
+        return await PostFormAsync("/Account/Manage/RenamePasskey/" + id, new Dictionary<string, string>
+        {
+            ["_handler"] = "rename-passkey",
+            ["Input.Name"] = name,
+        });
+    }
+
+    public Task<HttpResponseMessage> DeleteAsync(string credentialId) =>
+        PostFormAsync("/Account/Manage/Passkeys", new Dictionary<string, string>
+        {
+            ["_handler"] = "update-passkey",
+            ["Action"] = "delete|" + credentialId,
+        });
+
+    public async Task<string> PasskeysHtmlAsync()
+    {
+        var response = await Client.GetAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"));
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return html;
+    }
+
+    public async Task<IList<UserPasskeyInfo>> PasskeysAsync(string email)
+    {
+        using var scope = Host.App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        return await users.GetPasskeysAsync(user);
+    }
+
+    public async Task<SessionView> SessionAsync()
+    {
+        var response = await Client.GetAsync(new Uri(Host.BaseUri, "/tests/session"));
+        response.EnsureSuccessStatusCode();
+        var view = await response.Content.ReadFromJsonAsync<SessionView>();
+        return view ?? new SessionView(false, null, []);
+    }
+
+    public async Task<bool> IsAuthenticatedAsync() => (await SessionAsync()).Authenticated;
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await Host.DisposeAsync();
+    }
+
+    private async Task<HttpResponseMessage> PostFormAsync(string relative, Dictionary<string, string> fields)
+    {
+        var page = new Uri(Host.BaseUri, relative);
+        fields["__RequestVerificationToken"] = await Client.AntiforgeryTokenAsync(page);
+        using var body = new FormUrlEncodedContent(fields);
+        return await Client.PostAsync(page, body);
+    }
+
+    private static void Map(WebApplication app)
+    {
+        app.MapPost("/tests/ensure-user", async (
+            HttpContext http,
+            UserManager<ApplicationUser> users,
+            SignInManager<ApplicationUser> signIn) =>
+        {
+            var email = http.Request.Query["email"].ToString();
+            var user = await users.FindByEmailAsync(email);
+            if (user is null)
+            {
+                user = new ApplicationUser
+                {
+                    UserName = email,
+                    Email = email,
+                    EmailConfirmed = true,
+                    TwoFactorEnabled = true,
+                };
+                var created = await users.CreateAsync(user);
+                if (!created.Succeeded)
+                {
+                    return Results.BadRequest(string.Join(' ', created.Errors.Select(error => error.Code)));
+                }
+            }
+
+            await signIn.SignInAsync(user, isPersistent: false);
+            return Results.NoContent();
+        }).DisableAntiforgery();
+
+        app.MapPost("/tests/passkey-assert", async (HttpContext http, SignInManager<ApplicationUser> signIn) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var credential = await reader.ReadToEndAsync();
+            try
+            {
+                var result = await signIn.PasskeySignInAsync(credential);
+                return Results.Json(new AssertionView(result.Succeeded, result.ToString() ?? ""));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return Results.Json(new AssertionView(false, exception.GetType().Name + ": " + exception.Message));
+            }
+        }).DisableAntiforgery();
+    }
+}

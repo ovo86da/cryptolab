@@ -1,4 +1,5 @@
 // Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
+// Un replay de passkey sin la cookie del challenge no abre sesión (T08, US-02 ❌4).
 // La reautenticación llega en T09. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 using System.Globalization;
 using System.Security.Claims;
@@ -150,6 +151,13 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         try
         {
             return await base.PasskeySignInAsync(credentialJson);
+        }
+        catch (InvalidOperationException)
+        {
+            // Sin la cookie del challenge no hay ceremonia. Identity lanza, en vez de devolver
+            // un fallo, cuando nadie llamó a MakePasskeyRequestOptionsAsync en esta cookie
+            // (PerformPasskeyAssertionAsync). Un replay sin esa cookie no abre sesión (US-02 ❌4, RS-12).
+            return SignInResult.Failed;
         }
         finally
         {
