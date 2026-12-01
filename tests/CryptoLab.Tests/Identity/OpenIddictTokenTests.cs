@@ -4,7 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CryptoLab.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CryptoLab.Tests.Identity;
 
@@ -44,6 +46,90 @@ public class OpenIddictTokenTests
             AssertShowsLogin(anonymous);
             client.ReplaceCookies(cookies);
         }
+    }
+
+    [Fact]
+    public async Task Authorize_ReusedMarkFromAnotherChallenge_ShowsLoginAndDoesNotIssueCode()
+    {
+        // US-05 ❌8: sin sesión, a las 15:00, se pide prompt=login y se guarda la marca.
+        // ana entra a las 15:10. A las 16:00, con su cookie y esa marca vieja pero otro
+        // code_challenge, no se entrega el código: la marca no es de esta petición.
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+
+        var stolen = await client.GetAsync(AuthorizeUri(host, Pkce.Challenge(Pkce.Verifier()), "login", null));
+        AssertShowsLogin(stolen);
+        var mark = Mark(host, stolen);
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+        clock.Advance(TimeSpan.FromMinutes(50));
+
+        var replay = WithMark(
+            AuthorizeUri(host, Pkce.Challenge(Pkce.Verifier()), "login", null),
+            mark);
+        var response = await client.GetAsync(replay);
+        AssertShowsLogin(response);
+    }
+
+    [Theory]
+    [InlineData("login", null)]
+    [InlineData(null, "0")]
+    public async Task Authorize_AfterFreshSignInWithPromptOrMaxAge_IssuesCodeWithNewAuthTime(string? prompt, string? maxAge)
+    {
+        // prompt=login y max_age=0, cuando sí hay un inicio nuevo: se entrega el código y
+        // auth_time del ID token y del access token es el de ese inicio, no el anterior.
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+        var previous = (await client.GetSessionAsync()).AuthTime;
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        var verifier = Pkce.Verifier();
+        var challenge = await client.GetAsync(AuthorizeUri(host, Pkce.Challenge(verifier), prompt, maxAge));
+        AssertShowsLogin(challenge);
+        await client.SignInAgainAsync(host.BaseUri);
+        var freshAuthTime = long.Parse((await client.GetSessionAsync()).AuthTime!, System.Globalization.CultureInfo.InvariantCulture);
+
+        var back = await client.GetAsync(new Uri(host.BaseUri, LoginReturnUrl(host, challenge)));
+        var location = back.Headers.Location?.ToString() ?? "";
+        Assert.True(back.StatusCode == HttpStatusCode.Found, location);
+        var code = QueryHelpers.ParseQuery(back.Headers.Location!.Query)["code"].ToString();
+        Assert.False(string.IsNullOrEmpty(code));
+
+        var tokens = await ExchangeAsync(host, client, code, verifier);
+        Assert.Equal(freshAuthTime, Payload(tokens.AccessToken).GetProperty("auth_time").GetInt64());
+        Assert.Equal(freshAuthTime, Payload(tokens.IdToken).GetProperty("auth_time").GetInt64());
+        Assert.NotEqual(previous, freshAuthTime.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Authorize_ExpiredReauthenticationMark_ShowsLoginAndDoesNotIssueCode()
+    {
+        // La marca venció. Aunque la hora y el hash coinciden con esta petición, no se
+        // entrega el código. El vencimiento lo aplica Data Protection con el reloj del
+        // sistema, no con el TimeProvider de la prueba.
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+
+        var challenge = Pkce.Challenge(Pkce.Verifier());
+        var authorize = AuthorizeUri(host, challenge, "login", null);
+        var binding = ReauthenticationMark.Binding(
+            OpenIddictServerSetup.WebClientId,
+            OpenIddictServerSetup.RedirectUri,
+            challenge,
+            "estado",
+            nonce: null);
+        var expired = ReauthenticationMark.ProtectExpired(
+            host.App.Services.GetRequiredService<IDataProtectionProvider>(),
+            Start.ToUnixTimeSeconds(),
+            binding);
+        var response = await client.GetAsync(WithMark(authorize, expired));
+        AssertShowsLogin(response);
     }
 
     [Fact]
@@ -211,6 +297,51 @@ public class OpenIddictTokenTests
         Assert.DoesNotContain(created, name => name!.EndsWith(".key", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static string LoginReturnUrl(SessionHost host, HttpResponseMessage loginRedirect)
+    {
+        Assert.NotNull(loginRedirect.Headers.Location);
+        var login = new Uri(host.BaseUri, loginRedirect.Headers.Location);
+        return QueryHelpers.ParseQuery(login.Query)["ReturnUrl"].ToString();
+    }
+
+    private static string Mark(SessionHost host, HttpResponseMessage loginRedirect)
+    {
+        var returnUrl = LoginReturnUrl(host, loginRedirect);
+        var queryIndex = returnUrl.IndexOf('?', StringComparison.Ordinal);
+        var query = queryIndex < 0 ? "" : returnUrl[queryIndex..];
+        return QueryHelpers.ParseQuery(query)[OpenIddictEndpoints.ReauthenticationMarkParameter].ToString();
+    }
+
+    private static Uri WithMark(Uri authorize, string mark) =>
+        new(QueryHelpers.AddQueryString(
+            authorize.AbsoluteUri,
+            OpenIddictEndpoints.ReauthenticationMarkParameter,
+            mark));
+
+    private static async Task<IssuedTokens> ExchangeAsync(
+        SessionHost host,
+        SessionClient client,
+        string code,
+        string verifier)
+    {
+        var response = await client.PostAsync(
+            new Uri(host.BaseUri, "/connect/token"),
+            Form(host, new Dictionary<string, string>
+            {
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["redirect_uri"] = OpenIddictServerSetup.RedirectUri,
+                ["code_verifier"] = verifier,
+            }));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        var json = JsonDocument.Parse(body).RootElement;
+        return new IssuedTokens(
+            json.GetProperty("access_token").GetString()!,
+            json.GetProperty("refresh_token").GetString()!,
+            json.GetProperty("id_token").GetString()!);
+    }
+
     private static void AssertShowsLogin(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
@@ -228,7 +359,7 @@ public class OpenIddictTokenTests
         var path = queryIndex < 0 ? returnUrl : returnUrl[..queryIndex];
         var pairs = QueryHelpers.ParseQuery(queryIndex < 0 ? "" : returnUrl[queryIndex..])
             .ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.Ordinal);
-        pairs[OpenIddictEndpoints.ReauthenticationMark] = "marca-alterada";
+        pairs[OpenIddictEndpoints.ReauthenticationMarkParameter] = "marca-alterada";
         return new Uri(host.BaseUri, path + QueryString.Create(pairs.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value))));
     }
 

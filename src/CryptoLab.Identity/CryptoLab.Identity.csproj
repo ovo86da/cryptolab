@@ -19,4 +19,8 @@
     <ProjectReference Include="..\CryptoLab.Common\CryptoLab.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CryptoLab.Tests" />
+  </ItemGroup>
+
 </Project>
