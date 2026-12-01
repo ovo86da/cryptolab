@@ -1,10 +1,10 @@
 // Hash con pepper, bloqueo progresivo y passkey bloqueada (T06).
 using System.Buffers.Binary;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using CryptoLab.Common;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
@@ -130,34 +130,57 @@ public class PasswordLockoutTests
     }
 
     [Fact]
-    public async Task Reauthentication_Failures_AddToTheSameLockoutAsSignIn()
+    public async Task PromptLogin_PasswordFailures_AddToTheSameLockoutAsSignIn()
     {
-        // US-05 ❌7: tres fallos en el inicio y dos en la reautenticación son los mismos
-        // cinco. El quinto bloquea con la misma regla de un minuto.
+        // US-05 ❌7, parcial: hoy la reautenticación real es prompt=login, que vuelve a
+        // Login.razor (T05). Tres fallos en el inicio y dos en esa página son los mismos
+        // cinco, y el quinto bloquea al minuto. La página de T09 todavía tiene que contar
+        // los fallos de TOTP y de código de recuperación, no solo los de la contraseña.
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
         await using var host = await LockoutHost.StartAsync(clock);
         using var client = host.CreateClient();
         const string email = "ana@cryptolab.test";
-        await host.CreateUserAsync(email, Password, twoFactor: true);
+        await host.CreateUserAsync(email, Password, twoFactor: false);
 
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var rejected = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            Assert.Contains("Invalid login attempt.", await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
 
         Assert.Equal(3, (await host.ReloadAsync(email)).AccessFailedCount);
-        var fourth = await client.PostReauthAsync(host.BaseUri, email, WrongPassword);
-        Assert.False(fourth.IsLockedOut);
-        Assert.False(fourth.Succeeded);
+        var authorize = await client.GetAsync(AuthorizeWithPromptLogin(host.BaseUri));
+        Assert.Equal(HttpStatusCode.Found, authorize.StatusCode);
+        var location = authorize.Headers.Location ?? throw new InvalidOperationException("prompt=login no redirigió.");
+        Assert.Contains("/Account/Login", location.ToString(), StringComparison.Ordinal);
+        var login = new Uri(host.BaseUri, location);
 
-        var fifth = await client.PostReauthAsync(host.BaseUri, email, WrongPassword);
-        Assert.True(fifth.IsLockedOut);
-        Assert.False(fifth.Succeeded);
+        var fourth = await client.PostLoginAsync(login, email, WrongPassword);
+        Assert.Equal(HttpStatusCode.OK, fourth.StatusCode);
+        Assert.Contains("Invalid login attempt.", await fourth.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        AssertLockedOut(await client.PostLoginAsync(login, email, WrongPassword));
         var locked = await host.ReloadAsync(email);
         Assert.Equal(1, locked.LockoutCount);
         Assert.Equal(clock.GetUtcNow().AddMinutes(1), locked.LockoutEnd);
-        AssertLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
+        AssertLockedOut(await client.PostLoginAsync(login, email, Password));
+    }
+
+    private static Uri AuthorizeWithPromptLogin(Uri baseUri)
+    {
+        var query = new Dictionary<string, string?>
+        {
+            ["client_id"] = OpenIddictServerSetup.WebClientId,
+            ["redirect_uri"] = OpenIddictServerSetup.RedirectUri,
+            ["response_type"] = "code",
+            ["scope"] = "openid",
+            ["code_challenge"] = Pkce.Challenge(Pkce.Verifier()),
+            ["code_challenge_method"] = "S256",
+            ["state"] = "estado",
+            ["prompt"] = "login",
+        };
+        return new Uri(QueryHelpers.AddQueryString(new Uri(baseUri, "/connect/authorize").AbsoluteUri, query));
     }
 
     [Fact]
@@ -415,7 +438,6 @@ internal sealed class LockoutHost : IAsyncDisposable
             services.RemoveAll<IPasskeyHandler<ApplicationUser>>();
             services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
         });
-        app.MapPost("/tests/reauth-password", ReauthenticateAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-begin", BeginPasskeyAsync).DisableAntiforgery();
         app.MapPost("/tests/passkey-complete", CompletePasskeyAsync).DisableAntiforgery();
         await app.StartAsync();
@@ -507,21 +529,6 @@ internal sealed class LockoutHost : IAsyncDisposable
         }
     }
 
-    private static async Task<IResult> ReauthenticateAsync(
-        ReauthBody body,
-        UserManager<ApplicationUser> users,
-        SignInManager<ApplicationUser> signIn)
-    {
-        var user = await users.FindByEmailAsync(body.Email);
-        if (user is null || signIn is not CryptoLabSignInManager cryptoLab)
-        {
-            return Results.NotFound();
-        }
-
-        var result = await cryptoLab.ReauthenticatePasswordAsync(user, body.Password);
-        return Results.Json(new LockoutSignInView(result.Succeeded, result.IsLockedOut));
-    }
-
     private static async Task<IResult> BeginPasskeyAsync(
         HttpContext httpContext,
         UserManager<ApplicationUser> users,
@@ -544,13 +551,14 @@ internal sealed class LockoutHost : IAsyncDisposable
     }
 }
 
-internal sealed record ReauthBody(string Email, string Password);
-
 internal static class LockoutClient
 {
-    public static async Task<HttpResponseMessage> PostLoginAsync(this SessionClient client, Uri baseUri, string email, string password)
+    public static async Task<HttpResponseMessage> PostLoginAsync(this SessionClient client, Uri target, string email, string password)
     {
-        var loginPage = new Uri(baseUri, "/Account/Login");
+        // target es la raíz del host, o la página de inicio a la que llevó prompt=login.
+        var loginPage = target.AbsolutePath.Contains("/Account/Login", StringComparison.Ordinal)
+            ? target
+            : new Uri(target, "/Account/Login");
         var token = await client.AntiforgeryTokenAsync(loginPage);
         using var body = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -586,17 +594,6 @@ internal static class LockoutClient
             ["Input.RecoveryCode"] = code,
         });
         return await client.PostAsync(page, body);
-    }
-
-    public static async Task<LockoutSignInView> PostReauthAsync(this SessionClient client, Uri baseUri, string email, string password)
-    {
-        var response = await client.PostAsync(
-            new Uri(baseUri, "/tests/reauth-password"),
-            JsonContent.Create(new ReauthBody(email, password)));
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
-        return JsonSerializer.Deserialize<LockoutSignInView>(body, JsonOptions)
-            ?? throw new InvalidOperationException(body);
     }
 
     public static async Task<LockoutSignInView> PasskeySignInAsync(this SessionClient client, Uri baseUri, string email)
