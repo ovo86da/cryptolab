@@ -1,0 +1,405 @@
+// Sesión del servidor de identidad: auth_time, amr de la passkey y TOTP que no se desactiva (T04).
+using System.Net;
+using System.Net.Http.Json;
+using CryptoLab.Common;
+using CryptoLab.Identity;
+using CryptoLab.Identity.Data;
+using CryptoLab.Tests.Hosting;
+using CryptoLab.Tests.Tool;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CryptoLab.Tests.Identity;
+
+public class IdentitySessionTests
+{
+    [Fact]
+    public async Task PasskeySignIn_AfterRequestsAndStampChange_KeepsAuthTimeAndUsesHwk()
+    {
+        // US-05 ❌9: quien tiene la cookie hace peticiones y provoca un cambio de sello
+        // para que auth_time pase a "ahora" y una reautenticación vieja parezca reciente.
+        // auth_time sigue siendo el del inicio. La passkey no queda como amr = pwd.
+        // A las 8 horas, aunque la cookie se haya ido renovando, la sesión muere (RS-19).
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient();
+
+        var sessionCookie = await client.SignInWithPasskeyAsync(host.BaseUri);
+        Assert.Contains("secure", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", sessionCookie, StringComparison.OrdinalIgnoreCase);
+
+        var signedIn = await client.GetSessionAsync();
+        Assert.True(signedIn.Authenticated);
+        Assert.Equal(["hwk"], signedIn.Amr);
+        Assert.DoesNotContain("pwd", signedIn.Amr);
+        var authTime = signedIn.AuthTime;
+        Assert.Equal(clock.GetUtcNow().ToUnixTimeSeconds().ToString(), authTime);
+
+        clock.Advance(TimeSpan.FromMinutes(3));
+        for (var request = 0; request < 3; request++)
+        {
+            var during = await client.GetSessionAsync();
+            Assert.True(during.Authenticated);
+            Assert.Equal(authTime, during.AuthTime);
+            Assert.Equal(["hwk"], during.Amr);
+        }
+
+        var stamp = await client.PostAsync(new Uri(host.BaseUri, "/tests/change-stamp"), null);
+        Assert.Equal(HttpStatusCode.NoContent, stamp.StatusCode);
+        var afterStamp = await client.GetSessionAsync();
+        Assert.True(afterStamp.Authenticated);
+        Assert.Equal(authTime, afterStamp.AuthTime);
+        Assert.Equal(["hwk"], afterStamp.Amr);
+
+        var step = TimeSpan.FromMinutes(10);
+        var limit = TimeSpan.FromHours(8);
+        var elapsed = TimeSpan.FromMinutes(3);
+        while (elapsed + step < limit)
+        {
+            clock.Advance(step);
+            elapsed += step;
+            var renewed = await client.GetSessionAsync();
+            Assert.True(renewed.Authenticated);
+            Assert.Equal(authTime, renewed.AuthTime);
+            Assert.Equal(["hwk"], renewed.Amr);
+        }
+
+        clock.Advance(limit - elapsed);
+        var expired = await client.GetSessionAsync();
+        Assert.False(expired.Authenticated);
+        Assert.Empty(expired.Amr);
+        Assert.Null(expired.AuthTime);
+    }
+
+    [Fact]
+    public async Task Disable2fa_DirectRequest_RouteMissingAndTotpStaysEnabled()
+    {
+        // US-06 ❌5: se busca la página Disable2fa de la plantilla, o se le hace una
+        // petición directa, para dejar la cuenta solo con contraseña. La ruta no existe
+        // y el TOTP sigue activo (RF-16).
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient();
+
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+
+        using var scope = host.App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(SessionHost.AnaEmail);
+        Assert.NotNull(user);
+        Assert.True(await users.GetTwoFactorEnabledAsync(user));
+
+        var manage = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage/TwoFactorAuthentication"));
+        var manageBody = await manage.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
+        Assert.DoesNotContain("Disable2fa", manageBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Disable 2FA", manageBody, StringComparison.Ordinal);
+
+        var disable = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage/Disable2fa"));
+        Assert.Equal(HttpStatusCode.NotFound, disable.StatusCode);
+        // El POST no tiene token de antiforgery: se rechaza. Tampoco hay acción que desactive el TOTP.
+        var posted = await client.PostAsync(new Uri(host.BaseUri, "/Account/Manage/Disable2fa"), null);
+        Assert.True(
+            posted.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest,
+            posted.StatusCode.ToString());
+
+        using var check = host.App.Services.CreateScope();
+        var again = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var stored = await again.FindByEmailAsync(SessionHost.AnaEmail);
+        Assert.NotNull(stored);
+        Assert.True(await again.GetTwoFactorEnabledAsync(stored));
+    }
+}
+
+/// <summary>Reloj que las pruebas adelantan. No espera tiempo real.</summary>
+internal sealed class MutableTimeProvider : TimeProvider
+{
+    private DateTimeOffset _utcNow;
+
+    public MutableTimeProvider(DateTimeOffset utcNow) => _utcNow = utcNow;
+
+    public void Advance(TimeSpan by) => _utcNow = _utcNow.Add(by);
+
+    public override DateTimeOffset GetUtcNow() => _utcNow;
+}
+
+internal static class CookieAssertions
+{
+    public static string SessionCookie(HttpResponseMessage response)
+    {
+        Assert.True(response.Headers.TryGetValues("Set-Cookie", out var cookies));
+        var session = cookies!.FirstOrDefault(cookie => cookie.StartsWith("__Host-cryptolab-idp=", StringComparison.Ordinal));
+        Assert.NotNull(session);
+        return session;
+    }
+}
+
+/// <summary>Cliente que reenvía las cookies que el servidor acaba de escribir.</summary>
+internal sealed class SessionClient : IDisposable
+{
+    private readonly HttpClient _client;
+    private readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);
+
+    public SessionClient(HttpClient client) => _client = client;
+
+    public async Task<HttpResponseMessage> PostAsync(Uri uri, HttpContent? content)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+        Apply(request);
+        var response = await _client.SendAsync(request);
+        Collect(response);
+        return response;
+    }
+
+    public async Task<HttpResponseMessage> GetAsync(Uri uri)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        Apply(request);
+        var response = await _client.SendAsync(request);
+        Collect(response);
+        return response;
+    }
+
+    public async Task<string> SignInWithPasskeyAsync(Uri baseUri)
+    {
+        // Dos peticiones, como el navegador: la primera deja la cookie con el estado
+        // de la aserción y la segunda la presenta. En la misma petición Identity no la ve.
+        var begin = await PostAsync(new Uri(baseUri, "/tests/passkey-begin"), null);
+        var beginBody = await begin.Content.ReadAsStringAsync();
+        Assert.True(begin.StatusCode == HttpStatusCode.NoContent, beginBody);
+        var complete = await PostAsync(new Uri(baseUri, "/tests/passkey-complete"), null);
+        var completeBody = await complete.Content.ReadAsStringAsync();
+        Assert.True(complete.StatusCode == HttpStatusCode.NoContent, completeBody);
+        return CookieAssertions.SessionCookie(complete);
+    }
+
+    public async Task<SessionView> GetSessionAsync()
+    {
+        var response = await GetAsync(new Uri(_client.BaseAddress!, "/tests/session"));
+        response.EnsureSuccessStatusCode();
+        var view = await response.Content.ReadFromJsonAsync<SessionView>();
+        return view ?? new SessionView(false, null, []);
+    }
+
+    public void Dispose() => _client.Dispose();
+
+    private void Apply(HttpRequestMessage request)
+    {
+        if (_cookies.Count == 0)
+        {
+            return;
+        }
+
+        request.Headers.TryAddWithoutValidation(
+            "Cookie",
+            string.Join("; ", _cookies.Select(cookie => $"{cookie.Key}={cookie.Value}")));
+    }
+
+    private void Collect(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var values))
+        {
+            return;
+        }
+
+        foreach (var value in values)
+        {
+            var pair = value.Split(';', 2)[0];
+            var separator = pair.IndexOf('=');
+            if (separator <= 0)
+            {
+                continue;
+            }
+
+            var name = pair[..separator];
+            var cookie = pair[(separator + 1)..];
+            if (cookie.Length == 0)
+            {
+                _cookies.Remove(name);
+            }
+            else
+            {
+                _cookies[name] = cookie;
+            }
+        }
+    }
+}
+
+internal sealed record SessionView(bool Authenticated, string? AuthTime, string[] Amr);
+
+internal sealed class SessionHost : IAsyncDisposable
+{
+    public const string AnaEmail = "ana@cryptolab.test";
+
+    private readonly string _dataDirectory;
+
+    private SessionHost(WebApplication app, string dataDirectory, Uri baseUri)
+    {
+        App = app;
+        _dataDirectory = dataDirectory;
+        BaseUri = baseUri;
+    }
+
+    public WebApplication App { get; }
+
+    public Uri BaseUri { get; }
+
+    public SessionClient CreateClient()
+    {
+        var client = new HttpClient(new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+        })
+        {
+            BaseAddress = BaseUri,
+        };
+        return new SessionClient(client);
+    }
+
+    public static async Task<SessionHost> StartAsync(MutableTimeProvider clock)
+    {
+        using var keys = new TempDirectory();
+        var master = LabKeySamples.NewKey();
+        var pepper = LabKeySamples.NewKey();
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.MasterKeyFileName, master);
+        LabKeySamples.Write(keys.Path, CryptoLabStartup.PepperKeyFileName, pepper);
+        var data = Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(data);
+        var values = CryptoLabConfiguration.Valid(keys.Path);
+        values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(data, "identity.db")}";
+
+        var app = CryptoLabIdentityHost.Create([], builder =>
+        {
+            // SecurePolicy = Always rechaza el antiforgery si la petición no es HTTPS (RS-21).
+            builder.WebHost.UseUrls("https://127.0.0.1:0");
+            builder.Environment.EnvironmentName = Environments.Development;
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            CryptoLabConfiguration.Apply(builder, values);
+        }, services =>
+        {
+            // AddSignInManager vuelve a registrar el handler real. La firma se prueba en T08.
+            services.RemoveAll<IPasskeyHandler<ApplicationUser>>();
+            services.AddScoped<IPasskeyHandler<ApplicationUser>, AcceptingPasskeyHandler>();
+        });
+        app.MapPost("/tests/passkey-begin", BeginPasskeySignInAsync).DisableAntiforgery();
+        app.MapPost("/tests/passkey-complete", CompletePasskeySignInAsync).DisableAntiforgery();
+        app.MapPost("/tests/change-stamp", ChangeStampAsync).DisableAntiforgery();
+        app.MapGet("/tests/session", ReadSession);
+        await app.StartAsync();
+        var address = app.Urls.Single();
+        return new SessionHost(app, data, new Uri(address));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+    }
+
+    private static async Task<IResult> BeginPasskeySignInAsync(
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn)
+    {
+        var user = new ApplicationUser
+        {
+            UserName = AnaEmail,
+            Email = AnaEmail,
+            EmailConfirmed = true,
+            TwoFactorEnabled = true,
+        };
+        var created = await users.CreateAsync(user);
+        if (!created.Succeeded)
+        {
+            return Results.BadRequest(string.Join(' ', created.Errors.Select(error => error.Code)));
+        }
+
+        // Deja en la cookie el id del usuario. La firma de la passkey se comprueba en T08.
+        await signIn.MakePasskeyRequestOptionsAsync(user);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> CompletePasskeySignInAsync(SignInManager<ApplicationUser> signIn)
+    {
+        var result = await signIn.PasskeySignInAsync("{}");
+        return result.Succeeded
+            ? Results.NoContent()
+            : Results.BadRequest(result.ToString());
+    }
+
+    private static async Task<IResult> ChangeStampAsync(
+        HttpContext httpContext,
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn)
+    {
+        var user = await users.GetUserAsync(httpContext.User);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        // Igual que una página que cambia el sello y renueva la cookie actual (RS-22).
+        await users.UpdateSecurityStampAsync(user);
+        await signIn.RefreshSignInAsync(user);
+        return Results.NoContent();
+    }
+
+    private static IResult ReadSession(HttpContext httpContext)
+    {
+        if (httpContext.User.Identity?.IsAuthenticated != true)
+        {
+            return Results.Json(new SessionView(false, null, []));
+        }
+
+        var amr = httpContext.User.FindAll("amr").Select(claim => claim.Value).ToArray();
+        var authTime = httpContext.User.FindFirst("auth_time")?.Value;
+        return Results.Json(new SessionView(true, authTime, amr));
+    }
+}
+
+/// <summary>
+/// Sustituye al verificador de passkeys solo en la prueba, para que <c>PasskeySignInAsync</c>
+/// llegue a escribir los claims. No está registrado en la aplicación.
+/// </summary>
+public sealed class AcceptingPasskeyHandler(UserManager<ApplicationUser> users) : IPasskeyHandler<ApplicationUser>
+{
+    public Task<PasskeyCreationOptionsResult> MakeCreationOptionsAsync(PasskeyUserEntity userEntity, HttpContext httpContext) =>
+        throw new NotSupportedException();
+
+    public Task<PasskeyRequestOptionsResult> MakeRequestOptionsAsync(ApplicationUser? user, HttpContext httpContext) =>
+        Task.FromResult(new PasskeyRequestOptionsResult
+        {
+            RequestOptionsJson = "{}",
+            AssertionState = user?.Id,
+        });
+
+    public Task<PasskeyAttestationResult> PerformAttestationAsync(PasskeyAttestationContext context) =>
+        throw new NotSupportedException();
+
+    public async Task<PasskeyAssertionResult<ApplicationUser>> PerformAssertionAsync(PasskeyAssertionContext context)
+    {
+        var user = await users.FindByIdAsync(context.AssertionState!);
+        if (user is null)
+        {
+            return PasskeyAssertionResult.Fail<ApplicationUser>(new PasskeyException("No está el usuario de la prueba."));
+        }
+
+        var passkey = new UserPasskeyInfo(
+            credentialId: [1, 2, 3, 4],
+            publicKey: [5, 6, 7, 8],
+            createdAt: DateTimeOffset.UnixEpoch,
+            signCount: 1,
+            transports: [],
+            isUserVerified: true,
+            isBackupEligible: false,
+            isBackedUp: false,
+            attestationObject: [9],
+            clientDataJson: [10]);
+        return PasskeyAssertionResult.Success(passkey, user);
+    }
+}

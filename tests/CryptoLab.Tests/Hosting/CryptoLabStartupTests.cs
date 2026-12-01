@@ -55,6 +55,21 @@ public class CryptoLabStartupTests
             && message.Contains("100", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Ensure_SessionDurationNotPositive_RefusesAndLogsTheReason()
+    {
+        // RS-19: una inactividad de cero dejaría la cookie sin tope usable. No se arranca.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values["CryptoLab:SessionIdleMinutes"] = "0";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateApi(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.Contains(logs.Messages, message => message.Contains("tiempo positivo", StringComparison.Ordinal)
+            && message.Contains('0'));
+    }
+
     [Theory]
     [InlineData("Normal")]
     [InlineData("Demo")]

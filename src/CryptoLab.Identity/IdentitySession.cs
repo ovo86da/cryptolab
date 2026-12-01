@@ -1,0 +1,116 @@
+// Cookie de sesión del servidor de identidad: nombre __Host-, inactividad y tope desde auth_time.
+using CryptoLab.Common;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+
+namespace CryptoLab.Identity;
+
+/// <summary>Cookies y revisión del sello en el servidor de identidad (RS-19, RS-21, RS-22).</summary>
+public static class IdentitySession
+{
+    /// <summary>
+    /// Cookie de sesión. <c>__Host-</c> exige <c>Secure</c>, <c>Path=/</c> y que no haya <c>Domain</c>
+    /// (RFC 6265bis). En localhost las cookies no se separan por puerto (RS-21).
+    /// </summary>
+    public const string ApplicationCookieName = "__Host-cryptolab-idp";
+
+    /// <summary>Antiforgery del mismo componente, con el mismo prefijo (RS-21).</summary>
+    public const string AntiforgeryCookieName = "__Host-cryptolab-idp-af";
+
+    /// <summary>
+    /// Aplica los nombres, la inactividad deslizante, el tope desde <c>auth_time</c> y
+    /// <c>ValidationInterval = 0</c>.
+    /// </summary>
+    public static void Add(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // Las cookies intermedias también llevan el prefijo: si no, el flujo de passkey
+        // o de TOTP compartiría el nombre con otro proceso en localhost (RS-21).
+        foreach (var (scheme, name) in new (string Scheme, string Name)[]
+        {
+            (IdentityConstants.ApplicationScheme, ApplicationCookieName),
+            (IdentityConstants.ExternalScheme, "__Host-cryptolab-idp-ext"),
+            (IdentityConstants.TwoFactorUserIdScheme, "__Host-cryptolab-idp-2fa"),
+            (IdentityConstants.TwoFactorRememberMeScheme, "__Host-cryptolab-idp-2fa-remember"),
+        })
+        {
+            services.AddOptions<CookieAuthenticationOptions>(scheme)
+                .PostConfigure<TimeProvider>(ApplyHostPrefix(name));
+        }
+
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+            .PostConfigure<IOptions<CryptoLabOptions>, TimeProvider>(ApplySessionLifetime);
+
+        services.AddAntiforgery(options =>
+        {
+            options.Cookie.Name = AntiforgeryCookieName;
+            // HttpOnly: un script de la página no lee la cookie (OWASP Session Management, RS-21).
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.Path = "/";
+        });
+
+        services.AddOptions<SecurityStampValidatorOptions>()
+            .Configure<TimeProvider>(static (options, time) =>
+            {
+                // El valor de Identity es 30 minutos. Con cero, la petición siguiente a un
+                // cambio de sello ya no acepta la cookie vieja (RS-22).
+                options.ValidationInterval = TimeSpan.Zero;
+                options.TimeProvider = time;
+                options.OnRefreshingPrincipal = CryptoLabSignInManager.PreserveAuthenticationClaims;
+            });
+    }
+
+    private static Action<CookieAuthenticationOptions, TimeProvider> ApplyHostPrefix(string name) =>
+        (options, time) =>
+        {
+            options.Cookie.Name = name;
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.Path = "/";
+            options.TimeProvider = time;
+        };
+
+    private static void ApplySessionLifetime(
+        CookieAuthenticationOptions options,
+        IOptions<CryptoLabOptions> labOptions,
+        TimeProvider time)
+    {
+        var session = labOptions.Value;
+        options.SlidingExpiration = true;
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(session.SessionIdleMinutes);
+        options.TimeProvider = time;
+        options.Events.OnValidatePrincipal = RejectWhenAbsoluteLifetimeEnds;
+    }
+
+    /// <summary>
+    /// Rechaza la cookie cuando pasaron las horas de tope desde <c>auth_time</c>.
+    /// La expiración deslizante, sola, renovaría la sesión mientras hubiera actividad (RS-19).
+    /// </summary>
+    private static async Task RejectWhenAbsoluteLifetimeEnds(CookieValidatePrincipalContext context)
+    {
+        await SecurityStampValidator.ValidatePrincipalAsync(context);
+        if (context.Principal?.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        var services = context.HttpContext.RequestServices;
+        var time = services.GetRequiredService<TimeProvider>();
+        var session = services.GetRequiredService<IOptions<CryptoLabOptions>>().Value;
+        var authTime = CryptoLabSignInManager.ReadAuthTime(context.Principal);
+        var now = time.GetUtcNow().ToUnixTimeSeconds();
+        var limitSeconds = (long)TimeSpan.FromHours(session.SessionAbsoluteHours).TotalSeconds;
+
+        // Sin auth_time no hay tope que aplicar: la cookie no se acepta.
+        if (authTime is null || now - authTime.Value >= limitSeconds)
+        {
+            context.RejectPrincipal();
+            context.ShouldRenew = false;
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        }
+    }
+}

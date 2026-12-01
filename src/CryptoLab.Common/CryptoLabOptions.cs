@@ -24,6 +24,18 @@ public sealed class CryptoLabOptions
     public string Profile { get; set; } = "";
 
     /// <summary>
+    /// Minutos de inactividad de la sesión, con expiración deslizante. Pregunta 7 y RS-19: 15,
+    /// igual en el perfil de demostración. El tope que no se renueva es <see cref="SessionAbsoluteHours"/>.
+    /// </summary>
+    public int SessionIdleMinutes { get; set; }
+
+    /// <summary>
+    /// Horas máximas de la sesión desde <c>auth_time</c>. Pregunta 7 y RS-19: 8, igual en la
+    /// demostración. La actividad no alarga este tope.
+    /// </summary>
+    public int SessionAbsoluteHours { get; set; }
+
+    /// <summary>
     /// Carpeta de <c>master.key</c> y <c>pepper.key</c>. Vacía usa
     /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35).
     /// </summary>

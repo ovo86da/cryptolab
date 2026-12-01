@@ -60,6 +60,8 @@ internal static class CryptoLabConfiguration
         var values = new Dictionary<string, string?>
         {
             ["CryptoLab:Profile"] = "Demo",
+            ["CryptoLab:SessionIdleMinutes"] = "15",
+            ["CryptoLab:SessionAbsoluteHours"] = "8",
             ["CryptoLab:DailyLimitCents"] = "1000000",
             ["CryptoLab:ReauthenticationThresholdCents"] = "100000",
             ["CryptoLab:Balances:AnaCheckingCents"] = "1500000",

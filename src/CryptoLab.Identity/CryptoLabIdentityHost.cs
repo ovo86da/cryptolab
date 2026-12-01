@@ -1,7 +1,6 @@
 // Servidor de identidad de CryptoLab (ADR 0001). La plantilla es "blazor -au Individual"
-// de .NET 10, como en la POC 0001. La sesión, OpenIddict, las contraseñas, el TOTP y las
-// passkeys llegan de T04 a T08. Aquí se valida la configuración, se leen los .key y se
-// instala el manejador de errores y las cabeceras comunes (T03).
+// de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict, las
+// contraseñas, el TOTP y las passkeys llegan de T05 a T08.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -18,12 +17,23 @@ public static class CryptoLabIdentityHost
 {
     /// <summary>
     /// Arma la aplicación. <paramref name="configure"/> lo usan las pruebas para cambiar
-    /// la configuración antes de validar el arranque.
+    /// la configuración antes de validar el arranque. <paramref name="configureServices"/>
+    /// corre después de Identity: <c>AddSignInManager</c> vuelve a registrar con
+    /// <c>Add</c> (no <c>TryAdd</c>) el handler de passkeys y el validador del sello.
     /// </summary>
-    public static WebApplication Create(string[] args, Action<WebApplicationBuilder>? configure = null)
+    public static WebApplication Create(
+        string[] args,
+        Action<WebApplicationBuilder>? configure = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
+
+        // Las pruebas registran el suyo antes, en configure. El último registro es el que se usa.
+        if (!builder.Services.Any(descriptor => descriptor.ServiceType == typeof(TimeProvider)))
+        {
+            builder.Services.AddSingleton(TimeProvider.System);
+        }
 
         builder.AddCryptoLab(CryptoLabComponent.Identity);
 
@@ -52,10 +62,13 @@ public static class CryptoLabIdentityHost
                 options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            .AddSignInManager()
+            .AddSignInManager<CryptoLabSignInManager>()
             .AddDefaultTokenProviders();
 
+        IdentitySession.Add(builder.Services);
+
         builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
+        configureServices?.Invoke(builder.Services);
 
         // El orden respecto a AddIdentityCookies da igual: el repositorio en memoria se fija
         // en KeyManagementOptions y el de disco solo entra si XmlRepository sigue vacío (RS-57).

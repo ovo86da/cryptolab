@@ -75,6 +75,19 @@ public static class CryptoLabStartup
             errors.Add($"El perfil '{profile}' no es válido: CryptoLab solo arranca con Profile = Normal o Demo.");
         }
 
+        // La sesión no puede quedar infinita ni con un tope más corto que la inactividad:
+        // si no, la expiración deslizante de 15 minutos duraría más que las 8 horas de RS-19.
+        if (options.SessionIdleMinutes <= 0 || options.SessionAbsoluteHours <= 0)
+        {
+            errors.Add(
+                $"La sesión debe durar un tiempo positivo: inactividad {options.SessionIdleMinutes} minutos, tope {options.SessionAbsoluteHours} horas.");
+        }
+        else if (TimeSpan.FromHours(options.SessionAbsoluteHours) <= TimeSpan.FromMinutes(options.SessionIdleMinutes))
+        {
+            errors.Add(
+                $"El tope de la sesión ({options.SessionAbsoluteHours} horas) no supera la inactividad ({options.SessionIdleMinutes} minutos).");
+        }
+
         // El límite diario tiene que dejar margen por encima del umbral: si cupiera una
         // transferencia que ya obliga a reautenticarse y el diario la rechazara antes,
         // la demostración de USD 2.000 no se podría hacer (RNF-13, RS-27, RF-29).
