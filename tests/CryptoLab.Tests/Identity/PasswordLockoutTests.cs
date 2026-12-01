@@ -283,7 +283,12 @@ public class PasswordLockoutTests
         clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
         AssertNotLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
         var entered = await client.PostRecoveryCodeAsync(host.BaseUri, code);
-        AssertNotLockedOut(entered);
+        Assert.Equal(HttpStatusCode.Redirect, entered.StatusCode);
+        var enteredLocation = entered.Headers.Location;
+        Assert.NotNull(enteredLocation);
+        var enteredPath = enteredLocation.IsAbsoluteUri ? enteredLocation.AbsolutePath : enteredLocation.OriginalString;
+        Assert.Equal("/", enteredPath);
+        Assert.Equal(0, (await host.ReloadAsync(email)).LockoutCount);
     }
 
     [Fact]
