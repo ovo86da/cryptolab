@@ -95,6 +95,8 @@ public sealed class ReplayResistantTotpProvider : IUserTwoFactorTokenProvider<Ap
 
     private static bool SameCode(int expected, int provided)
     {
+        // Tiempo constante: comparar dígito a dígito delataría cuántos coinciden
+        // (CryptographicOperations.FixedTimeEquals; OWASP Authentication Cheat Sheet).
         Span<byte> left = stackalloc byte[4];
         Span<byte> right = stackalloc byte[4];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(left, expected);

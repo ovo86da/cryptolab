@@ -1,5 +1,6 @@
-// Redirecciones de las páginas de cuenta. La cookie de mensaje usa __Host- para no
-// mezclarse con otro componente en localhost (RS-21).
+// Redirecciones de las páginas de cuenta. ReturnUrl solo sigue una ruta de este sitio
+// (T-29, US-01 ❌10). La cookie de mensaje usa __Host- para no mezclarse con otro
+// componente en localhost (RS-21).
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
 using CryptoLab.Identity.Data;
@@ -43,8 +44,9 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     /// <summary>
     /// La plantilla aceptaba <c>/\host</c> (T-29). Una absoluta de otro origen se descarta;
-    /// una de este host se queda en su ruta. El esquema se exige porque, en Unix,
-    /// <c>Uri.TryCreate("/auth", Absolute)</c> devuelve <c>file:///auth</c> (US-01 ❌10).
+    /// una de este host se queda en su ruta. Una ruta que empieza por <c>/</c> se normaliza
+    /// antes: en Unix, <c>Uri.TryCreate("/foo?next=https://x", Absolute)</c> da
+    /// <c>file:///…</c> y se perdería la vuelta (US-01 ❌10).
     /// </summary>
     private string ToLocalTarget(string? uri)
     {
@@ -53,7 +55,11 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
             return "";
         }
 
-        // TryCreate("/auth", Absolute) acepta file:///auth en Unix. Sin esquema, es una ruta.
+        if (uri[0] == '/')
+        {
+            return LocalReturnUrl.Normalize(uri);
+        }
+
         if (uri.Contains("://", StringComparison.Ordinal)
             && Uri.TryCreate(uri, UriKind.Absolute, out var absolute))
         {

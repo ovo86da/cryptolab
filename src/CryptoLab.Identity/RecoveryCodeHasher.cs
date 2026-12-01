@@ -7,9 +7,10 @@ namespace CryptoLab.Identity;
 /// <summary>HMAC-SHA256 de un código de recuperación, con sal y la clave de datos del TOTP.</summary>
 /// <remarks>
 /// NIST SP 800-63B-4 pide guardar los códigos de un solo uso con hash. Identity los guarda
-/// en claro, separados por punto y coma. La clave de datos entra en el HMAC para que la
-/// base, sola, no entregue un segundo factor (el "sin verse" de RS-09). La sal impide
-/// reutilizar un hash entre códigos. El prefijo lleva la versión de la clave de datos.
+/// en claro, separados por punto y coma. La clave del HMAC sale por HKDF de la clave de
+/// datos del TOTP, no es la misma que abre el sobre AES-GCM de la semilla (RFC 5869).
+/// Así un hash de la base no sirve para descifrar la semilla. La sal impide reutilizar
+/// un hash entre códigos. El prefijo lleva la versión de la clave de datos.
 /// </remarks>
 public static class RecoveryCodeHasher
 {
@@ -56,6 +57,14 @@ public static class RecoveryCodeHasher
         var message = new byte[salt.Length + body.Length];
         salt.CopyTo(message, 0);
         body.CopyTo(message, salt.Length);
-        return HMACSHA256.HashData(dataKey, message);
+        return HMACSHA256.HashData(MacKey(dataKey), message);
     }
+
+    /// <summary>Subclave del HMAC. No es la clave AES-GCM de la semilla.</summary>
+    private static byte[] MacKey(byte[] dataKey) =>
+        HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            dataKey,
+            outputLength: 32,
+            info: Encoding.UTF8.GetBytes("CryptoLab.RecoveryCode|1"));
 }

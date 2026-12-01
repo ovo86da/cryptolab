@@ -66,6 +66,26 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             : null;
     }
 
+    /// <summary>
+    /// El navegador nunca queda "recordado". Una cookie de ese esquema abriría sesión solo con la contraseña.
+    /// </summary>
+    /// <remarks>
+    /// Protege RF-07. Identity, en <c>PasswordSignInAsync</c>, si
+    /// <c>IsTwoFactorClientRememberedAsync</c> es verdadero firma la cookie de aplicación
+    /// sin pedir el TOTP. Devolver falso también anula una cookie
+    /// <c>__Host-cryptolab-idp-2fa-remember</c> emitida antes (US-01 ❌3).
+    /// </remarks>
+    public override Task<bool> IsTwoFactorClientRememberedAsync(ApplicationUser user) =>
+        Task.FromResult(false);
+
+    /// <summary>Valida el TOTP sin dejar la cookie que se salta el segundo factor.</summary>
+    /// <remarks>El parámetro <paramref name="rememberClient"/> se ignora: la página ya no lo ofrece (RF-07).</remarks>
+    public override Task<SignInResult> TwoFactorAuthenticatorSignInAsync(
+        string code,
+        bool isPersistent,
+        bool rememberClient) =>
+        base.TwoFactorAuthenticatorSignInAsync(code, isPersistent, rememberClient: false);
+
     /// <inheritdoc />
     public override async Task<SignInResult> PasswordSignInAsync(
         ApplicationUser user,
