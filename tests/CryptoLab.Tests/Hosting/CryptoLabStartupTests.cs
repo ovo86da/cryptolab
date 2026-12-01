@@ -225,6 +225,8 @@ public class CryptoLabStartupTests
         var pepper = LabKeySamples.NewKey();
         LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, master);
         LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, pepper);
+        var secret = LabKeySamples.NewKey();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.WebClientSecretFileName, secret);
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -238,6 +240,8 @@ public class CryptoLabStartupTests
         var log = string.Join('\n', logs.Messages);
         Assert.DoesNotContain(Convert.ToHexString(master), log, StringComparison.Ordinal);
         Assert.DoesNotContain(Convert.ToHexString(pepper), log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(secret), log, StringComparison.Ordinal);
+        Assert.DoesNotContain(keys.WebClientSecret, log, StringComparison.Ordinal);
     }
 
     private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>

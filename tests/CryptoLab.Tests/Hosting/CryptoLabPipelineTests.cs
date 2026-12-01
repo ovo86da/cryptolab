@@ -212,6 +212,7 @@ public class CryptoLabPipelineTests
         var temp = new Tool.TempDirectory();
         LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
         LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.WebClientSecretFileName, LabKeySamples.NewKey());
         return temp;
     }
 

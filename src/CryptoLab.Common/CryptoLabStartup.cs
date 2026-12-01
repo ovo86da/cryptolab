@@ -20,6 +20,12 @@ public static class CryptoLabStartup
     public const string PepperKeyFileName = "pepper.key";
 
     /// <summary>
+    /// Secreto del cliente confidencial de la web. Lo crea <c>keys init</c>, igual que los
+    /// <c>.key</c>, y no va en Git (RS-58).
+    /// </summary>
+    public const string WebClientSecretFileName = "web-client.secret";
+
+    /// <summary>
     /// Tamaño de cada clave, el mismo que escribe <c>keys init</c>: 32 bytes en base64url (AES-256, T02).
     /// </summary>
     public const int KeySizeBytes = 32;
@@ -122,14 +128,32 @@ public static class CryptoLabStartup
         var directory = string.IsNullOrWhiteSpace(options.KeysPath) ? DefaultKeysPath() : options.KeysPath;
         var masterPath = Path.Combine(directory, MasterKeyFileName);
         var pepperPath = Path.Combine(directory, PepperKeyFileName);
+        var secretPath = Path.Combine(directory, WebClientSecretFileName);
         var masterOk = TryReadKey(masterPath, errors, out var master);
         var pepperOk = TryReadKey(pepperPath, errors, out var pepper);
-        if (!masterOk || !pepperOk)
+        var secretOk = TryReadSecret(secretPath, errors, out var secret);
+        if (!masterOk || !pepperOk || !secretOk)
         {
             return null;
         }
 
-        return new LabKeys(master, pepper);
+        return new LabKeys(master, pepper, secret);
+    }
+
+    /// <summary>
+    /// El secreto del cliente es el texto del archivo (base64url de 32 bytes). OpenIddict
+    /// hashea ese texto; la web lee el mismo archivo, así que no se reescribe (RS-58).
+    /// </summary>
+    private static bool TryReadSecret(string path, List<string> errors, out string secret)
+    {
+        secret = "";
+        if (!TryReadKey(path, errors, out _))
+        {
+            return false;
+        }
+
+        secret = File.ReadAllText(path).Trim();
+        return true;
     }
 
     private static bool TryReadKey(string path, List<string> errors, out byte[] key)
