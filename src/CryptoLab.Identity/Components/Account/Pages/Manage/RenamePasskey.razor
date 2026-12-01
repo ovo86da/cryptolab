@@ -77,15 +77,7 @@
 
     private async Task Rename()
     {
-        if (Input.Name.Length > PasskeyOptions.MaxPasskeyNameLength)
-        {
-            RedirectManager.RedirectToWithStatus(
-                "Account/Manage/Passkeys",
-                $"Error: el nombre no puede pasar de {PasskeyOptions.MaxPasskeyNameLength} caracteres.",
-                HttpContext);
-            return;
-        }
-
+        // [StringLength] ya rechazó un nombre más largo: OnValidSubmit no llega aquí.
         passkey!.Name = Input.Name;
         var result = await UserManager.AddOrUpdatePasskeyAsync(user!, passkey);
         if (!result.Succeeded)

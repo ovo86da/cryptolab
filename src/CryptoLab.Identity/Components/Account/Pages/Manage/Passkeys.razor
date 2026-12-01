@@ -5,6 +5,7 @@
 @using CryptoLab.Identity.Data
 @using Microsoft.AspNetCore.Identity
 @using System.Buffers.Text
+@using System.Globalization
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
@@ -31,6 +32,8 @@
                     <tr>
                         @* Sin MarkupString: un nombre con script no se ejecuta (US-03 ❌9, RS-13). *@
                         <td>@(passkey.Name ?? "Passkey sin nombre")</td>
+                        @* RF-10: la lista muestra la fecha de creación, en UTC. *@
+                        <td>Creada el @passkey.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                         <td>
                             <button type="submit" name="Action" value="rename|@credentialId" class="btn btn-primary" title="Cambiar el nombre de esta passkey">Cambiar nombre</button>
                             <button type="submit" name="Action" value="delete|@credentialId" class="btn btn-danger" title="Quitar esta passkey de la cuenta">Eliminar</button>

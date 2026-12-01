@@ -6,6 +6,7 @@ using System.Security.Claims;
 using CryptoLab.Identity.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace CryptoLab.Identity;
@@ -152,11 +153,13 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         {
             return await base.PasskeySignInAsync(credentialJson);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception)
+            when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
         {
-            // Sin la cookie del challenge no hay ceremonia. Identity lanza, en vez de devolver
-            // un fallo, cuando nadie llamó a MakePasskeyRequestOptionsAsync en esta cookie
-            // (PerformPasskeyAssertionAsync). Un replay sin esa cookie no abre sesión (US-02 ❌4, RS-12).
+            // Solo falta la cookie del challenge: Identity lanza en vez de devolver un fallo
+            // (PerformPasskeyAssertionAsync). Otra InvalidOperationException sigue subiendo.
+            // El mensaje no lleva la credencial ni la cookie (RS-39, US-02 ❌4).
+            Logger.LogWarning("Inicio con passkey rechazado: no hay ceremonia en curso.");
             return SignInResult.Failed;
         }
         finally

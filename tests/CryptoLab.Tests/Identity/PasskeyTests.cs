@@ -1,5 +1,6 @@
 // Passkeys: UV, origin fijo, firma, replay y gestión (T08).
 using System.Buffers.Text;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -60,9 +61,12 @@ public class PasskeyTests
         lab.Client.ReplaceCookies(new Dictionary<string, string>());
         var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
         var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: false);
-        var result = await lab.AssertAsync(credential, originHeader: null);
+        var result = await lab.ReadAssertionAsync(credential);
 
         Assert.False(result.Succeeded);
+        Assert.Equal(
+            "User verification is required, but the authenticator data flags did not have the 'UserVerified' flag.",
+            result.Detail);
         Assert.False(await lab.IsAuthenticatedAsync());
     }
 
@@ -89,9 +93,9 @@ public class PasskeyTests
     [Fact]
     public async Task PasskeySignIn_WhenTheAssertionWasAlreadyUsed_IsRejected()
     {
-        // US-02 ❌4: la misma respuesta, otra vez, ya sin la cookie del challenge.
-        // Identity la borra al leerla (RetrievePasskeyAuthenticationInfoAsync). Sin ella
-        // no hay ceremonia y no hay sesión.
+        // US-02 ❌4: la misma respuesta, otra vez, por /Account/Login y sin la cookie del
+        // challenge. Identity la borra al leerla. Sin el catch de PasskeySignInAsync el
+        // formulario responde 500 y esta prueba falla.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
         using var authenticator = VirtualAuthenticator.Create();
@@ -100,12 +104,17 @@ public class PasskeyTests
 
         var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
         var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
-        var first = await lab.AssertAsync(credential, originHeader: null);
-        Assert.True(first.Succeeded);
+        var first = await lab.PostLoginAsync(credential);
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
 
+        // El reenvío va por el formulario real, sin la cookie del challenge. /tests/passkey-assert
+        // tragaba la excepción y la prueba pasaba aunque se quitara el catch de PasskeySignInAsync.
         lab.Client.ReplaceCookies(new Dictionary<string, string>());
-        var replay = await lab.AssertAsync(credential, originHeader: null);
-        Assert.False(replay.Succeeded);
+        var replay = await lab.PostLoginAsync(credential);
+        var html = await replay.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Contains("Error: Invalid login attempt.", html, StringComparison.Ordinal);
+        Assert.False(await lab.IsAuthenticatedAsync());
     }
 
     [Fact]
@@ -151,9 +160,10 @@ public class PasskeyTests
             PasskeyOptions.RelyingPartyOrigin,
             userVerified: true,
             tamperSignature: true);
-        var result = await lab.AssertAsync(credential, originHeader: null);
+        var result = await lab.ReadAssertionAsync(credential);
 
         Assert.False(result.Succeeded);
+        Assert.Equal("The assertion signature was invalid.", result.Detail);
         Assert.False(await lab.IsAuthenticatedAsync());
     }
 
@@ -224,11 +234,14 @@ public class PasskeyTests
         var html = await lab.PasskeysHtmlAsync();
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>alert(1)</script>", html, StringComparison.Ordinal);
+        var created = (await lab.PasskeysAsync("ana@cryptolab.test")).Single().CreatedAt.UtcDateTime
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Contains("Creada el " + created, html, StringComparison.Ordinal);
 
         var tooLong = new string('a', PasskeyOptions.MaxPasskeyNameLength + 1);
         var rejected = await lab.RenameAsync(authenticator, tooLong);
         var rejectedHtml = await rejected.Content.ReadAsStringAsync();
-        Assert.Contains("200", rejectedHtml, StringComparison.Ordinal);
+        Assert.Contains("El nombre no puede pasar de 200 caracteres.", rejectedHtml, StringComparison.Ordinal);
         var stored = await lab.PasskeysAsync("ana@cryptolab.test");
         Assert.Equal(Script, Assert.Single(stored).Name);
     }
@@ -340,6 +353,20 @@ internal sealed class PasskeyLab : IAsyncDisposable
         return location.Contains("RenamePasskey", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Lee el fallo de <c>PerformPasskeyAssertionAsync</c>, sin abrir sesión.
+    /// El mensaje es el de Identity (POC 0001, comprobación 5, y la firma de US-02 ❌7).
+    /// </summary>
+    public async Task<AssertionView> ReadAssertionAsync(string credentialJson)
+    {
+        using var body = new StringContent(credentialJson, Encoding.UTF8, "application/json");
+        var response = await Client.PostAsync(new Uri(Host.BaseUri, "/tests/passkey-assertion"), body);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, json);
+        return JsonSerializer.Deserialize<AssertionView>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? new AssertionView(false, json);
+    }
+
     public async Task<AssertionView> AssertAsync(string credentialJson, string? originHeader)
     {
         using var body = new StringContent(credentialJson, Encoding.UTF8, "application/json");
@@ -449,6 +476,14 @@ internal sealed class PasskeyLab : IAsyncDisposable
 
             await signIn.SignInAsync(user, isPersistent: false);
             return Results.NoContent();
+        }).DisableAntiforgery();
+
+        app.MapPost("/tests/passkey-assertion", async (HttpContext http, SignInManager<ApplicationUser> signIn) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var credential = await reader.ReadToEndAsync();
+            var result = await signIn.PerformPasskeyAssertionAsync(credential);
+            return Results.Json(new AssertionView(result.Succeeded, result.Failure?.Message ?? ""));
         }).DisableAntiforgery();
 
         app.MapPost("/tests/passkey-assert", async (HttpContext http, SignInManager<ApplicationUser> signIn) =>

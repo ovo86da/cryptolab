@@ -8,33 +8,47 @@ test('el navegador bloquea la passkey si el autenticador no verificó al usuario
   // La página solo avisa al servidor si el autenticador devolvió una al pedirla.
   // El origin es localhost: en una IP la ceremonia fallaría por el RP ID (❌6), no por UV.
   const received: string[] = [];
-  const port = await serve(page, 'localhost', received, ceremonyPage('localhost'));
+  const port = await serve(page, 'localhost', received, ceremonyPage());
   await page.goto(`http://localhost:${port}/`);
   const authenticator = await addAuthenticator(page, true);
 
-  const registered = await page.evaluate(createPasskey);
+  const registered = await page.evaluate(createPasskeyForRp, 'localhost');
   expect(registered.ok, registered.message).toBe(true);
 
   await authenticator.setVerified(false);
-  const blocked = await page.evaluate(requestPasskey);
+  const blocked = await page.evaluate(requestPasskeyForRp, 'localhost');
   expect(blocked.ok).toBe(false);
   expect(blocked.name).toBe('NotAllowedError');
   expect(received).toEqual([]);
 });
 
-test('el navegador no ofrece la passkey en una página servida por una IP', async ({ page }) => {
-  // US-02 ❌6. El RP ID no puede ser una dirección IP, así que la ceremonia ni empieza.
+test('el navegador no ofrece la passkey de localhost en una página servida por una IP', async ({ page }) => {
+  // US-02 ❌6. La credencial se registra en localhost, con este autenticador virtual.
+  // Después se pide (credentials.get) con rpId localhost desde una página en la IP.
+  // El navegador no la ofrece: una IP no es un dominio del RP ID.
+  //
+  // El caso dice https://127.0.0.1. Aquí la página va por http://127.0.0.1: el servidor
+  // de la prueba es el de Node y no tiene certificado. El de desarrollo de .NET nombra
+  // a localhost, no a la IP, y Playwright no ignora errores de TLS, así que https fallaría
+  // antes de la ceremonia. Chromium trata http://127.0.0.1 como contexto seguro, y el
+  // rechazo depende del origin frente al RP ID, no del esquema.
   const received: string[] = [];
-  const port = await serve(page, '127.0.0.1', received, ceremonyPage('127.0.0.1'));
-  await page.goto(`http://127.0.0.1:${port}/`);
+  const localhostPort = await serve(page, 'localhost', [], ceremonyPage());
+  await page.goto(`http://localhost:${localhostPort}/`);
   await addAuthenticator(page, true);
+  const registered = await page.evaluate(createPasskeyForRp, 'localhost');
+  expect(registered.ok, registered.message).toBe(true);
 
-  const explicit = await page.evaluate(createPasskey);
-  expect(explicit.ok).toBe(false);
-  expect(explicit.name === 'SecurityError' || explicit.name === 'NotAllowedError').toBe(true);
+  const ipPort = await serve(page, '127.0.0.1', received, ceremonyPage());
+  await page.goto(`http://127.0.0.1:${ipPort}/`);
+  const blocked = await page.evaluate(requestPasskeyForRp, 'localhost');
+  expect(blocked.ok, blocked.message).toBe(false);
+  expect(blocked.name).toBe('SecurityError');
+  expect(received).toEqual([]);
 
-  const implicit = await page.evaluate(createPasskeyWithoutRpId);
-  expect(implicit.ok).toBe(false);
+  // Complemento: crear con el RP ID puesto en la IP tampoco arranca.
+  const createdOnIp = await page.evaluate(createPasskeyForRp, '127.0.0.1');
+  expect(createdOnIp.ok).toBe(false);
   expect(received).toEqual([]);
 });
 
@@ -82,17 +96,14 @@ function serve(page: Page, host: string, received: string[], html: string): Prom
   });
 }
 
-function ceremonyPage(rpId: string): string {
+function ceremonyPage(): string {
   return `<!DOCTYPE html>
 <html lang="es">
-<body>
-<p id="rp">${rpId}</p>
-</body>
+<body><p>Ceremonia de passkey</p></body>
 </html>`;
 }
 
-async function createPasskey(): Promise<CeremonyResult> {
-  const rpId = document.getElementById('rp')?.textContent ?? '';
+async function createPasskeyForRp(rpId: string): Promise<CeremonyResult> {
   try {
     const credential = await navigator.credentials.create({
       publicKey: {
@@ -111,27 +122,7 @@ async function createPasskey(): Promise<CeremonyResult> {
   }
 }
 
-async function createPasskeyWithoutRpId(): Promise<CeremonyResult> {
-  try {
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        rp: { name: 'CryptoLab' },
-        user: { id: new Uint8Array([1, 2, 3, 4]), name: 'ana', displayName: 'Ana' },
-        challenge: crypto.getRandomValues(new Uint8Array(32)),
-        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-        authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
-        attestation: 'none',
-      },
-    });
-    return { ok: credential !== null, name: '', message: '' };
-  } catch (error) {
-    const named = error as { name?: string; message?: string };
-    return { ok: false, name: named.name ?? '', message: named.message ?? '' };
-  }
-}
-
-async function requestPasskey(): Promise<CeremonyResult> {
-  const rpId = document.getElementById('rp')?.textContent ?? '';
+async function requestPasskeyForRp(rpId: string): Promise<CeremonyResult> {
   try {
     const credential = await navigator.credentials.get({
       publicKey: {
