@@ -16,7 +16,9 @@ public sealed class PepperKeyRing
 {
     private readonly Dictionary<int, byte[]> _keys;
 
-    /// <summary>Crea el anillo. <paramref name="keys"/> no se copia: el llamador no debe modificarlo.</summary>
+    /// <summary>
+    /// Crea el anillo. El diccionario se copia; los arreglos de bytes de cada versión no.
+    /// </summary>
     public PepperKeyRing(int currentVersion, IReadOnlyDictionary<int, byte[]> keys)
     {
         CurrentVersion = currentVersion;
