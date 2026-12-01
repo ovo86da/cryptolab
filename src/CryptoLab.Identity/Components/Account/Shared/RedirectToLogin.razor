@@ -1,8 +1,26 @@
-﻿@inject NavigationManager NavigationManager
+﻿@* Sin sesión, una página protegida vuelve al TOTP o a la activación, no al inicio a medias (T07). *@
+@inject NavigationManager NavigationManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IHttpContextAccessor HttpContextAccessor
+@using Microsoft.AspNetCore.Identity
+@using CryptoLab.Identity.Data
 
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        NavigationManager.NavigateTo($"Account/Login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}", forceLoad: true);
+        var http = HttpContextAccessor.HttpContext
+            ?? throw new InvalidOperationException("No está el HttpContext de la redirección.");
+        var relative = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        if (!relative.StartsWith('/'))
+        {
+            relative = "/" + relative;
+        }
+
+        var returnUrl = LocalReturnUrl.Normalize(relative);
+        var page = await TotpEnrollment.PendingPageAsync(http, SignInManager);
+        var target = NavigationManager.GetUriWithQueryParameters(
+            page.TrimStart('/'),
+            new Dictionary<string, object?> { ["ReturnUrl"] = returnUrl });
+        NavigationManager.NavigateTo(target, forceLoad: true);
     }
 }

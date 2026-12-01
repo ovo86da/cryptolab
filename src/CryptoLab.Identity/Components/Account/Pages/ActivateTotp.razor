@@ -1,0 +1,147 @@
+@* Activación obligatoria del TOTP. La contraseña ya se aceptó, pero todavía no hay sesión (T07, RF-12). *@
+@page "/Account/ActivateTotp"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using CryptoLab.Identity.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<ActivateTotp> Logger
+
+<PageTitle>Activar la app autenticadora</PageTitle>
+
+@if (recoveryCodes is not null)
+{
+    <ShowRecoveryCodes RecoveryCodes="recoveryCodes" StatusMessage="@message" />
+}
+else if (user is not null)
+{
+    <StatusMessage Message="@message" />
+    <h1>Activa la app autenticadora</h1>
+    <p>La contraseña sola no entra. Escanea el código o pega la clave, y confirma con un código de la app.</p>
+    <p>Clave: <kbd id="totp-key">@sharedKey</kbd></p>
+    <div role="img" aria-label="Código QR de la clave TOTP">@((MarkupString)qrSvg)</div>
+    <EditForm Model="Input" FormName="activate-totp" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" role="alert" />
+        <div class="form-floating mb-3">
+            <InputText @bind-Value="Input.Code" id="Input.Code" class="form-control" autocomplete="off" />
+            <label for="Input.Code" class="form-label">Código</label>
+            <ValidationMessage For="() => Input.Code" class="text-danger" />
+        </div>
+        <button type="submit" class="w-100 btn btn-lg btn-primary">Activar</button>
+    </EditForm>
+}
+
+@code {
+    private string? message;
+    private ApplicationUser? user;
+    private string? sharedKey;
+    private string qrSvg = "";
+    private string[]? recoveryCodes;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private string SafeReturnUrl => LocalReturnUrl.Normalize(ReturnUrl);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        // La clave, el QR y los códigos no deben quedar en la caché (RS-08).
+        HttpContext.Response.Headers.CacheControl = "no-store";
+
+        user = await TotpEnrollment.FindUserAsync(HttpContext, UserManager);
+        if (user is null)
+        {
+            // Ya activó, o no pasó por la contraseña. No se vuelven a mostrar los códigos (US-24 ❌8).
+            if (UserManager.GetUserId(HttpContext.User) is not null)
+            {
+                RedirectManager.RedirectTo(SafeReturnUrl);
+            }
+            else
+            {
+                RedirectManager.RedirectTo("Account/Login", new() { ["returnUrl"] = SafeReturnUrl });
+            }
+
+            return;
+        }
+
+        await LoadSharedKeyAsync(user);
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+            return;
+        }
+
+        if (await UserManager.IsLockedOutAsync(user))
+        {
+            RedirectManager.RedirectTo("Account/Lockout");
+            return;
+        }
+
+        var verificationCode = Input.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
+        var valid = await UserManager.VerifyTwoFactorTokenAsync(
+            user, UserManager.Options.Tokens.AuthenticatorTokenProvider, verificationCode);
+        if (!valid)
+        {
+            // No pasa por TwoFactorAuthenticatorSignInAsync. El fallo tiene que contar igual
+            // (nota de T06, US-24 ❌5, RS-04).
+            var failure = await ((CryptoLabSignInManager)SignInManager).RecordTotpFailureAsync(user);
+            if (failure.IsLockedOut)
+            {
+                RedirectManager.RedirectTo("Account/Lockout");
+                return;
+            }
+
+            message = "Error: El código no es válido.";
+            return;
+        }
+
+        await UserManager.SetTwoFactorEnabledAsync(user, true);
+        var codes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TotpEnrollment.RecoveryCodeCount);
+        // El sello cambió al activar. La sesión se abre ahora, con el sello nuevo: no había
+        // cookie que renovar (POC S4 aplica a quien ya estaba dentro, en EnableAuthenticator).
+        await ((CryptoLabSignInManager)SignInManager).FinishPasswordAndTotpSignInAsync(user);
+        var userId = await UserManager.GetUserIdAsync(user);
+        Logger.LogInformation("User with ID '{UserId}' enabled TOTP.", userId);
+        message = "La app autenticadora quedó activa. Guarda estos códigos: no se vuelven a mostrar.";
+        recoveryCodes = codes?.ToArray() ?? [];
+    }
+
+    private async Task LoadSharedKeyAsync(ApplicationUser account)
+    {
+        var unformattedKey = await UserManager.GetAuthenticatorKeyAsync(account);
+        if (string.IsNullOrEmpty(unformattedKey))
+        {
+            // Todavía no hay sesión: el cambio de sello no deja una cookie vieja que renovar.
+            await UserManager.ResetAuthenticatorKeyAsync(account);
+            unformattedKey = await UserManager.GetAuthenticatorKeyAsync(account);
+        }
+
+        sharedKey = TotpQr.FormatKey(unformattedKey!);
+        var email = await UserManager.GetEmailAsync(account);
+        qrSvg = TotpQr.Svg(TotpQr.AuthenticatorUri(email!, unformattedKey!));
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [StringLength(7, ErrorMessage = "El {0} debe tener entre {2} y {1} caracteres.", MinimumLength = 6)]
+        [DataType(DataType.Text)]
+        [Display(Name = "Código")]
+        public string Code { get; set; } = "";
+    }
+}

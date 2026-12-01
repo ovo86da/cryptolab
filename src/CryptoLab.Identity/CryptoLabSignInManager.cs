@@ -1,5 +1,5 @@
-// Inicio de sesión del servidor de identidad: amr de la passkey y auth_time en la cookie.
-// Cubre el momento del inicio (T04). La reautenticación y los tokens llegan en T05 y T09.
+// Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
+// La reautenticación llega en T09. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 using System.Globalization;
 using System.Security.Claims;
 using CryptoLab.Identity.Data;
@@ -65,6 +65,58 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             ? unix
             : null;
     }
+
+    /// <inheritdoc />
+    public override async Task<SignInResult> PasswordSignInAsync(
+        ApplicationUser user,
+        string password,
+        bool isPersistent,
+        bool lockoutOnFailure)
+    {
+        if (await UserManager.GetTwoFactorEnabledAsync(user))
+        {
+            return await base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
+        }
+
+        // Sin TOTP la contraseña no abre sesión (RF-07, RF-12). CheckPasswordSignInAsync
+        // reinicia el bloqueo cuando el segundo factor no está activo; aquí no, porque
+        // acertar la contraseña todavía no es un inicio (pregunta 6, nota de T06).
+        var blocked = await PreSignInCheck(user);
+        if (blocked is not null)
+        {
+            return blocked;
+        }
+
+        if (!await UserManager.CheckPasswordAsync(user, password))
+        {
+            return await CountFailureAsync(user, lockoutOnFailure);
+        }
+
+        await TotpEnrollment.SignInAsync(Context, await UserManager.GetUserIdAsync(user));
+        return CryptoLabSignInResult.EnrollmentRequired;
+    }
+
+    /// <summary>
+    /// Cierra la activación: reinicia la escala de bloqueo y abre la sesión con <c>amr = mfa</c>.
+    /// El sello ya cambió en esta petición; la cookie sale después, así que no hace falta
+    /// <see cref="RefreshSignInAsync"/> (a diferencia de la página de gestión, POC S4).
+    /// </summary>
+    public async Task FinishPasswordAndTotpSignInAsync(ApplicationUser user)
+    {
+        await Context.SignOutAsync(TotpEnrollment.Scheme);
+        await ResetLockout(user);
+        await SignInWithClaimsAsync(
+            user,
+            new AuthenticationProperties(),
+            [new Claim(AmrClaim, "mfa")]);
+    }
+
+    /// <summary>
+    /// Un código TOTP inválido en la activación. El inicio de sesión ya suma en
+    /// <c>TwoFactorAuthenticatorSignInAsync</c>; esta vía no pasa por ahí (nota de T06, US-24 ❌5).
+    /// </summary>
+    public async Task<SignInResult> RecordTotpFailureAsync(ApplicationUser user) =>
+        await CountFailureAsync(user, lockoutOnFailure: true);
 
     /// <inheritdoc />
     public override async Task<SignInResult> PasskeySignInAsync(string credentialJson)
@@ -201,6 +253,22 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         }
 
         return Task.CompletedTask;
+    }
+
+    private async Task<SignInResult> CountFailureAsync(ApplicationUser user, bool lockoutOnFailure)
+    {
+        if (!lockoutOnFailure)
+        {
+            return SignInResult.Failed;
+        }
+
+        var increment = await UserManager.AccessFailedAsync(user);
+        if (!increment.Succeeded || await IsLockedOut(user))
+        {
+            return increment.Succeeded ? await LockedOut(user) : SignInResult.Failed;
+        }
+
+        return SignInResult.Failed;
     }
 
     private static List<Claim> CopyAuthenticationClaims(ClaimsPrincipal? principal) =>

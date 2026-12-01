@@ -124,7 +124,14 @@
             result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
         }
 
-        if (result.Succeeded)
+        if (result is CryptoLabSignInResult { RequiresTotpEnrollment: true })
+        {
+            // La contraseña sola no deja sesión: dora (y quien no activó el TOTP) va a la activación (RF-12).
+            RedirectManager.RedirectTo(
+                "Account/ActivateTotp",
+                new() { ["returnUrl"] = ReturnUrl });
+        }
+        else if (result.Succeeded)
         {
             Logger.LogInformation("User logged in.");
             RedirectManager.RedirectTo(ReturnUrl);

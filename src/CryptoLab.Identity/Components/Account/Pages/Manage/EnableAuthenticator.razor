@@ -1,17 +1,13 @@
-﻿@* Activación del TOTP de la plantilla. Al generar la clave y al activarlo cambia el sello;
-   esta página renueva la cookie para no cerrar la sesión actual (RS-22, T04). *@
+﻿@* Activación del TOTP desde la cuenta. El QR es SVG del servidor. Al cambiar el sello se
+   renueva la cookie (RS-22, POC S4). Un código inválido cuenta para el bloqueo (T07). *@
 @page "/Account/Manage/EnableAuthenticator"
 
 @using System.ComponentModel.DataAnnotations
-@using System.Globalization
-@using System.Text
-@using System.Text.Encodings.Web
 @using Microsoft.AspNetCore.Identity
 @using CryptoLab.Identity.Data
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
-@inject UrlEncoder UrlEncoder
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<EnableAuthenticator> Logger
 
@@ -39,10 +35,9 @@ else
                 </p>
             </li>
             <li>
-                <p>Scan the QR Code or enter this key <kbd>@sharedKey</kbd> into your two factor authenticator app. Spaces and casing do not matter.</p>
-                <div class="alert alert-info">Learn how to <a href="https://go.microsoft.com/fwlink/?Linkid=852423">enable QR code generation</a>.</div>
-                <div></div>
-                <div data-url="@authenticatorUri"></div>
+                    <p>Scan the QR Code or enter this key <kbd id="totp-key">@sharedKey</kbd> into your two factor authenticator app. Spaces and casing do not matter.</p>
+                @* El SVG no lleva la URI otpauth:// en claro: esa URI es un secreto (RS-08). *@
+                <div role="img" aria-label="Código QR de la clave TOTP">@((MarkupString)qrSvg)</div>
             </li>
             <li>
                 <p>
@@ -69,12 +64,10 @@ else
 }
 
 @code {
-    private const string AuthenticatorUriFormat = "otpauth://totp/{0}:{1}?secret={2}&issuer={0}&digits=6";
-
     private string? message;
     private ApplicationUser? user;
     private string? sharedKey;
-    private string? authenticatorUri;
+    private string qrSvg = "";
     private IEnumerable<string>? recoveryCodes;
 
     [CascadingParameter]
@@ -86,6 +79,9 @@ else
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
+
+        // La clave y el QR no deben quedar en la caché del navegador (RS-08).
+        HttpContext.Response.Headers.CacheControl = "no-store";
 
         user = await UserManager.GetUserAsync(HttpContext.User);
         if (user is null)
@@ -113,6 +109,15 @@ else
 
         if (!is2faTokenValid)
         {
+            // La página de inicio ya suma el fallo. Esta no pasa por TwoFactorAuthenticatorSignInAsync
+            // (nota de T06): sin esta llamada, probar códigos aquí no bloquearía (US-24 ❌5, RS-04).
+            var failure = await ((CryptoLabSignInManager)SignInManager).RecordTotpFailureAsync(user);
+            if (failure.IsLockedOut)
+            {
+                RedirectManager.RedirectTo("Account/Lockout");
+                return;
+            }
+
             message = "Error: Verification code is invalid.";
             return;
         }
@@ -129,7 +134,7 @@ else
 
         if (await UserManager.CountRecoveryCodesAsync(user) == 0)
         {
-            recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+            recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TotpEnrollment.RecoveryCodeCount);
         }
         else
         {
@@ -150,37 +155,11 @@ else
             unformattedKey = await UserManager.GetAuthenticatorKeyAsync(user);
         }
 
-        sharedKey = FormatKey(unformattedKey!);
+        sharedKey = TotpQr.FormatKey(unformattedKey!);
 
         var email = await UserManager.GetEmailAsync(user);
-        authenticatorUri = GenerateQrCodeUri(email!, unformattedKey!);
-    }
-
-    private string FormatKey(string unformattedKey)
-    {
-        var result = new StringBuilder();
-        int currentPosition = 0;
-        while (currentPosition + 4 < unformattedKey.Length)
-        {
-            result.Append(unformattedKey.AsSpan(currentPosition, 4)).Append(' ');
-            currentPosition += 4;
-        }
-        if (currentPosition < unformattedKey.Length)
-        {
-            result.Append(unformattedKey.AsSpan(currentPosition));
-        }
-
-        return result.ToString().ToLowerInvariant();
-    }
-
-    private string GenerateQrCodeUri(string email, string unformattedKey)
-    {
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            AuthenticatorUriFormat,
-            UrlEncoder.Encode("Microsoft.AspNetCore.Identity.UI"),
-            UrlEncoder.Encode(email),
-            unformattedKey);
+        // La URI solo entra al SVG. No se asigna a un atributo ni se registra (RS-08).
+        qrSvg = TotpQr.Svg(TotpQr.AuthenticatorUri(email!, unformattedKey!));
     }
 
     private sealed class InputModel

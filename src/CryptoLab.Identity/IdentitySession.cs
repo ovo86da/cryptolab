@@ -44,6 +44,20 @@ public static class IdentitySession
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .PostConfigure<IOptions<CryptoLabOptions>, TimeProvider>(ApplySessionLifetime);
 
+        // Quien acertó la contraseña y no tiene TOTP. No autoriza las páginas de la app (RF-12).
+        services.AddAuthentication()
+            .AddCookie(TotpEnrollment.Scheme, options =>
+            {
+                options.Cookie.Name = TotpEnrollment.CookieName;
+                options.ExpireTimeSpan = TotpEnrollment.Lifetime;
+                options.SlidingExpiration = false;
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                options.Cookie.Path = "/";
+            });
+        services.AddOptions<CookieAuthenticationOptions>(TotpEnrollment.Scheme)
+            .PostConfigure<TimeProvider>((options, time) => options.TimeProvider = time);
+
         services.AddAntiforgery(options =>
         {
             options.Cookie.Name = AntiforgeryCookieName;
@@ -84,6 +98,8 @@ public static class IdentitySession
         options.ExpireTimeSpan = TimeSpan.FromMinutes(session.SessionIdleMinutes);
         options.TimeProvider = time;
         options.Events.OnValidatePrincipal = RejectWhenAbsoluteLifetimeEnds;
+        // Sin sesión, una página protegida vuelve al TOTP o a la activación, no a un acceso a medias.
+        options.Events.OnRedirectToLogin = TotpEnrollment.RedirectUnauthenticatedAsync;
     }
 
     /// <summary>

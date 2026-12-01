@@ -1,5 +1,4 @@
 // Hash con pepper, bloqueo progresivo y passkey bloqueada (T06).
-using System.Buffers.Binary;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,8 +10,10 @@ using CryptoLab.Identity.Data;
 using CryptoLab.Tests.Hosting;
 using CryptoLab.Tests.Tool;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace CryptoLab.Tests.Identity;
 
@@ -26,8 +27,9 @@ public class PasswordLockoutTests
     public async Task PasswordSignIn_AfterRepeatedFailures_RejectsTheCorrectPasswordUntilTheLockoutGrows()
     {
         // US-01 ❌9: varias contraseñas incorrectas bloquean la cuenta. Durante el bloqueo
-        // también se rechaza la correcta. La duración crece (1, luego 5 minutos) y un
-        // inicio exitoso vuelve a dejarla en 1 minuto (pregunta 6, RS-04).
+        // también se rechaza la correcta. La duración crece (1, luego 5 minutos). El inicio
+        // que vuelve a dejarla en 1 minuto es el que termina el TOTP, no la contraseña sola
+        // (pregunta 6, RS-04, T07).
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 30, 15, 0, 0, TimeSpan.Zero));
         await using var host = await LockoutHost.StartAsync(clock);
         using var client = host.CreateClient();
@@ -65,9 +67,12 @@ public class PasswordLockoutTests
         AssertLockedOut(await client.PostLoginAsync(host.BaseUri, email, Password));
 
         clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(1));
+        // La contraseña sola no termina el inicio ni reinicia la escala (T07, pregunta 6).
         var entered = await client.PostLoginAsync(host.BaseUri, email, Password);
-        Assert.NotEqual(HttpStatusCode.OK, entered.StatusCode);
-        AssertNotLockedOut(entered);
+        Assert.Equal(HttpStatusCode.Redirect, entered.StatusCode);
+        Assert.Contains("/Account/ActivateTotp", entered.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        Assert.Equal(2, (await host.ReloadAsync(email)).LockoutCount);
+        await client.ActivateTotpAsync(host, email);
         Assert.Equal(0, (await host.ReloadAsync(email)).LockoutCount);
 
         for (var attempt = 0; attempt < 5; attempt++)
@@ -461,7 +466,10 @@ internal sealed class LockoutHost : IAsyncDisposable
 
     public Uri BaseUri { get; }
 
-    public static async Task<LockoutHost> StartAsync(MutableTimeProvider clock, bool acceptPasskeys = false)
+    public static async Task<LockoutHost> StartAsync(
+        MutableTimeProvider clock,
+        bool acceptPasskeys = false,
+        CollectingLoggerProvider? logs = null)
     {
         using var keys = new TempDirectory();
         LabKeySamples.Write(keys.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
@@ -477,6 +485,12 @@ internal sealed class LockoutHost : IAsyncDisposable
             builder.WebHost.UseUrls("https://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
             builder.Services.AddSingleton<TimeProvider>(clock);
+            if (logs is not null)
+            {
+                builder.Logging.AddProvider(logs);
+                builder.Logging.SetMinimumLevel(LogLevel.Debug);
+            }
+
             CryptoLabConfiguration.Apply(builder, values);
         }, services =>
         {
@@ -547,6 +561,52 @@ internal sealed class LockoutHost : IAsyncDisposable
         return codes.First();
     }
 
+    public async Task<string> AuthenticatorKeyAsync(string email)
+    {
+        using var scope = App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        var key = await users.GetAuthenticatorKeyAsync(user);
+        Assert.False(string.IsNullOrEmpty(key));
+        return key;
+    }
+
+    public async Task<string> AuthenticatorTokenAsync(string email) =>
+        await TokenAsync(email, "AuthenticatorKey");
+
+    public async Task<string> RecoveryCodeTokenAsync(string email) =>
+        await TokenAsync(email, "RecoveryCodes");
+
+    public async Task CopyAuthenticatorTokenAsync(string fromEmail, string toEmail)
+    {
+        using var scope = App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var from = await users.FindByEmailAsync(fromEmail);
+        var to = await users.FindByEmailAsync(toEmail);
+        Assert.NotNull(from);
+        Assert.NotNull(to);
+        var tokens = db.Set<IdentityUserToken<string>>();
+        var source = await tokens.AsNoTracking().SingleAsync(token =>
+            token.UserId == from.Id && token.Name == "AuthenticatorKey");
+        var target = await tokens.SingleAsync(token => token.UserId == to.Id && token.Name == "AuthenticatorKey");
+        target.Value = source.Value;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<string> TokenAsync(string email, string name)
+    {
+        using var scope = App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        var token = await db.Set<IdentityUserToken<string>>().AsNoTracking().SingleAsync(item =>
+            item.UserId == user.Id && item.Name == name);
+        return token.Value!;
+    }
+
     public async Task<string> CurrentTotpAsync(string email)
     {
         using var scope = App.Services.CreateScope();
@@ -558,8 +618,10 @@ internal sealed class LockoutHost : IAsyncDisposable
         // de 30 s que ValidateAsync (.NET 10), con el reloj real.
         var key = await users.GetAuthenticatorKeyAsync(user);
         Assert.False(string.IsNullOrEmpty(key));
-        var timestep = (ulong)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
-        return Totp.Compute(key, timestep).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        // El proveedor usa el TimeProvider inyectado, no el reloj del sistema (pregunta 14).
+        var time = App.Services.GetRequiredService<TimeProvider>();
+        var step = (ulong)TotpCode.StepAt(time.GetUtcNow());
+        return TotpCode.Format(TotpCode.Compute(key, step));
     }
 
     public async Task<ApplicationUser> ReloadAsync(string email)
@@ -634,6 +696,55 @@ internal static class LockoutClient
         return await client.PostAsync(page, body);
     }
 
+    public static async Task ActivateTotpAsync(this SessionClient client, LockoutHost host, string email)
+    {
+        var page = new Uri(host.BaseUri, "/Account/ActivateTotp");
+        // El GET crea la semilla. El código se calcula después, con el reloj de la prueba.
+        var token = await client.AntiforgeryTokenAsync(page);
+        var code = await host.CurrentTotpAsync(email);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "activate-totp",
+            ["__RequestVerificationToken"] = token,
+            ["Input.Code"] = code,
+        });
+        var response = await client.PostAsync(page, body);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, html);
+        Assert.Contains("recovery-code", html, StringComparison.Ordinal);
+    }
+
+    public static async Task<HttpResponseMessage> PostActivateAsync(this SessionClient client, Uri baseUri, string code)
+    {
+        var page = new Uri(baseUri, "/Account/ActivateTotp");
+        var token = await client.AntiforgeryTokenAsync(page);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "activate-totp",
+            ["__RequestVerificationToken"] = token,
+            ["Input.Code"] = code,
+        });
+        return await client.PostAsync(page, body);
+    }
+
+    public static async Task<HttpResponseMessage> PostTotpToAsync(this SessionClient client, Uri baseUri, string relative, string code)
+    {
+        var page = new Uri(baseUri, relative);
+        var token = await client.AntiforgeryTokenAsync(page);
+        return await client.PostTotpWithTokenAsync(page, token, code);
+    }
+
+    public static async Task<HttpResponseMessage> PostTotpWithTokenAsync(this SessionClient client, Uri page, string token, string code)
+    {
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "login-with-2fa",
+            ["__RequestVerificationToken"] = token,
+            ["Input.TwoFactorCode"] = code,
+        });
+        return await client.PostAsync(page, body);
+    }
+
     public static async Task<HttpResponseMessage> PostRecoveryCodeAsync(this SessionClient client, Uri baseUri, string code)
     {
         var page = new Uri(baseUri, "/Account/LoginWithRecoveryCode");
@@ -659,55 +770,4 @@ internal static class LockoutClient
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-}
-
-/// <summary>
-/// Código TOTP de 6 dígitos, el mismo cálculo que <c>AuthenticatorTokenProvider.ValidateAsync</c>
-/// de Identity 10.0: HMAC-SHA1 y el paso de 30 segundos del reloj real.
-/// </summary>
-internal static class Totp
-{
-    public static int Compute(string base32Key, ulong timestep)
-    {
-        var key = FromBase32(base32Key);
-        Span<byte> timestepBytes = stackalloc byte[8];
-        // El mismo entero de 8 bytes en orden de red que usa Identity (RFC 4226).
-        BinaryPrimitives.WriteInt64BigEndian(timestepBytes, (long)timestep);
-
-        Span<byte> hash = stackalloc byte[HMACSHA1.HashSizeInBytes];
-        HMACSHA1.TryHashData(key, timestepBytes, hash, out _);
-        var offset = hash[^1] & 0xf;
-        var binary = ((hash[offset] & 0x7f) << 24)
-            | ((hash[offset + 1] & 0xff) << 16)
-            | ((hash[offset + 2] & 0xff) << 8)
-            | (hash[offset + 3] & 0xff);
-        return binary % 1_000_000;
-    }
-
-    private static byte[] FromBase32(string text)
-    {
-        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var cleaned = text.Trim().TrimEnd('=').Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
-        var output = new List<byte>(cleaned.Length * 5 / 8);
-        var buffer = 0;
-        var bits = 0;
-        foreach (var character in cleaned)
-        {
-            var index = Alphabet.IndexOf(character);
-            if (index < 0)
-            {
-                continue;
-            }
-
-            buffer = (buffer << 5) | index;
-            bits += 5;
-            if (bits >= 8)
-            {
-                bits -= 8;
-                output.Add((byte)((buffer >> bits) & 0xff));
-            }
-        }
-
-        return output.ToArray();
-    }
 }

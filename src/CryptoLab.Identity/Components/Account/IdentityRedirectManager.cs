@@ -26,23 +26,50 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     public void RedirectTo(string? uri)
     {
-        uri ??= "";
-
-        // Prevent open redirects.
-        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative)
-            || uri.StartsWith("//", StringComparison.Ordinal))
-        {
-            uri = navigationManager.ToBaseRelativePath(uri);
-        }
-
-        navigationManager.NavigateTo(uri);
+        navigationManager.NavigateTo(ToLocalTarget(uri));
     }
 
     public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
     {
+        if (queryParameters.TryGetValue("returnUrl", out var returnUrl))
+        {
+            queryParameters["returnUrl"] = LocalReturnUrl.Normalize(returnUrl as string);
+        }
+
         var uriWithoutQuery = navigationManager.ToAbsoluteUri(uri).GetLeftPart(UriPartial.Path);
         var newUri = navigationManager.GetUriWithQueryParameters(uriWithoutQuery, queryParameters);
         RedirectTo(newUri);
+    }
+
+    /// <summary>
+    /// La plantilla aceptaba <c>/\host</c> (T-29). Una absoluta de otro origen se descarta;
+    /// una de este host se queda en su ruta. El esquema se exige porque, en Unix,
+    /// <c>Uri.TryCreate("/auth", Absolute)</c> devuelve <c>file:///auth</c> (US-01 ❌10).
+    /// </summary>
+    private string ToLocalTarget(string? uri)
+    {
+        if (string.IsNullOrEmpty(uri))
+        {
+            return "";
+        }
+
+        // TryCreate("/auth", Absolute) acepta file:///auth en Unix. Sin esquema, es una ruta.
+        if (uri.Contains("://", StringComparison.Ordinal)
+            && Uri.TryCreate(uri, UriKind.Absolute, out var absolute))
+        {
+            var baseUri = navigationManager.ToAbsoluteUri(navigationManager.BaseUri);
+            var sameOrigin = string.Equals(absolute.Scheme, baseUri.Scheme, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(absolute.Host, baseUri.Host, StringComparison.OrdinalIgnoreCase)
+                && absolute.Port == baseUri.Port;
+            if (!sameOrigin)
+            {
+                return "";
+            }
+
+            uri = absolute.PathAndQuery;
+        }
+
+        return LocalReturnUrl.Normalize(uri);
     }
 
     public void RedirectToWithStatus(string uri, string message, HttpContext context)
