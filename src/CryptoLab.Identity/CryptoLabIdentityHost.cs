@@ -86,7 +86,7 @@ public static class CryptoLabIdentityHost
         // El esquema vacío se crea siempre con EnsureCreated, como la POC 0001: sin
         // migraciones ni dotnet-ef, que no están aprobados. El cliente OIDC se registra en
         // todos los entornos y necesita las tablas (oidc-client-registration.md §3). Los
-        // datos iniciales (seed) se cargan solo en Development (H-05h). SQLite no crea la
+        // datos iniciales (seed) se cargan solo en Development (RF-01, US-21 ❌6). SQLite no crea la
         // carpeta, así que se crea antes.
         var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
         var databaseDirectory = Path.GetDirectoryName(Path.GetFullPath(dataSource));
