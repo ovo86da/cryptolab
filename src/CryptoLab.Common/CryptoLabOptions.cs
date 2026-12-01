@@ -1,0 +1,68 @@
+// Configuración que los tres componentes validan antes de escuchar (RNF-13, T03).
+namespace CryptoLab.Common;
+
+/// <summary>Sección <c>CryptoLab</c> de la configuración.</summary>
+/// <remarks>
+/// Los montos van en centavos (RS-26). Los valores de partida viven en la configuración,
+/// no en el código: límite diario USD 10.000 (RS-27), umbral USD 1.000 (RF-29) y los
+/// saldos de RF-24. RNF-13 exige rechazar el arranque si el límite no supera al umbral
+/// o si los saldos no alcanzan para la demostración de USD 2.000.
+/// </remarks>
+public sealed class CryptoLabOptions
+{
+    /// <summary>Nombre de la sección en appsettings.</summary>
+    public const string SectionName = "CryptoLab";
+
+    /// <summary>
+    /// USD 2.000 en centavos. La demostración transfiere ese monto y, al superar el
+    /// umbral de RF-29, pide reautenticación (RNF-13). No es un valor de configuración:
+    /// si lo fuera, se podría bajar el mínimo y la comprobación no serviría.
+    /// </summary>
+    public const long DemoTransferCents = 200_000;
+
+    /// <summary>Perfil de ejecución. Solo arranca con <c>Normal</c> o <c>Demo</c>. Los appsettings usan <c>Demo</c>.</summary>
+    public string Profile { get; set; } = "";
+
+    /// <summary>
+    /// Carpeta de <c>master.key</c> y <c>pepper.key</c>. Vacía usa
+    /// <c>~/.cryptolab/keys</c>, la misma que crea <c>keys init</c> (RS-35).
+    /// </summary>
+    public string KeysPath { get; set; } = "";
+
+    /// <summary>Límite diario de transferencias a terceros, en centavos (RS-27).</summary>
+    public long DailyLimitCents { get; set; }
+
+    /// <summary>Umbral de reautenticación por acumulado de 24 horas, en centavos (RF-29).</summary>
+    public long ReauthenticationThresholdCents { get; set; }
+
+    /// <summary>Saldos iniciales de la demostración, en centavos (RF-24).</summary>
+    public DemoBalancesOptions Balances { get; set; } = new();
+}
+
+/// <summary>Saldos iniciales de <c>ana</c>, <c>bruno</c>, <c>carla</c> y <c>dora</c> (RF-24, S-7).</summary>
+public sealed class DemoBalancesOptions
+{
+    /// <summary>Corriente de <c>ana</c>, en centavos. De partida, USD 15.000.</summary>
+    public long AnaCheckingCents { get; set; }
+
+    /// <summary>Ahorro de <c>ana</c>, en centavos. De partida, USD 5.000.</summary>
+    public long AnaSavingsCents { get; set; }
+
+    /// <summary>Corriente de <c>bruno</c>, en centavos. De partida, USD 800.</summary>
+    public long BrunoCheckingCents { get; set; }
+
+    /// <summary>Ahorro de <c>bruno</c>, en centavos. De partida, USD 200.</summary>
+    public long BrunoSavingsCents { get; set; }
+
+    /// <summary>Corriente de <c>carla</c>, en centavos. De partida, USD 100.</summary>
+    public long CarlaCheckingCents { get; set; }
+
+    /// <summary>Ahorro de <c>carla</c>, en centavos. De partida, USD 1.000.</summary>
+    public long CarlaSavingsCents { get; set; }
+
+    /// <summary>Corriente de <c>dora</c>, en centavos. De partida, USD 1.000 (S-7).</summary>
+    public long DoraCheckingCents { get; set; }
+
+    /// <summary>Ahorro de <c>dora</c>, en centavos. De partida, USD 0 (S-7).</summary>
+    public long DoraSavingsCents { get; set; }
+}

@@ -1,0 +1,161 @@
+// Comprueba la configuración y los .key antes de que el proceso escuche (RNF-13, RS-35, T03).
+using System.Buffers.Text;
+using Microsoft.Extensions.Logging;
+
+namespace CryptoLab.Common;
+
+/// <summary>Resultado de negar el arranque: el detalle va al log y la excepción no lo repite.</summary>
+public static class CryptoLabStartup
+{
+    /// <summary>
+    /// Mensaje que ve quien ejecuta el proceso. No nombra archivos, permisos ni montos:
+    /// eso queda en el log del operador (US-21 ❌4, US-22 ❌6 y ❌11, RS-56).
+    /// </summary>
+    public const string RefusedMessage = "CryptoLab no arrancó. El detalle está en el log del operador.";
+
+    /// <summary>Nombre de <c>master.key</c> (RS-35).</summary>
+    public const string MasterKeyFileName = "master.key";
+
+    /// <summary>Nombre de <c>pepper.key</c> (RS-35).</summary>
+    public const string PepperKeyFileName = "pepper.key";
+
+    /// <summary>
+    /// Tamaño de cada clave, el mismo que escribe <c>keys init</c>: 32 bytes en base64url (AES-256, T02).
+    /// </summary>
+    public const int KeySizeBytes = 32;
+
+    /// <summary>
+    /// Solo el dueño lee y escribe. En macOS y Linux un modo con cualquier otro bit
+    /// (grupo u otros) es más abierto que <c>600</c> y el proceso no arranca (RS-35).
+    /// </summary>
+    public const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+    /// <summary>
+    /// Revisa el perfil, el límite, los saldos y, en el servidor de identidad, los <c>.key</c>.
+    /// </summary>
+    /// <remarks>
+    /// Si algo no cumple, escribe cada motivo en el log y lanza <see cref="InvalidOperationException"/>
+    /// con <see cref="RefusedMessage"/>. No crea un <c>.key</c> que falte (RS-35).
+    /// </remarks>
+    public static LabKeys? Ensure(CryptoLabOptions options, CryptoLabComponent component, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var errors = new List<string>();
+        CollectConfigurationErrors(options, errors);
+        LabKeys? keys = null;
+        if (component == CryptoLabComponent.Identity)
+        {
+            keys = ReadKeys(options, errors);
+        }
+
+        if (errors.Count == 0)
+        {
+            return keys;
+        }
+
+        foreach (var error in errors)
+        {
+            logger.LogError("{StartupError}", error);
+        }
+
+        throw new InvalidOperationException(RefusedMessage);
+    }
+
+    /// <summary>Carpeta de claves por defecto, la misma que usa <c>keys init</c> (RS-35).</summary>
+    public static string DefaultKeysPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cryptolab", "keys");
+
+    private static void CollectConfigurationErrors(CryptoLabOptions options, List<string> errors)
+    {
+        if (options.Profile is not ("Normal" or "Demo"))
+        {
+            var profile = options.Profile.Replace("\r", "").Replace("\n", "");
+            errors.Add($"El perfil '{profile}' no es válido: CryptoLab solo arranca con Profile = Normal o Demo.");
+        }
+
+        // El límite diario tiene que dejar margen por encima del umbral: si cupiera una
+        // transferencia que ya obliga a reautenticarse y el diario la rechazara antes,
+        // la demostración de USD 2.000 no se podría hacer (RNF-13, RS-27, RF-29).
+        if (options.DailyLimitCents <= options.ReauthenticationThresholdCents)
+        {
+            errors.Add(
+                $"El límite diario ({options.DailyLimitCents} centavos) no es mayor que el umbral de reautenticación ({options.ReauthenticationThresholdCents} centavos).");
+        }
+
+        var balances = options.Balances;
+        if (balances.AnaCheckingCents < CryptoLabOptions.DemoTransferCents)
+        {
+            // La demostración transfiere USD 2.000 desde la corriente de ana (RNF-13).
+            errors.Add(
+                $"Los saldos no alcanzan para la demostración de USD 2.000: la corriente de ana tiene {balances.AnaCheckingCents} centavos y hacen falta al menos {CryptoLabOptions.DemoTransferCents}.");
+        }
+
+        if (balances.AnaSavingsCents < 0
+            || balances.BrunoCheckingCents < 0
+            || balances.BrunoSavingsCents < 0
+            || balances.CarlaCheckingCents < 0
+            || balances.CarlaSavingsCents < 0
+            || balances.DoraCheckingCents < 0
+            || balances.DoraSavingsCents < 0)
+        {
+            errors.Add("Hay un saldo de la demostración negativo. Los saldos de RF-24 no pueden ser negativos.");
+        }
+    }
+
+    private static LabKeys? ReadKeys(CryptoLabOptions options, List<string> errors)
+    {
+        var directory = string.IsNullOrWhiteSpace(options.KeysPath) ? DefaultKeysPath() : options.KeysPath;
+        var masterPath = Path.Combine(directory, MasterKeyFileName);
+        var pepperPath = Path.Combine(directory, PepperKeyFileName);
+        var masterOk = TryReadKey(masterPath, errors, out var master);
+        var pepperOk = TryReadKey(pepperPath, errors, out var pepper);
+        if (!masterOk || !pepperOk)
+        {
+            return null;
+        }
+
+        return new LabKeys(master, pepper);
+    }
+
+    private static bool TryReadKey(string path, List<string> errors, out byte[] key)
+    {
+        key = [];
+        if (!File.Exists(path))
+        {
+            // No se crea el archivo: una clave nueva dejaría ilegibles las semillas y los
+            // hashes cifrados con la anterior, y el fallo pasaría desapercibido (RS-35).
+            errors.Add($"Falta el archivo de clave {path}. No se generó una clave nueva.");
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows() && IsMoreOpenThanOwnerReadWrite(File.GetUnixFileMode(path)))
+        {
+            var mode = FormatMode(File.GetUnixFileMode(path));
+            errors.Add($"El archivo de clave {path} tiene permisos {mode}; se exige 600 (solo el dueño).");
+            return false;
+        }
+
+        // El texto del archivo no entra en el mensaje: el log solo nombra la ruta (RS-35, RS-39).
+        var encoded = File.ReadAllText(path).Trim();
+        var buffer = new byte[KeySizeBytes];
+        if (!Base64Url.TryDecodeFromChars(encoded, buffer, out var written) || written != KeySizeBytes)
+        {
+            errors.Add($"El archivo de clave {path} no contiene 32 bytes. No se generó una clave nueva.");
+            return false;
+        }
+
+        key = buffer;
+        return true;
+    }
+
+    private static bool IsMoreOpenThanOwnerReadWrite(UnixFileMode mode)
+    {
+        const UnixFileMode permissionBits = (UnixFileMode)0x1FF;
+        return (mode & permissionBits & ~OwnerReadWrite) != 0;
+    }
+
+    private static string FormatMode(UnixFileMode mode) =>
+        Convert.ToString((int)mode & 0x1FF, 8).PadLeft(3, '0');
+}

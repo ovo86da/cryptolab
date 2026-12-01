@@ -89,6 +89,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
   - sin CDN ni fuentes externas.
 - **Casos ❌:** US-21 ❌4, ❌7; US-22 ❌6, ❌11, ❌9 *(Si)*.
 - **Por verificar:** qué API de .NET 10 da un anillo de Data Protection efímero que sirva para la autenticación por cookies.
+- **Pendiente (revisión de T03):** US-22 ❌9 *(Si)*. Los `.key` de T02 son 32 bytes sin versión y la base todavía no guarda cuáles usa, así que esa comprobación no se hizo aquí.
 
 ## Fase 2 · Servidor de identidad
 
@@ -175,6 +176,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Qué hace:** en Development, `ana`, `bruno`, `carla` y `dora` con sus contraseñas, los TOTP fijos de laboratorio (salvo `dora`) y sus cuentas con los saldos de RF-24 (en la base de la API, con el mismo `sub`). El cliente OIDC se registra en todos los entornos (T05).
 - **Casos ❌:** US-21 ❌6.
 - **Comprueba también:** el "Hecho cuando" de T02: después de `keys init`, `up` y `reset`, la app vuelve al estado inicial de RF-01 y RF-24. En T02 solo se pudo comprobar que el servidor de identidad recrea su base vacía.
+- **Nota de T03:** los saldos de la demostración ya están en los tres `appsettings.json` (`CryptoLab:Balances`). El seed los lee de ahí; no los vuelvas a copiar.
 
 ## Fase 3 · API
 
@@ -186,6 +188,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Qué hace:** JwtBearer según `oidc-client-registration.md` sección 5; `GET /v1/accounts` y `GET /v1/accounts/{accountId}/movements` según `openapi.yaml`; números de cuenta de 10 dígitos no secuenciales; 404 para cuentas ajenas; sin operaciones para editar o borrar movimientos.
 - **Casos ❌:** US-18 ❌10; US-16 ❌3, ❌4.
 - **Por verificar:** que la API solo acepte `typ` `at+jwt`.
+- **Nota de T03:** el límite diario y el umbral ya están en los tres `appsettings.json` (`DailyLimitCents`, `ReauthenticationThresholdCents`). La API los lee de esa configuración.
 
 ### T14 · Transferencias: validaciones, concurrencia e idempotencia
 
