@@ -1,6 +1,4 @@
-// API de CryptoLab: cuentas y transferencias (ADR 0001). En T01 solo existe el
-// proyecto; la validación del token y los endpoints de openapi.yaml llegan en T13.
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+// Punto de entrada de la API. El armado está en CryptoLabApiHost.
+using CryptoLab.Api;
 
-app.Run();
+CryptoLabApiHost.Create(args).Run();
