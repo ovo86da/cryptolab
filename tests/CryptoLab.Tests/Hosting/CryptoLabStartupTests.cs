@@ -87,6 +87,39 @@ public class CryptoLabStartupTests
     }
 
     [Fact]
+    public void Ensure_PasswordIterationsBelowOwasp_RefusesAndLogsTheValue()
+    {
+        // RS-02: 100.000 es el defecto de Identity y queda por debajo de OWASP.
+        // El servidor de identidad no arranca y el log dice cuántas llegaron.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:PasswordIterationCount"] = "100000",
+            "Llegó 100000.");
+    }
+
+    [Fact]
+    public void Ensure_LockoutFailureLimitBelowDesign_RefusesAndLogsTheValue()
+    {
+        // Pregunta 6: el bloqueo es a los 5 fallos. Con 3, no arranca y el log dice el 3.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:LockoutFailureLimit"] = "3",
+            "Llegó 3.");
+    }
+
+    [Fact]
+    public void Ensure_LockoutMinutesNotTheProgressiveScale_RefusesAndLogsTheValue()
+    {
+        // Pregunta 6: la escala es 1, 5, 15 y 60. Un solo valor de 5 minutos no arranca
+        // y el log dice lo que llegó.
+        AssertIdentityPasswordRefuses(values =>
+        {
+            values["CryptoLab:LockoutMinutes:0"] = "5";
+            values.Remove("CryptoLab:LockoutMinutes:1");
+            values.Remove("CryptoLab:LockoutMinutes:2");
+            values.Remove("CryptoLab:LockoutMinutes:3");
+        }, "Llegó 5.", replaceConfiguration: true);
+    }
+
+    [Fact]
     public void Ensure_ApiWithoutSessionSettings_Starts()
     {
         // La web y la API no leen la sesión ni el bloqueo de contraseñas. No deben exigir
@@ -286,6 +319,40 @@ public class CryptoLabStartupTests
         Assert.DoesNotContain(Convert.ToHexString(pepper), log, StringComparison.Ordinal);
         Assert.DoesNotContain(Convert.ToHexString(secret), log, StringComparison.Ordinal);
         Assert.DoesNotContain(keys.WebClientSecret, log, StringComparison.Ordinal);
+    }
+
+    private static void AssertIdentityPasswordRefuses(
+        Action<Dictionary<string, string?>> change,
+        string expected,
+        bool replaceConfiguration = false)
+    {
+        using var temp = new Tool.TempDirectory();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.WebClientSecretFileName, LabKeySamples.NewKey());
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid(temp.Path);
+        values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
+        change(values);
+
+        // El appsettings del proyecto deja [1, 5, 15, 60]. Para probar un arreglo más corto
+        // hay que quitar esa fuente: una clave en memoria no borra los índices que ya trae el JSON.
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CryptoLabIdentityHost.Create([], builder =>
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Logging.AddProvider(logs);
+                if (replaceConfiguration)
+                {
+                    builder.Configuration.Sources.Clear();
+                }
+
+                CryptoLabConfiguration.Apply(builder, values);
+            }));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.DoesNotContain(expected, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(logs.Messages, message => message.Contains(expected, StringComparison.Ordinal));
     }
 
     private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
