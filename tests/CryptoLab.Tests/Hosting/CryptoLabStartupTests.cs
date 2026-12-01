@@ -55,10 +55,27 @@ public class CryptoLabStartupTests
             && message.Contains("100", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Ensure_ProfileIsNotDemo_RefusesAndLogsTheProfile()
+    [Theory]
+    [InlineData("Normal")]
+    [InlineData("Demo")]
+    public void Ensure_NormalOrDemoProfile_Starts(string profile)
     {
-        // El perfil distinto de Demo también es configuración con la que no se arranca (T03).
+        // Profile acepta Normal o Demo. Los appsettings usan Demo. Un aviso de arranque
+        // (por ejemplo el de Data Protection) no es un fallo: solo cuenta el nivel Error.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values["CryptoLab:Profile"] = profile;
+
+        using var app = CreateApi(logs, values);
+
+        Assert.Empty(logs.Errors);
+        Assert.NotNull(app);
+    }
+
+    [Fact]
+    public void Ensure_ProfileIsNeitherNormalNorDemo_RefusesAndLogsTheProfile()
+    {
+        // Un perfil distinto de Normal o Demo no arranca (T03).
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid();
         values["CryptoLab:Profile"] = "Prod";
@@ -67,6 +84,7 @@ public class CryptoLabStartupTests
 
         Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
         Assert.Contains(logs.Messages, message => message.Contains("Prod", StringComparison.Ordinal)
+            && message.Contains("Normal", StringComparison.Ordinal)
             && message.Contains("Demo", StringComparison.Ordinal));
     }
 
@@ -81,8 +99,8 @@ public class CryptoLabStartupTests
         var presentName = missingName == CryptoLabStartup.MasterKeyFileName
             ? CryptoLabStartup.PepperKeyFileName
             : CryptoLabStartup.MasterKeyFileName;
-        var material = "material-ficticio-que-no-va-al-log";
-        WriteKey(Path.Combine(temp.Path, presentName), material, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var material = LabKeySamples.NewKey();
+        LabKeySamples.Write(temp.Path, presentName, material);
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -93,8 +111,42 @@ public class CryptoLabStartupTests
         Assert.False(File.Exists(Path.Combine(temp.Path, missingName)));
         var log = string.Join('\n', logs.Messages);
         Assert.Contains(missingName, log, StringComparison.Ordinal);
-        Assert.DoesNotContain(material, log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(material), log, StringComparison.Ordinal);
         Assert.DoesNotContain(temp.Path, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("no-es-una-clave-de-32-bytes")]
+    public void Ensure_KeyFileDoesNotDecodeTo32Bytes_RefusesAndDoesNotLogTheContent(string contents)
+    {
+        // Un .key vacío o que no decodifica a 32 bytes no es una clave del laboratorio.
+        // El log nombra el archivo y no el contenido (RS-35).
+        using var temp = new Tool.TempDirectory();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        var pepper = Path.Combine(temp.Path, CryptoLabStartup.PepperKeyFileName);
+        File.WriteAllText(pepper, contents);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(pepper, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid(temp.Path);
+        values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateIdentity(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        var log = string.Join('\n', logs.Messages);
+        Assert.Contains(CryptoLabStartup.PepperKeyFileName, log, StringComparison.Ordinal);
+        Assert.Contains("32 bytes", log, StringComparison.Ordinal);
+        if (contents.Length > 0)
+        {
+            Assert.DoesNotContain(contents, log, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(contents, File.ReadAllText(pepper));
     }
 
     [UnixFact]
@@ -105,12 +157,15 @@ public class CryptoLabStartupTests
         // documentada de RS-35.
         using var temp = new Tool.TempDirectory();
         var material = "material-ficticio-que-no-va-al-log";
-        WriteKey(Path.Combine(temp.Path, CryptoLabStartup.MasterKeyFileName), material, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
         var pepper = Path.Combine(temp.Path, CryptoLabStartup.PepperKeyFileName);
-        WriteKey(
-            pepper,
-            material,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        File.WriteAllText(pepper, material);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                pepper,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -131,11 +186,10 @@ public class CryptoLabStartupTests
         // El camino válido del servidor de identidad: con 600 (o sin comprobar el modo en
         // Windows) carga las claves y el log no recibe el material (RS-35, RS-39).
         using var temp = new Tool.TempDirectory();
-        var master = "clave-maestra-ficticia";
-        var pepper = "pepper-ficticio";
-        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        WriteKey(Path.Combine(temp.Path, CryptoLabStartup.MasterKeyFileName), master, mode);
-        WriteKey(Path.Combine(temp.Path, CryptoLabStartup.PepperKeyFileName), pepper, mode);
+        var master = LabKeySamples.NewKey();
+        var pepper = LabKeySamples.NewKey();
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, master);
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, pepper);
         var logs = new CollectingLoggerProvider();
         var values = CryptoLabConfiguration.Valid(temp.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(temp.Path, "identity.db")}";
@@ -144,11 +198,11 @@ public class CryptoLabStartupTests
         var keys = app.Services.GetRequiredService<LabKeyHolder>().Current;
 
         Assert.NotNull(keys);
-        Assert.Equal(master, System.Text.Encoding.UTF8.GetString(keys.Master));
-        Assert.Equal(pepper, System.Text.Encoding.UTF8.GetString(keys.Pepper));
+        Assert.Equal(master, keys.Master);
+        Assert.Equal(pepper, keys.Pepper);
         var log = string.Join('\n', logs.Messages);
-        Assert.DoesNotContain(master, log, StringComparison.Ordinal);
-        Assert.DoesNotContain(pepper, log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(master), log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToHexString(pepper), log, StringComparison.Ordinal);
     }
 
     private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
@@ -168,14 +222,5 @@ public class CryptoLabStartupTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.AddProvider(logs);
         CryptoLabConfiguration.Apply(builder, values);
-    }
-
-    private static void WriteKey(string path, string contents, UnixFileMode mode)
-    {
-        File.WriteAllText(path, contents);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path, mode);
-        }
     }
 }

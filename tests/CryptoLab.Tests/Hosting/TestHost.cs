@@ -1,4 +1,5 @@
 // Apoyo de las pruebas de T03: configuración válida, log capturado y un host ya escuchando.
+using System.Buffers.Text;
 using CryptoLab.Api;
 using CryptoLab.Common;
 using CryptoLab.Identity;
@@ -9,15 +10,23 @@ namespace CryptoLab.Tests.Hosting;
 
 internal sealed class CollectingLoggerProvider : ILoggerProvider
 {
-    public List<string> Messages { get; } = [];
+    private readonly List<LogEntry> entries = [];
 
-    public ILogger CreateLogger(string categoryName) => new CollectingLogger(Messages);
+    public IEnumerable<string> Messages => entries.Select(entry => entry.Text);
+
+    /// <summary>Mensajes de nivel Error o superior. Un aviso de arranque no cuenta como fallo.</summary>
+    public IEnumerable<string> Errors =>
+        entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Text);
+
+    public ILogger CreateLogger(string categoryName) => new CollectingLogger(entries);
 
     public void Dispose()
     {
     }
 
-    private sealed class CollectingLogger(List<string> messages) : ILogger
+    private readonly record struct LogEntry(LogLevel Level, string Text);
+
+    private sealed class CollectingLogger(List<LogEntry> entries) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -36,9 +45,9 @@ internal sealed class CollectingLoggerProvider : ILoggerProvider
                 text = text + Environment.NewLine + exception;
             }
 
-            lock (messages)
+            lock (entries)
             {
-                messages.Add(text);
+                entries.Add(new LogEntry(logLevel, text));
             }
         }
     }
@@ -76,13 +85,58 @@ internal static class CryptoLabConfiguration
     }
 }
 
+/// <summary>Escribe un .key de 32 bytes como lo hace <c>keys init</c>.</summary>
+internal static class LabKeySamples
+{
+    public static byte[] NewKey()
+    {
+        var key = new byte[CryptoLabStartup.KeySizeBytes];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(key);
+        return key;
+    }
+
+    public static void Write(string directory, string name, byte[] key)
+    {
+        var path = Path.Combine(directory, name);
+        File.WriteAllText(path, Base64Url.EncodeToString(key));
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+}
+
+/// <summary>Host de prueba que borra su carpeta temporal al cerrarse.</summary>
+internal sealed class RunningHost : IAsyncDisposable
+{
+    public RunningHost(WebApplication app, string dataDirectory)
+    {
+        App = app;
+        DataDirectory = dataDirectory;
+    }
+
+    public WebApplication App { get; }
+
+    public string DataDirectory { get; }
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        if (Directory.Exists(DataDirectory))
+        {
+            Directory.Delete(DataDirectory, recursive: true);
+        }
+    }
+}
+
 internal static class StartedHost
 {
-    public static async Task<WebApplication> StartAsync(
+    public static async Task<RunningHost> StartAsync(
         CryptoLabComponent component,
         CollectingLoggerProvider logs,
         string? keysPath,
-        Action<Dictionary<string, string?>>? change = null)
+        Action<Dictionary<string, string?>>? change = null,
+        Action<WebApplication>? map = null)
     {
         var values = CryptoLabConfiguration.Valid(keysPath);
         change?.Invoke(values);
@@ -97,8 +151,9 @@ internal static class StartedHost
             CryptoLabComponent.Api => CryptoLabApiHost.Create([], Configure),
             _ => throw new ArgumentOutOfRangeException(nameof(component)),
         };
+        map?.Invoke(app);
         await app.StartAsync();
-        return app;
+        return new RunningHost(app, data);
 
         void Configure(WebApplicationBuilder builder)
         {

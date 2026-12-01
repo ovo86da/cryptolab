@@ -1,15 +1,19 @@
-// Página de error genérica, cabeceras anti-enmarcado y anillo efímero (T03).
+// Página de error genérica, cabeceras anti-enmarcado y anillo en memoria (T03).
 using System.Net;
 using System.Security.Claims;
 using CryptoLab.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 
 namespace CryptoLab.Tests.Hosting;
 
 public class CryptoLabPipelineTests
 {
+    private const string ExceptionMarker = "detalle-interno-no-mostrar";
+    private const string ClientCorrelationId = "id-elegido-por-el-cliente";
+
     [Theory]
     [InlineData(CryptoLabComponent.Identity)]
     [InlineData(CryptoLabComponent.Web)]
@@ -19,99 +23,118 @@ public class CryptoLabPipelineTests
         // RS-54: Content-Security-Policy frame-ancestors 'none' y X-Frame-Options DENY.
         using var keys = KeyDirectory();
         var logs = new CollectingLoggerProvider();
-        await using var app = await StartedHost.StartAsync(component, logs, keys.Path);
-        using var client = Client(app);
+        await using var host = await StartedHost.StartAsync(component, logs, keys.Path);
+        using var client = Client(host.App);
 
         var response = await client.GetAsync("/");
 
-        Assert.Equal(CryptoLabHeaders.ContentSecurityPolicy, response.Headers.GetValues("Content-Security-Policy").Single());
-        Assert.Equal(CryptoLabHeaders.FrameOptions, response.Headers.GetValues("X-Frame-Options").Single());
+        AssertFraming(response);
     }
 
     [Theory]
     [InlineData(CryptoLabComponent.Identity)]
     [InlineData(CryptoLabComponent.Web)]
-    public async Task Throw_Development_ReturnsGenericPageWithCorrelationIdAndLogsTheTrace(CryptoLabComponent component)
+    public async Task Throw_Development_ReturnsGenericPageWithServerCorrelationId(CryptoLabComponent component)
     {
         // US-21 ❌7: en Development, como en la demostración, una excepción no devuelve la
-        // traza ni el mensaje interno. La página trae el id de correlación y el log, la traza.
+        // traza ni el mensaje interno. El id de correlación lo genera el servidor; uno enviado
+        // por el cliente no se usa. La página de error también niega el enmarcado (RS-54).
         using var keys = KeyDirectory();
         var logs = new CollectingLoggerProvider();
-        const string correlationId = "correlacion-us21-7";
-        await using var app = await StartedHost.StartAsync(component, logs, keys.Path, values =>
-        {
-            values["CryptoLab:ThrowOnPath"] = "/throw";
-        });
-        using var client = Client(app);
+        await using var host = await StartedHost.StartAsync(component, logs, keys.Path, map: MapThrow);
+        using var client = Client(host.App);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/throw");
-        request.Headers.TryAddWithoutValidation(CorrelationIds.HeaderName, correlationId);
+        request.Headers.TryAddWithoutValidation(CryptoLabHeaders.CorrelationHeaderName, ClientCorrelationId);
 
         var response = await client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
+        var serverId = response.Headers.GetValues(CryptoLabHeaders.CorrelationHeaderName).Single();
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Contains(correlationId, body, StringComparison.Ordinal);
+        Assert.NotEqual(ClientCorrelationId, serverId);
+        Assert.Contains(serverId, body, StringComparison.Ordinal);
         Assert.Contains("Id de correlación", body, StringComparison.Ordinal);
-        Assert.DoesNotContain(CryptoLabExceptionHandler.TestExceptionMarker, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClientCorrelationId, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ExceptionMarker, body, StringComparison.Ordinal);
         Assert.DoesNotContain("InvalidOperationException", body, StringComparison.Ordinal);
-        Assert.Equal(correlationId, response.Headers.GetValues(CorrelationIds.HeaderName).Single());
+        AssertFraming(response);
         var log = string.Join('\n', logs.Messages);
-        Assert.Contains(CryptoLabExceptionHandler.TestExceptionMarker, log, StringComparison.Ordinal);
-        Assert.Contains(correlationId, log, StringComparison.Ordinal);
+        Assert.Contains(ExceptionMarker, log, StringComparison.Ordinal);
+        Assert.Contains(serverId, log, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClientCorrelationId, log, StringComparison.Ordinal);
         Assert.Contains("at ", log, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Throw_ApiInDevelopment_ReturnsProblemWithoutTheTrace()
     {
-        // US-21 ❌7, lado de la API: el mismo fallo sale como ProblemDetails, con el id de
-        // correlación y sin el detalle interno (RS-56).
+        // US-21 ❌7, lado de la API: ProblemDetails con el id que generó el servidor y sin
+        // el detalle interno (RS-56). Las cabeceras anti-enmarcado van también en el error.
         var logs = new CollectingLoggerProvider();
-        const string correlationId = "correlacion-api-us21-7";
-        await using var app = await StartedHost.StartAsync(CryptoLabComponent.Api, logs, keysPath: null, values =>
-        {
-            values["CryptoLab:ThrowOnPath"] = "/throw";
-        });
-        using var client = Client(app);
+        await using var host = await StartedHost.StartAsync(
+            CryptoLabComponent.Api,
+            logs,
+            keysPath: null,
+            map: MapThrow);
+        using var client = Client(host.App);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/throw");
-        request.Headers.TryAddWithoutValidation(CorrelationIds.HeaderName, correlationId);
+        request.Headers.TryAddWithoutValidation(CryptoLabHeaders.CorrelationHeaderName, ClientCorrelationId);
 
         var response = await client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
+        var serverId = response.Headers.GetValues(CryptoLabHeaders.CorrelationHeaderName).Single();
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains(correlationId, body, StringComparison.Ordinal);
+        Assert.NotEqual(ClientCorrelationId, serverId);
+        Assert.Contains(serverId, body, StringComparison.Ordinal);
         Assert.Contains("correlationId", body, StringComparison.Ordinal);
-        Assert.DoesNotContain(CryptoLabExceptionHandler.TestExceptionMarker, body, StringComparison.Ordinal);
-        Assert.Equal(CryptoLabHeaders.ContentSecurityPolicy, response.Headers.GetValues("Content-Security-Policy").Single());
-        Assert.Equal(CryptoLabHeaders.FrameOptions, response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.DoesNotContain(ClientCorrelationId, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ExceptionMarker, body, StringComparison.Ordinal);
+        AssertFraming(response);
         var log = string.Join('\n', logs.Messages);
-        Assert.Contains(CryptoLabExceptionHandler.TestExceptionMarker, log, StringComparison.Ordinal);
-        Assert.Contains(correlationId, log, StringComparison.Ordinal);
+        Assert.Contains(ExceptionMarker, log, StringComparison.Ordinal);
+        Assert.Contains(serverId, log, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Home_DoesNotReferenceExternalFontsOrCdn()
+    [Theory]
+    [InlineData(CryptoLabComponent.Identity)]
+    [InlineData(CryptoLabComponent.Web)]
+    public async Task StaticAsset_IncludesFrameAncestorsAndDeny(CryptoLabComponent component)
     {
-        // RNF-11: la página no pide fuentes ni bibliotecas a un CDN. Bootstrap va en wwwroot.
+        // RS-54: un recurso estático real de la propia app también niega el enmarcado.
         using var keys = KeyDirectory();
         var logs = new CollectingLoggerProvider();
-        await using var app = await StartedHost.StartAsync(CryptoLabComponent.Web, logs, keys.Path);
-        using var client = Client(app);
+        await using var host = await StartedHost.StartAsync(component, logs, keys.Path);
+        using var client = Client(host.App);
+
+        var response = await client.GetAsync("/_framework/blazor.web.js");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertFraming(response);
+    }
+
+    [Theory]
+    [InlineData(CryptoLabComponent.Identity)]
+    [InlineData(CryptoLabComponent.Web)]
+    public async Task Home_HasNoAbsoluteHttpSrcOrHref(CryptoLabComponent component)
+    {
+        // RNF-11: ningún src ni href de la página apunta a http(s). Bootstrap va en wwwroot.
+        using var keys = KeyDirectory();
+        var logs = new CollectingLoggerProvider();
+        await using var host = await StartedHost.StartAsync(component, logs, keys.Path);
+        using var client = Client(host.App);
 
         var body = await client.GetStringAsync("/");
 
-        Assert.DoesNotContain("fonts.googleapis.com", body, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("cdn.jsdelivr.net", body, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("unpkg.com", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch("""(?i)(?:src|href)\s*=\s*["']https?://""", body);
     }
 
     [Fact]
-    public async Task EphemeralProtector_CookiePurposeRoundTripsAndDoesNotWriteKeys()
+    public async Task InMemoryKeyRing_CookieRoundTripsAndDoesNotWriteKeys()
     {
-        // Por verificar de T03: el anillo efímero con nombre de aplicación cifra y descifra
-        // el propósito que usa la cookie de autenticación, y el arranque no deja un key-*.xml.
+        // El anillo en memoria cifra la cookie de autenticación y el arranque no deja un
+        // key-*.xml en ~/.aspnet/DataProtection-Keys ni en LOCALAPPDATA (RS-57).
         var before = DataProtectionKeyFiles();
         using var keys = KeyDirectory();
         var builder = WebApplication.CreateBuilder();
@@ -119,8 +142,7 @@ public class CryptoLabPipelineTests
         CryptoLabConfiguration.Apply(builder, CryptoLabConfiguration.Valid(keys.Path));
         builder.AddCryptoLab(CryptoLabComponent.Identity);
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
-        builder.SealCryptoLab(CryptoLabComponent.Identity);
-        builder.Services.AddAuthorization();
+        builder.AddCryptoLabDataProtection(CryptoLabComponent.Identity);
         await using var app = builder.Build();
         app.UseCryptoLab(CryptoLabComponent.Identity);
         app.UseAuthentication();
@@ -137,7 +159,7 @@ public class CryptoLabPipelineTests
                 ? Results.Text(context.User.FindFirst("sub")!.Value)
                 : Results.Unauthorized());
         await app.StartAsync();
-        using var handler = new HttpClientHandler { UseCookies = true, CookieContainer = new System.Net.CookieContainer() };
+        using var handler = new HttpClientHandler { UseCookies = true, CookieContainer = new CookieContainer() };
         using var client = new HttpClient(handler) { BaseAddress = new Uri(app.Urls.First()) };
 
         var login = await client.GetAsync("/login");
@@ -146,29 +168,50 @@ public class CryptoLabPipelineTests
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal("ana", await me.Content.ReadAsStringAsync());
         Assert.Equal(before, DataProtectionKeyFiles());
+    }
 
-        var provider = app.Services.GetRequiredService<IDataProtectionProvider>();
-        var other = new ApplicationNamedEphemeralDataProtectionProvider(
-            new EphemeralDataProtectionProvider(),
-            CryptoLabComponent.Web.ApplicationName());
-        var payload = provider.CreateProtector("proposito").Protect("dato"u8.ToArray());
-        Assert.ThrowsAny<Exception>(() => other.CreateProtector("proposito").Unprotect(payload));
+    [Fact]
+    public void InMemoryKeyRing_SameRepositoryAndDifferentApplicationName_DoesNotUnprotect()
+    {
+        // El mismo anillo con dos SetApplicationName: la web no abre lo que cifró identidad.
+        // Con el mismo nombre, sí. El aislamiento es el nombre, no una clave distinta.
+        var repository = new MemoryXmlRepository();
+        var identity = Provider(repository, CryptoLabComponent.Identity);
+        var web = Provider(repository, CryptoLabComponent.Web);
+        var identityAgain = Provider(repository, CryptoLabComponent.Identity);
+        var plain = "dato"u8.ToArray();
+        var payload = identity.CreateProtector("proposito").Protect(plain);
+
+        Assert.Equal(plain, identityAgain.CreateProtector("proposito").Unprotect(payload));
+        Assert.ThrowsAny<Exception>(() => web.CreateProtector("proposito").Unprotect(payload));
+    }
+
+    private static IDataProtectionProvider Provider(IXmlRepository repository, CryptoLabComponent component)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        CryptoLabDataProtection.AddInMemoryDataProtection(services, component, repository);
+        return services.BuildServiceProvider().GetRequiredService<IDataProtectionProvider>();
+    }
+
+    private static void MapThrow(WebApplication app) =>
+        app.MapGet("/throw", (HttpContext context) =>
+        {
+            _ = context;
+            throw new InvalidOperationException(ExceptionMarker);
+        });
+
+    private static void AssertFraming(HttpResponseMessage response)
+    {
+        Assert.Equal(CryptoLabHeaders.ContentSecurityPolicy, response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(CryptoLabHeaders.FrameOptions, response.Headers.GetValues("X-Frame-Options").Single());
     }
 
     private static Tool.TempDirectory KeyDirectory()
     {
         var temp = new Tool.TempDirectory();
-        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        foreach (var name in new[] { CryptoLabStartup.MasterKeyFileName, CryptoLabStartup.PepperKeyFileName })
-        {
-            var path = Path.Combine(temp.Path, name);
-            File.WriteAllText(path, "clave-ficticia");
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(path, mode);
-            }
-        }
-
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.MasterKeyFileName, LabKeySamples.NewKey());
+        LabKeySamples.Write(temp.Path, CryptoLabStartup.PepperKeyFileName, LabKeySamples.NewKey());
         return temp;
     }
 

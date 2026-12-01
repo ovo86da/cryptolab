@@ -1,16 +1,6 @@
 // Componente que arranca: el nombre de Data Protection y si lee los .key dependen de él (T03).
 namespace CryptoLab.Common;
 
-/// <summary>Componente de este proceso. El enum no se puede registrar solo en DI.</summary>
-public sealed class CryptoLabRuntime
-{
-    /// <summary>Fija el componente que está arrancando.</summary>
-    public CryptoLabRuntime(CryptoLabComponent component) => Component = component;
-
-    /// <summary>Identidad, web o API.</summary>
-    public CryptoLabComponent Component { get; }
-}
-
 /// <summary>Uno de los tres procesos de CryptoLab (ADR 0001).</summary>
 public enum CryptoLabComponent
 {

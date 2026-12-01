@@ -57,8 +57,9 @@ public static class CryptoLabIdentityHost
 
         builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
-        // Después de las cookies: si no, AddIdentityCookies deja el anillo que escribe en disco (RS-57).
-        builder.SealCryptoLab(CryptoLabComponent.Identity);
+        // El orden respecto a AddIdentityCookies da igual: el repositorio en memoria se fija
+        // en KeyManagementOptions y el de disco solo entra si XmlRepository sigue vacío (RS-57).
+        builder.AddCryptoLabDataProtection(CryptoLabComponent.Identity);
 
         var app = builder.Build();
 

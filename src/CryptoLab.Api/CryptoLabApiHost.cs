@@ -17,7 +17,7 @@ public static class CryptoLabApiHost
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
         builder.AddCryptoLab(CryptoLabComponent.Api);
-        builder.SealCryptoLab(CryptoLabComponent.Api);
+        builder.AddCryptoLabDataProtection(CryptoLabComponent.Api);
 
         var app = builder.Build();
         app.UseCryptoLab(CryptoLabComponent.Api);

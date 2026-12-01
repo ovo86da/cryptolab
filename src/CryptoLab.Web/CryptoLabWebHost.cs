@@ -20,7 +20,7 @@ public static class CryptoLabWebHost
         builder.AddCryptoLab(CryptoLabComponent.Web);
         builder.Services.AddRazorComponents()
             .AddInteractiveServerComponents();
-        builder.SealCryptoLab(CryptoLabComponent.Web);
+        builder.AddCryptoLabDataProtection(CryptoLabComponent.Web);
 
         var app = builder.Build();
         app.UseCryptoLab(CryptoLabComponent.Web);

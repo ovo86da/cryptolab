@@ -20,7 +20,7 @@ public sealed class CryptoLabOptions
     /// </summary>
     public const long DemoTransferCents = 200_000;
 
-    /// <summary>Perfil de ejecución. Solo arranca con <c>Demo</c>.</summary>
+    /// <summary>Perfil de ejecución. Solo arranca con <c>Normal</c> o <c>Demo</c>. Los appsettings usan <c>Demo</c>.</summary>
     public string Profile { get; set; } = "";
 
     /// <summary>
@@ -37,12 +37,6 @@ public sealed class CryptoLabOptions
 
     /// <summary>Saldos iniciales de la demostración, en centavos (RF-24).</summary>
     public DemoBalancesOptions Balances { get; set; } = new();
-
-    /// <summary>
-    /// Ruta que, solo en Development, lanza una excepción a propósito. La dejan vacía
-    /// los appsettings: existe para la prueba de la página de error genérica (US-21 ❌7).
-    /// </summary>
-    public string ThrowOnPath { get; set; } = "";
 }
 
 /// <summary>Saldos iniciales de <c>ana</c>, <c>bruno</c>, <c>carla</c> y <c>dora</c> (RF-24, S-7).</summary>

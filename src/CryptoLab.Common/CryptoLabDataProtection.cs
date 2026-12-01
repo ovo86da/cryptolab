@@ -1,100 +1,81 @@
-// Anillo de Data Protection que solo vive en memoria, con el nombre del componente (RS-57, T03).
+// Anillo de Data Protection en memoria, con el nombre del componente (RS-57, T03).
+using System.Xml.Linq;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CryptoLab.Common;
 
 /// <summary>
-/// <see cref="IDataProtectionProvider"/> efímero cuyo primer propósito es el nombre del componente.
+/// Almacén de claves de Data Protection que solo vive en el proceso.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Por verificar en T03, comprobado con Microsoft.AspNetCore.App 10.0.15. La API pública
-/// que deja las claves solo en memoria es <see cref="EphemeralDataProtectionProvider"/>
-/// (<c>UseEphemeralDataProtectionProvider</c>). Su anillo no persiste: al salir el proceso,
-/// lo cifrado con él deja de poder descifrarse (documentación de la clase y de
-/// <c>UseEphemeralDataProtectionProvider</c>). La autenticación por cookies sí lo usa:
-/// <c>PostConfigureCookieAuthenticationOptions</c> toma el <see cref="IDataProtectionProvider"/>
-/// de DI y cifra la cookie con el propósito fijo
-/// <c>Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationMiddleware</c>.
-/// Una prueba de esta tarea firma una cookie y la vuelve a leer en el mismo proceso.
-/// </para>
-/// <para>
-/// <c>SetApplicationName</c> no alcanza. El código de
-/// <c>EphemeralDataProtectionProvider</c> (aspnetcore 10.0.15) construye un
-/// <c>EphemeralKeyRing</c> en memoria y no lee
-/// <c>DataProtectionOptions.ApplicationDiscriminator</c>. Por eso el nombre del componente
-/// entra como primer propósito: queda en el dato autenticado y la web no abre una cookie
-/// de identidad aunque compartieran proceso.
-/// </para>
-/// <para>
-/// Quitar solo el proveedor no basta. <c>AddDataProtection</c> registra
-/// <c>DataProtectionHostedService</c>, y ese servicio al arrancar escribe una clave en
-/// <c>LOCALAPPDATA/ASP.NET/DataProtection-Keys</c> (en macOS, también si
-/// <c>IDataProtectionProvider</c> ya es el efímero; se vio el archivo <c>key-*.xml</c>).
-/// <see cref="CryptoLabDataProtection.AddEphemeralDataProtection"/> lo quita para que no
-/// queden claves de Data Protection en disco (RS-57).
-/// </para>
+/// El proveedor por defecto persiste en <c>~/.aspnet/DataProtection-Keys</c> (macOS y Linux)
+/// si <see cref="KeyManagementOptions.XmlRepository"/> queda vacío. Este repositorio ocupa
+/// ese hueco para que el anillo no toque el disco (RS-57). Al salir el proceso, las claves
+/// desaparecen y las cookies dejan de servir.
 /// </remarks>
-public sealed class ApplicationNamedEphemeralDataProtectionProvider : IDataProtectionProvider
+public sealed class MemoryXmlRepository : IXmlRepository
 {
-    private readonly IDataProtectionProvider _root;
-    private readonly string _applicationName;
+    private readonly Lock _gate = new();
+    private readonly List<XElement> _elements = [];
 
-    /// <summary>Cifra con un anillo efímero propio de <paramref name="applicationName"/>.</summary>
-    public ApplicationNamedEphemeralDataProtectionProvider(IDataProtectionProvider root, string applicationName)
+    /// <inheritdoc />
+    public IReadOnlyCollection<XElement> GetAllElements()
     {
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentException.ThrowIfNullOrWhiteSpace(applicationName);
-        _root = root;
-        _applicationName = applicationName;
+        lock (_gate)
+        {
+            return _elements.Select(element => new XElement(element)).ToList();
+        }
     }
 
-    /// <summary>Antepone el nombre del componente al propósito que pide el llamador.</summary>
-    public IDataProtector CreateProtector(string purpose)
+    /// <inheritdoc />
+    public void StoreElement(XElement element, string friendlyName)
     {
-        ArgumentException.ThrowIfNullOrEmpty(purpose);
-        return _root.CreateProtector(_applicationName).CreateProtector(purpose);
+        ArgumentNullException.ThrowIfNull(element);
+        lock (_gate)
+        {
+            _elements.Add(new XElement(element));
+        }
     }
 }
 
-/// <summary>Registra el anillo efímero y evita que el arranque escriba claves en disco.</summary>
+/// <summary>Registra el proveedor por defecto con el anillo en memoria.</summary>
 public static class CryptoLabDataProtection
 {
     /// <summary>
-    /// Sustituye el proveedor de Data Protection por uno efímero con el nombre del componente.
+    /// Deja Data Protection en memoria y le pone el nombre del componente.
     /// </summary>
+    /// <param name="services">Colección del componente que arranca.</param>
+    /// <param name="component">De ahí sale el nombre de aplicación.</param>
+    /// <param name="repository">
+    /// Anillo compartido. Las pruebas pasan el mismo para dos nombres; cada proceso usa el suyo.
+    /// </param>
     /// <remarks>
-    /// Hay que llamarlo después de Identity o de las cookies: ambos ejecutan
-    /// <c>AddDataProtection</c>, que volvería a registrar el proveedor con almacén en disco.
+    /// <para>
+    /// <c>SetApplicationName</c> entra en el dato autenticado del proveedor por defecto. Dos
+    /// componentes con el mismo anillo no descifran lo del otro. Registrarlo antes o después
+    /// de las cookies da igual: <c>AddIdentityCookies</c> también llama a <c>AddDataProtection</c>,
+    /// pero el repositorio de disco solo se instala si <c>XmlRepository</c> sigue vacío.
+    /// </para>
+    /// <para>
+    /// Al crear la clave, el gestor escribe "No XML encryptor configured". El aviso dice que
+    /// la clave queda en el XML sin cifrar en reposo. Aquí el XML no sale del proceso: el
+    /// repositorio es memoria, no un archivo. No hay un disco que proteger, y al reiniciar
+    /// el anillo ya no está (RS-57).
+    /// </para>
     /// </remarks>
-    public static void AddEphemeralDataProtection(IServiceCollection services, CryptoLabComponent component)
+    public static void AddInMemoryDataProtection(
+        IServiceCollection services,
+        CryptoLabComponent component,
+        IXmlRepository? repository = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-
-        var applicationName = component.ApplicationName();
-        // Deja el discriminador configurado para quien lea DataProtectionOptions. El anillo
-        // efímero no lo usa; el aislamiento real lo hace ApplicationNamedEphemeralDataProtectionProvider.
-        services.AddDataProtection().SetApplicationName(applicationName);
-
-        services.RemoveAll<IDataProtectionProvider>();
-        services.AddSingleton<IDataProtectionProvider>(serviceProvider =>
-            new ApplicationNamedEphemeralDataProtectionProvider(
-                new EphemeralDataProtectionProvider(serviceProvider.GetRequiredService<ILoggerFactory>()),
-                applicationName));
-
-        // DataProtectionHostedService es interno. Se reconoce por el nombre para no depender
-        // de un tipo que el paquete no expone. Si se queda, al arrancar persiste una clave.
-        var hostedServices = services
-            .Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
-                && descriptor.ImplementationType?.Name == "DataProtectionHostedService")
-            .ToList();
-        foreach (var descriptor in hostedServices)
-        {
-            services.Remove(descriptor);
-        }
+        services.AddSingleton(repository ?? new MemoryXmlRepository());
+        services.AddDataProtection().SetApplicationName(component.ApplicationName());
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IXmlRepository>((options, stored) => options.XmlRepository = stored);
     }
 }

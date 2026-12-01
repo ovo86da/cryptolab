@@ -1,4 +1,5 @@
 // Comprueba la configuración y los .key antes de que el proceso escuche (RNF-13, RS-35, T03).
+using System.Buffers.Text;
 using Microsoft.Extensions.Logging;
 
 namespace CryptoLab.Common;
@@ -17,6 +18,11 @@ public static class CryptoLabStartup
 
     /// <summary>Nombre de <c>pepper.key</c> (RS-35).</summary>
     public const string PepperKeyFileName = "pepper.key";
+
+    /// <summary>
+    /// Tamaño de cada clave, el mismo que escribe <c>keys init</c>: 32 bytes en base64url (AES-256, T02).
+    /// </summary>
+    public const int KeySizeBytes = 32;
 
     /// <summary>
     /// Solo el dueño lee y escribe. En macOS y Linux un modo con cualquier otro bit
@@ -63,10 +69,10 @@ public static class CryptoLabStartup
 
     private static void CollectConfigurationErrors(CryptoLabOptions options, List<string> errors)
     {
-        if (!string.Equals(options.Profile, "Demo", StringComparison.Ordinal))
+        if (options.Profile is not ("Normal" or "Demo"))
         {
             var profile = options.Profile.Replace("\r", "").Replace("\n", "");
-            errors.Add($"El perfil '{profile}' no es válido: CryptoLab solo arranca con Profile = Demo.");
+            errors.Add($"El perfil '{profile}' no es válido: CryptoLab solo arranca con Profile = Normal o Demo.");
         }
 
         // El límite diario tiene que dejar margen por encima del umbral: si cupiera una
@@ -103,18 +109,19 @@ public static class CryptoLabStartup
         var directory = string.IsNullOrWhiteSpace(options.KeysPath) ? DefaultKeysPath() : options.KeysPath;
         var masterPath = Path.Combine(directory, MasterKeyFileName);
         var pepperPath = Path.Combine(directory, PepperKeyFileName);
-        var masterOk = TryAcceptKeyFile(masterPath, errors);
-        var pepperOk = TryAcceptKeyFile(pepperPath, errors);
+        var masterOk = TryReadKey(masterPath, errors, out var master);
+        var pepperOk = TryReadKey(pepperPath, errors, out var pepper);
         if (!masterOk || !pepperOk)
         {
             return null;
         }
 
-        return new LabKeys(File.ReadAllBytes(masterPath), File.ReadAllBytes(pepperPath));
+        return new LabKeys(master, pepper);
     }
 
-    private static bool TryAcceptKeyFile(string path, List<string> errors)
+    private static bool TryReadKey(string path, List<string> errors, out byte[] key)
     {
+        key = [];
         if (!File.Exists(path))
         {
             // No se crea el archivo: una clave nueva dejaría ilegibles las semillas y los
@@ -130,6 +137,16 @@ public static class CryptoLabStartup
             return false;
         }
 
+        // El texto del archivo no entra en el mensaje: el log solo nombra la ruta (RS-35, RS-39).
+        var encoded = File.ReadAllText(path).Trim();
+        var buffer = new byte[KeySizeBytes];
+        if (!Base64Url.TryDecodeFromChars(encoded, buffer, out var written) || written != KeySizeBytes)
+        {
+            errors.Add($"El archivo de clave {path} no contiene 32 bytes. No se generó una clave nueva.");
+            return false;
+        }
+
+        key = buffer;
         return true;
     }
 
