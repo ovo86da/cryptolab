@@ -1,5 +1,6 @@
 // Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
 // Un replay de passkey sin la cookie del challenge no abre sesión (T08, US-02 ❌4).
+// Un challenge ya usado tampoco, aunque se reenvíe esa cookie (US-02 ❌8).
 // La reautenticación llega en T09. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 using System.Globalization;
 using System.Security.Claims;
@@ -39,6 +40,8 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
 
     private readonly TimeProvider _time;
 
+    private readonly ConsumedPasskeyChallenges _consumedChallenges;
+
     // Vale solo para la petición actual: el manager es scoped.
     private bool _passkeySignIn;
 
@@ -53,10 +56,12 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         ILogger<SignInManager<ApplicationUser>> logger,
         IAuthenticationSchemeProvider schemes,
         IUserConfirmation<ApplicationUser> confirmation,
-        TimeProvider time)
+        TimeProvider time,
+        ConsumedPasskeyChallenges consumedChallenges)
         : base(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
     {
         _time = time;
+        _consumedChallenges = consumedChallenges;
     }
 
     /// <summary>Lee <c>auth_time</c> de la cookie. Devuelve null si falta o no es un entero.</summary>
@@ -151,7 +156,21 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         _passkeySignIn = true;
         try
         {
-            return await base.PasskeySignInAsync(credentialJson);
+            // La cookie de estado es un ticket: borrarla no impide volver a presentarla.
+            // El challenge, una vez usado, queda anotado (RS-12, US-02 ❌8).
+            if (_consumedChallenges.WasUsed(credentialJson))
+            {
+                Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
+                return SignInResult.Failed;
+            }
+
+            var result = await base.PasskeySignInAsync(credentialJson);
+            if (result.Succeeded)
+            {
+                _consumedChallenges.Remember(credentialJson);
+            }
+
+            return result;
         }
         catch (InvalidOperationException exception)
             when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))

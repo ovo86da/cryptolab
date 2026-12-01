@@ -49,6 +49,10 @@ public static class PasskeyOptions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        // IMemoryCache viene con ASP.NET Core. El registro de challenges (RS-12) vive ahí.
+        services.AddMemoryCache();
+        services.AddSingleton<ConsumedPasskeyChallenges>();
+
         services.Configure<IdentityPasskeyOptions>(options =>
         {
             options.ServerDomain = RelyingPartyId;

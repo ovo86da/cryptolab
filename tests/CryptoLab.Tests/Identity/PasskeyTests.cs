@@ -168,13 +168,12 @@ public class PasskeyTests
     }
 
     [Fact]
-    public async Task PasskeySignIn_WithReplayedAssertionAndStateCookie_IsAccepted()
+    public async Task PasskeySignIn_WithReplayedAssertionAndStateCookie_IsRejected()
     {
         // US-02 ❌8: la respuesta ya usada, junto con la cookie de estado del challenge.
-        // Hallazgo: se acepta. RS-12 pide un challenge de un solo uso, pero Identity solo
-        // lo guarda en la cookie (SignInManager.StorePasskeyAuthenticationInfoAsync) y
-        // SignOutAsync no invalida el ticket ya emitido. Con signCount 0 el contador
-        // tampoco frena el replay (PasskeyHandler, release/10.0). Queda para decidir.
+        // Identity no invalida el ticket al borrar la cookie y con signCount 0 el contador
+        // no frena el replay. Lo frena el registro de challenges (ConsumedPasskeyChallenges):
+        // si se quita Remember, esta aserción vuelve a ver el segundo inicio como válido.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
         using var authenticator = VirtualAuthenticator.Create();
@@ -195,7 +194,8 @@ public class PasskeyTests
         var body = await replay.Content.ReadAsStringAsync();
         var result = JsonSerializer.Deserialize<AssertionView>(body, JsonOptions);
         Assert.NotNull(result);
-        Assert.True(result.Succeeded, body);
+        // La sesión del primer inicio sigue en el otro cliente. Esta respuesta no abre otra.
+        Assert.False(result.Succeeded, body);
     }
 
     [Fact]
