@@ -1,4 +1,5 @@
-﻿@page "/Account/LoginWith2fa"
+﻿@* Segundo paso del inicio: el código TOTP. La contraseña sola no abre sesión (RF-07, T07). *@
+@page "/Account/LoginWith2fa"
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
@@ -8,6 +9,7 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<LoginWith2fa> Logger
+@inject NavigationManager NavigationManager
 
 <PageTitle>Two-factor authentication</PageTitle>
 
@@ -18,7 +20,7 @@
 <div class="row">
     <div class="col-md-4">
         <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+            <input type="hidden" name="ReturnUrl" value="@SafeReturnUrl" />
             <input type="hidden" name="RememberMe" value="@RememberMe" />
             <DataAnnotationsValidator />
             <ValidationSummary class="text-danger" role="alert" />
@@ -26,12 +28,6 @@
                 <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="form-control" autocomplete="off" />
                 <label for="Input.TwoFactorCode" class="form-label">Authenticator code</label>
                 <ValidationMessage For="() => Input.TwoFactorCode" class="text-danger" />
-            </div>
-            <div class="checkbox mb-3">
-                <label for="remember-machine" class="form-label">
-                    <InputCheckbox @bind-Value="Input.RememberMachine" />
-                    Remember this machine
-                </label>
             </div>
             <div>
                 <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
@@ -41,7 +37,7 @@
 </div>
 <p>
     Don't have access to your authenticator device? You can
-    <a href="Account/LoginWithRecoveryCode?ReturnUrl=@ReturnUrl">log in with a recovery code</a>.
+    <a href="@RecoveryCodeLink">log in with a recovery code</a>.
 </p>
 
 @code {
@@ -66,16 +62,25 @@
             throw new InvalidOperationException("Unable to load two-factor authentication user.");
     }
 
+    // El enlace de la plantilla pegaba ReturnUrl sin codificar y una URL absoluta salía del sitio
+    // (POC 0001, prueba 1c; US-01 ❌10). GetUriWithQueryParameters codifica, y Normalize la deja local.
+    private string SafeReturnUrl => LocalReturnUrl.Normalize(ReturnUrl);
+
+    private string RecoveryCodeLink => NavigationManager.GetUriWithQueryParameters(
+        "Account/LoginWithRecoveryCode",
+        new Dictionary<string, object?> { ["ReturnUrl"] = SafeReturnUrl });
+
     private async Task OnValidSubmitAsync()
     {
         var authenticatorCode = Input.TwoFactorCode!.Replace(" ", string.Empty).Replace("-", string.Empty);
-        var result = await SignInManager.TwoFactorAuthenticatorSignInAsync(authenticatorCode, RememberMe, Input.RememberMachine);
+        // rememberClient queda en falso: esa cookie dejaría entrar después solo con la contraseña (RF-07).
+        var result = await SignInManager.TwoFactorAuthenticatorSignInAsync(authenticatorCode, RememberMe, rememberClient: false);
         var userId = await UserManager.GetUserIdAsync(user);
 
         if (result.Succeeded)
         {
             Logger.LogInformation("User with ID '{UserId}' logged in with 2fa.", userId);
-            RedirectManager.RedirectTo(ReturnUrl);
+            RedirectManager.RedirectTo(SafeReturnUrl);
         }
         else if (result.IsLockedOut)
         {
@@ -96,8 +101,5 @@
         [DataType(DataType.Text)]
         [Display(Name = "Authenticator code")]
         public string? TwoFactorCode { get; set; }
-
-        [Display(Name = "Remember this machine")]
-        public bool RememberMachine { get; set; }
     }
 }

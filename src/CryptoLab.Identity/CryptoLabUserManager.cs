@@ -20,7 +20,8 @@ namespace CryptoLab.Identity;
 /// contar los fallos; un banco lo mitigaría con CAPTCHA o reputación de IP (RS-59).
 /// Cualquier fallo de credencial (contraseña, TOTP, código de recuperación,
 /// reautenticación) tiene que pasar por <see cref="AccessFailedAsync"/>: es el
-/// único contador. El segundo factor del restablecimiento todavía no existe.
+/// único contador. El inicio con TOTP lo hace Identity; la activación del TOTP
+/// lo llama la página (T07). El segundo factor del restablecimiento todavía no existe.
 /// </remarks>
 public sealed class CryptoLabUserManager : UserManager<ApplicationUser>
 {

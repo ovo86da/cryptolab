@@ -1,7 +1,8 @@
 // Servidor de identidad de CryptoLab (ADR 0001). La plantilla es "blazor -au Individual"
 // de .NET 10, como en la POC 0001. La sesión y el sello están en T04. OpenIddict
 // (endpoints, cliente y tokens) está en T05. El hash, el pepper y el bloqueo están
-// en T06. El TOTP y las passkeys llegan en T07 y T08.
+// en T06. El TOTP, el sobre de la semilla y los códigos de recuperación están en T07.
+// Las passkeys llegan en T08.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -67,11 +68,19 @@ public static class CryptoLabIdentityHost
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts =
                     builder.Configuration.GetValue<int>("CryptoLab:LockoutFailureLimit");
+                // El de Identity acepta el mismo código unos 2,5 minutos (RS-06).
+                options.Tokens.AuthenticatorTokenProvider = ReplayResistantTotpProvider.ProviderName;
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddUserManager<CryptoLabUserManager>()
             .AddSignInManager<CryptoLabSignInManager>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<ReplayResistantTotpProvider>(ReplayResistantTotpProvider.ProviderName);
+
+        builder.Services.RemoveAll<IUserStore<ApplicationUser>>();
+        builder.Services.AddSingleton<TotpDataKeyRing>();
+        builder.Services.AddScoped<TotpSeedProtector>();
+        builder.Services.AddScoped<IUserStore<ApplicationUser>, CryptoLabUserStore>();
 
         // RS-02: 220.000, no las 100.000 que trae Identity. El arranque rechaza otro valor.
         builder.Services.Configure<PasswordHasherOptions>(options =>

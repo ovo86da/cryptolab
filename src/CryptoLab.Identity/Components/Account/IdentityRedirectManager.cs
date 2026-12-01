@@ -1,5 +1,6 @@
-// Redirecciones de las páginas de cuenta. La cookie de mensaje usa __Host- para no
-// mezclarse con otro componente en localhost (RS-21).
+// Redirecciones de las páginas de cuenta. ReturnUrl solo sigue una ruta de este sitio
+// (T-29, US-01 ❌10). La cookie de mensaje usa __Host- para no mezclarse con otro
+// componente en localhost (RS-21).
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
 using CryptoLab.Identity.Data;
@@ -26,23 +27,55 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
     public void RedirectTo(string? uri)
     {
-        uri ??= "";
-
-        // Prevent open redirects.
-        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative)
-            || uri.StartsWith("//", StringComparison.Ordinal))
-        {
-            uri = navigationManager.ToBaseRelativePath(uri);
-        }
-
-        navigationManager.NavigateTo(uri);
+        navigationManager.NavigateTo(ToLocalTarget(uri));
     }
 
     public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
     {
+        if (queryParameters.TryGetValue("returnUrl", out var returnUrl))
+        {
+            queryParameters["returnUrl"] = LocalReturnUrl.Normalize(returnUrl as string);
+        }
+
         var uriWithoutQuery = navigationManager.ToAbsoluteUri(uri).GetLeftPart(UriPartial.Path);
         var newUri = navigationManager.GetUriWithQueryParameters(uriWithoutQuery, queryParameters);
         RedirectTo(newUri);
+    }
+
+    /// <summary>
+    /// La plantilla aceptaba <c>/\host</c> (T-29). Una absoluta de otro origen se descarta;
+    /// una de este host se queda en su ruta. Una ruta que empieza por <c>/</c> se normaliza
+    /// antes: en Unix, <c>Uri.TryCreate("/foo?next=https://x", Absolute)</c> da
+    /// <c>file:///…</c> y se perdería la vuelta (US-01 ❌10).
+    /// </summary>
+    private string ToLocalTarget(string? uri)
+    {
+        if (string.IsNullOrEmpty(uri))
+        {
+            return "";
+        }
+
+        if (uri[0] == '/')
+        {
+            return LocalReturnUrl.Normalize(uri);
+        }
+
+        if (uri.Contains("://", StringComparison.Ordinal)
+            && Uri.TryCreate(uri, UriKind.Absolute, out var absolute))
+        {
+            var baseUri = navigationManager.ToAbsoluteUri(navigationManager.BaseUri);
+            var sameOrigin = string.Equals(absolute.Scheme, baseUri.Scheme, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(absolute.Host, baseUri.Host, StringComparison.OrdinalIgnoreCase)
+                && absolute.Port == baseUri.Port;
+            if (!sameOrigin)
+            {
+                return "";
+            }
+
+            uri = absolute.PathAndQuery;
+        }
+
+        return LocalReturnUrl.Normalize(uri);
     }
 
     public void RedirectToWithStatus(string uri, string message, HttpContext context)
