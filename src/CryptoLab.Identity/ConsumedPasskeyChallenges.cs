@@ -1,6 +1,7 @@
-// Challenges de passkey ya usados en un inicio de sesión (T08, US-02 ❌8).
+// Challenges de passkey ya reservados para un inicio de sesión (T08, US-02 ❌8).
 using System.Buffers.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace CryptoLab.Identity;
 
 /// <summary>
-/// Anota el challenge que ya abrió sesión y rechaza el mismo si vuelve.
+/// Reserva el challenge de la aserción antes de verificarlo y rechaza el mismo si vuelve.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,60 +22,55 @@ namespace CryptoLab.Identity;
 /// vivir en una caché distribuida: otra instancia del servidor aceptaría el mismo challenge.
 /// </para>
 /// <para>
-/// El vencimiento es <see cref="IdentityPasskeyOptions.AuthenticatorTimeout"/>, la vida de
-/// la ceremonia: 5 minutos por defecto, el mismo plazo que Identity pone en la cookie de
-/// estado (<c>Identity.TwoFactorUserId</c>, .NET 10). Pasado ese tiempo la cookie tampoco
-/// autentica, así que la entrada no necesita vivir más.
+/// La entrada vive lo que vive la cookie <c>__Host-cryptolab-idp-2fa</c>
+/// (<see cref="IdentitySession.TwoFactorUserIdLifetime"/>, leído de las opciones de esa
+/// cookie, no de <see cref="IdentityPasskeyOptions.AuthenticatorTimeout"/>). Si venciera
+/// antes, el ticket todavía válido volvería a entrar. El vencimiento es absoluto.
 /// </para>
 /// </remarks>
 public sealed class ConsumedPasskeyChallenges
 {
     private readonly IMemoryCache _cache;
 
-    private readonly IOptions<IdentityPasskeyOptions> _options;
+    private readonly IOptionsMonitor<CookieAuthenticationOptions> _cookies;
 
     private readonly Lock _gate = new();
 
     /// <summary>Crea el registro sobre la caché en memoria del proceso.</summary>
-    public ConsumedPasskeyChallenges(IMemoryCache cache, IOptions<IdentityPasskeyOptions> options)
+    public ConsumedPasskeyChallenges(IMemoryCache cache, IOptionsMonitor<CookieAuthenticationOptions> cookies)
     {
         _cache = cache;
-        _options = options;
+        _cookies = cookies;
     }
 
     /// <summary>
-    /// True si este challenge ya se usó para entrar. Una credencial que no se puede leer
-    /// no cuenta como replay: la deja fallar el handler.
+    /// Reserva el challenge. Devuelve false si ya estaba. Una credencial que no se puede
+    /// leer no se reserva: la deja fallar el handler.
     /// </summary>
-    public bool WasUsed(string credentialJson)
+    /// <remarks>
+    /// Comprobar y anotar van en el mismo candado. Si no, varios replays a la vez pasan
+    /// los dos (US-02 ❌8). No hay forma de soltar la reserva: un challenge fallido
+    /// también se gastó.
+    /// </remarks>
+    public bool TryReserve(string credentialJson)
     {
         if (!TryReadKey(credentialJson, out var key))
         {
-            return false;
+            return true;
         }
 
+        // La vida sale de la cookie de estado. AuthenticatorTimeout es otra cifra y
+        // puede vencer mientras el ticket, renovado, sigue sirviendo.
+        var lifetime = _cookies.Get(IdentityConstants.TwoFactorUserIdScheme).ExpireTimeSpan;
         lock (_gate)
         {
-            return _cache.TryGetValue(key, out _);
-        }
-    }
+            if (_cache.TryGetValue(key, out _))
+            {
+                return false;
+            }
 
-    /// <summary>
-    /// Anota el challenge. Sin esta llamada el replay con la cookie de estado vuelve a entrar
-    /// (US-02 ❌8).
-    /// </summary>
-    public void Remember(string credentialJson)
-    {
-        if (!TryReadKey(credentialJson, out var key))
-        {
-            return;
-        }
-
-        // Absoluto, no deslizante: repetir el challenge no alarga la vida de la ceremonia.
-        var lifetime = _options.Value.AuthenticatorTimeout;
-        lock (_gate)
-        {
             _cache.Set(key, Array.Empty<byte>(), lifetime);
+            return true;
         }
     }
 

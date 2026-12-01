@@ -94,8 +94,9 @@ public class PasskeyTests
     public async Task PasskeySignIn_WhenTheAssertionWasAlreadyUsed_IsRejected()
     {
         // US-02 ❌4: la misma respuesta, otra vez, por /Account/Login y sin la cookie del
-        // challenge. Identity la borra al leerla. Sin el catch de PasskeySignInAsync el
-        // formulario responde 500 y esta prueba falla.
+        // challenge. El primer inicio ya reservó el challenge, así que este reenvío lo
+        // frena el registro y no llega al catch. Ese catch lo cubre
+        // PasskeySignIn_WithoutTheStateCookie_IsRejected.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
         using var authenticator = VirtualAuthenticator.Create();
@@ -113,6 +114,30 @@ public class PasskeyTests
         var replay = await lab.PostLoginAsync(credential);
         var html = await replay.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Contains("Error: Invalid login attempt.", html, StringComparison.Ordinal);
+        Assert.False(await lab.IsAuthenticatedAsync());
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithoutTheStateCookie_IsRejected()
+    {
+        // US-02 ❌4: aserción con un challenge que nadie usó, por /Account/Login, sin la
+        // cookie de estado. Identity lanza porque no hay ceremonia. Sin el catch de
+        // PasskeySignInAsync el formulario responde 500. Un challenge ya reservado no
+        // llega al catch.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+        var login = await lab.PostLoginAsync(credential);
+        var html = await login.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Contains("Error: Invalid login attempt.", html, StringComparison.Ordinal);
         Assert.False(await lab.IsAuthenticatedAsync());
     }
@@ -172,8 +197,8 @@ public class PasskeyTests
     {
         // US-02 ❌8: la respuesta ya usada, junto con la cookie de estado del challenge.
         // Identity no invalida el ticket al borrar la cookie y con signCount 0 el contador
-        // no frena el replay. Lo frena el registro de challenges (ConsumedPasskeyChallenges):
-        // si se quita Remember, esta aserción vuelve a ver el segundo inicio como válido.
+        // no frena el replay. Lo frena la reserva del challenge (ConsumedPasskeyChallenges):
+        // si se quita TryReserve, esta aserción vuelve a ver el segundo inicio como válido.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
         using var authenticator = VirtualAuthenticator.Create();
@@ -196,6 +221,79 @@ public class PasskeyTests
         Assert.NotNull(result);
         // La sesión del primer inicio sigue en el otro cliente. Esta respuesta no abre otra.
         Assert.False(result.Succeeded, body);
+    }
+
+    [Fact]
+    public async Task PasskeyStateCookie_WhenTheClockAdvances_IsNotRenewedAndTheAssertionIsRejected()
+    {
+        // US-02 ❌8: la cookie de estado traía expiración deslizante. A los 4 minutos, un GET
+        // a /Account/LoginWith2fa la reemitía (aunque la página respondiera 500) y, a los 8,
+        // la aserción de esa ceremonia todavía abría sesión.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        lab.Client.ReplaceCookies(new Dictionary<string, string>());
+
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var issued = lab.Client.CopyCookies();
+        Assert.True(issued.TryGetValue(IdentitySession.TwoFactorUserIdCookieName, out var state));
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+
+        var lifetime = IdentitySession.TwoFactorUserIdLifetime;
+        lab.Clock.Advance(lifetime - TimeSpan.FromMinutes(1));
+        var touch = await lab.Client.GetAsync(new Uri(lab.Host.BaseUri, "/Account/LoginWith2fa"));
+        var setCookies = touch.Headers.TryGetValues("Set-Cookie", out var values)
+            ? string.Join(" | ", values)
+            : "";
+        Assert.DoesNotContain(IdentitySession.TwoFactorUserIdCookieName + "=", setCookies, StringComparison.Ordinal);
+        Assert.Equal(state, lab.Client.CopyCookies()[IdentitySession.TwoFactorUserIdCookieName]);
+
+        lab.Clock.Advance(TimeSpan.FromMinutes(2));
+        var late = await lab.AssertAsync(credential, originHeader: null);
+        Assert.False(late.Succeeded, late.Detail);
+        Assert.False(await lab.IsAuthenticatedAsync());
+    }
+
+    [Fact]
+    public async Task PasskeySignIn_WithConcurrentReplaysOfTheStateCookie_SucceedsOnce()
+    {
+        // US-02 ❌8: ocho replays a la vez, misma cookie de estado y misma aserción.
+        // Si la reserva no es atómica, entra más de uno. Se repite porque la carrera
+        // no sale en cada corrida.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            lab.Client.ReplaceCookies(new Dictionary<string, string>());
+            var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+            var cookies = lab.Client.CopyCookies();
+            var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+            var wins = await CountParallelSignInsAsync(lab, cookies, credential);
+            Assert.Equal(1, wins);
+        }
+    }
+
+    private static async Task<int> CountParallelSignInsAsync(
+        PasskeyLab lab,
+        IReadOnlyDictionary<string, string> cookies,
+        string credential)
+    {
+        var attempts = Enumerable.Range(0, 8).Select(async _ =>
+        {
+            using var client = lab.Host.CreateClient(allowAutoRedirect: false);
+            client.ReplaceCookies(cookies);
+            using var body = new StringContent(credential, Encoding.UTF8, "application/json");
+            var response = await client.PostAsync(new Uri(lab.Host.BaseUri, "/tests/passkey-assert"), body);
+            var json = await response.Content.ReadAsStringAsync();
+            var view = JsonSerializer.Deserialize<AssertionView>(json, JsonOptions);
+            return view?.Succeeded == true;
+        });
+        var results = await Task.WhenAll(attempts);
+        return results.Count(succeeded => succeeded);
     }
 
     [Fact]
@@ -278,21 +376,24 @@ internal sealed record AssertionView(bool Succeeded, string Detail);
 
 internal sealed class PasskeyLab : IAsyncDisposable
 {
-    private PasskeyLab(SessionHost host, SessionClient client)
+    private PasskeyLab(SessionHost host, SessionClient client, MutableTimeProvider clock)
     {
         Host = host;
         Client = client;
+        Clock = clock;
     }
 
     public SessionHost Host { get; }
 
     public SessionClient Client { get; }
 
+    public MutableTimeProvider Clock { get; }
+
     public static async Task<PasskeyLab> StartAsync()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero));
         var host = await SessionHost.StartAsync(clock, useRealPasskeyHandler: true, Map);
-        return new PasskeyLab(host, host.CreateClient(allowAutoRedirect: false));
+        return new PasskeyLab(host, host.CreateClient(allowAutoRedirect: false), clock);
     }
 
     public async Task EnsureUserAsync(string email)

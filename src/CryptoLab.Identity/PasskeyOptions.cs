@@ -1,5 +1,6 @@
 // Opciones de passkey del servidor de identidad: UV, atestación y origin (T08).
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CryptoLab.Identity;
 
@@ -50,7 +51,11 @@ public static class PasskeyOptions
         ArgumentNullException.ThrowIfNull(services);
 
         // IMemoryCache viene con ASP.NET Core. El registro de challenges (RS-12) vive ahí.
+        // El reloj es el de la app: si la caché usara el del sistema, la prueba adelantaría
+        // la cookie y la entrada seguiría vigente.
         services.AddMemoryCache();
+        services.AddOptions<MemoryCacheOptions>()
+            .Configure<TimeProvider>(static (options, time) => options.Clock = new MemoryCacheClock(time));
         services.AddSingleton<ConsumedPasskeyChallenges>();
 
         services.Configure<IdentityPasskeyOptions>(options =>
@@ -64,5 +69,14 @@ public static class PasskeyOptions
                 !context.CrossOrigin
                 && string.Equals(context.Origin, RelyingPartyOrigin, StringComparison.Ordinal));
         });
+    }
+
+    /// <summary>
+    /// Reloj de <see cref="IMemoryCache"/>. La propiedad sigue siendo
+    /// <c>ISystemClock</c> y no acepta el <see cref="TimeProvider"/> de la app.
+    /// </summary>
+    private sealed class MemoryCacheClock(TimeProvider time) : Microsoft.Extensions.Internal.ISystemClock
+    {
+        public DateTimeOffset UtcNow => time.GetUtcNow();
     }
 }

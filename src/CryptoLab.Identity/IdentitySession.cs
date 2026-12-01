@@ -1,4 +1,5 @@
 // Cookie de sesión del servidor de identidad: nombre __Host-, inactividad y tope desde auth_time.
+// La cookie de estado del challenge no se renueva al usarla (US-02 ❌8).
 using CryptoLab.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -20,6 +21,19 @@ public static class IdentitySession
     public const string AntiforgeryCookieName = "__Host-cryptolab-idp-af";
 
     /// <summary>
+    /// Cookie del esquema <c>TwoFactorUserIdScheme</c>: el estado del challenge y,
+    /// en el otro flujo, el usuario que ya escribió la contraseña.
+    /// </summary>
+    public const string TwoFactorUserIdCookieName = "__Host-cryptolab-idp-2fa";
+
+    /// <summary>
+    /// Vida de <see cref="TwoFactorUserIdCookieName"/>. Identity fija 5 minutos en
+    /// <c>AddTwoFactorUserIdCookie</c> (ASP.NET Core Identity 10.0.15). Aquí queda
+    /// explícito y sin deslizamiento.
+    /// </summary>
+    public static readonly TimeSpan TwoFactorUserIdLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// Aplica los nombres, la inactividad deslizante, el tope desde <c>auth_time</c> y
     /// <c>ValidationInterval = 0</c>.
     /// </summary>
@@ -33,7 +47,7 @@ public static class IdentitySession
         {
             (IdentityConstants.ApplicationScheme, ApplicationCookieName),
             (IdentityConstants.ExternalScheme, "__Host-cryptolab-idp-ext"),
-            (IdentityConstants.TwoFactorUserIdScheme, "__Host-cryptolab-idp-2fa"),
+            (IdentityConstants.TwoFactorUserIdScheme, TwoFactorUserIdCookieName),
             (IdentityConstants.TwoFactorRememberMeScheme, "__Host-cryptolab-idp-2fa-remember"),
         })
         {
@@ -43,6 +57,16 @@ public static class IdentitySession
 
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .PostConfigure<IOptions<CryptoLabOptions>, TimeProvider>(ApplySessionLifetime);
+
+        // CookieAuthenticationOptions trae SlidingExpiration = true. A mitad de vida, un GET
+        // que autentica este esquema reemitía el ticket: el atacante esperaba a que el
+        // registro del challenge venciera y repetía el replay (US-02 ❌8).
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme)
+            .PostConfigure(static options =>
+            {
+                options.SlidingExpiration = false;
+                options.ExpireTimeSpan = TwoFactorUserIdLifetime;
+            });
 
         // Quien acertó la contraseña y no tiene TOTP. No autoriza las páginas de la app (RF-12).
         services.AddAuthentication()

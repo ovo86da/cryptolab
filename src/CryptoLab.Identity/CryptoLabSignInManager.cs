@@ -157,20 +157,15 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         try
         {
             // La cookie de estado es un ticket: borrarla no impide volver a presentarla.
-            // El challenge, una vez usado, queda anotado (RS-12, US-02 ❌8).
-            if (_consumedChallenges.WasUsed(credentialJson))
+            // El challenge se reserva antes de verificar, en el mismo paso (RS-12, US-02 ❌8).
+            // Si la verificación falla, la reserva se queda: el challenge es de un solo uso.
+            if (!_consumedChallenges.TryReserve(credentialJson))
             {
                 Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
                 return SignInResult.Failed;
             }
 
-            var result = await base.PasskeySignInAsync(credentialJson);
-            if (result.Succeeded)
-            {
-                _consumedChallenges.Remember(credentialJson);
-            }
-
-            return result;
+            return await base.PasskeySignInAsync(credentialJson);
         }
         catch (InvalidOperationException exception)
             when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
