@@ -11,8 +11,8 @@ namespace CryptoLab.Identity;
 
 /// <summary>
 /// <see cref="SignInManager{TUser}"/> de CryptoLab. Fija <c>amr</c> en un inicio con passkey,
-/// guarda <c>auth_time</c> como claim de la cookie y hace que el bloqueo cubra la passkey,
-/// el código de recuperación y la reautenticación.
+/// guarda <c>auth_time</c> como claim de la cookie y hace que el bloqueo cubra la passkey
+/// y el código de recuperación.
 /// </summary>
 /// <remarks>
 /// Identity marca el inicio con passkey como <c>amr = pwd</c> (<c>SignInOrTwoFactorAsync</c>,
@@ -84,17 +84,6 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             _passkeySignIn = false;
         }
     }
-
-    /// <summary>
-    /// Contraseña de una reautenticación. El fallo cuenta igual que uno del inicio de sesión.
-    /// </summary>
-    /// <remarks>
-    /// La plantilla llama a <c>PasswordSignInAsync</c> con <c>lockoutOnFailure: false</c>.
-    /// Aquí el fallo siempre cuenta: si no, la reautenticación sería otro camino para
-    /// probar contraseñas (US-05 ❌7, RS-04). T09 debe usar este método.
-    /// </remarks>
-    public Task<SignInResult> ReauthenticatePasswordAsync(ApplicationUser user, string password) =>
-        CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
 
     /// <inheritdoc />
     public override async Task<SignInResult> TwoFactorRecoveryCodeSignInAsync(string recoveryCode)
