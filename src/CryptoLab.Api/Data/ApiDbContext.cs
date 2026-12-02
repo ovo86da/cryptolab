@@ -1,4 +1,4 @@
-// Base de la API: cuentas y movimientos (T13). Las transferencias llegan en T14.
+// Base de la API: cuentas, movimientos, transferencias e idempotencia (T13, T14).
 using Microsoft.EntityFrameworkCore;
 
 namespace CryptoLab.Api.Data;
@@ -12,6 +12,15 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
     /// <summary>Movimientos. No hay operación HTTP para cambiarlos (RS-30).</summary>
     public DbSet<Movement> Movements => Set<Movement>();
 
+    /// <summary>Transferencias aceptadas. De aquí salen el límite diario y el umbral (RS-27, RS-28).</summary>
+    public DbSet<Transfer> Transfers => Set<Transfer>();
+
+    /// <summary>Claves de idempotencia ya resueltas (RS-29).</summary>
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    /// <summary>Una fila por titular. La transacción la actualiza antes de sumar las 24 horas (RS-28).</summary>
+    public DbSet<OwnerLock> OwnerLocks => Set<OwnerLock>();
+
     /// <summary>Índices y límites que salen del contrato.</summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -23,6 +32,7 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
             entity.Property(account => account.OwnerSubject).IsRequired().HasMaxLength(450);
             entity.Property(account => account.Number).IsRequired().HasMaxLength(AccountNumbers.DigitCount);
             entity.Property(account => account.Kind).IsRequired().HasMaxLength(16);
+            entity.Property(account => account.HolderName).IsRequired().HasMaxLength(Account.HolderNameMaxLength);
             entity.HasIndex(account => account.Number).IsUnique();
             entity.HasIndex(account => account.OwnerSubject);
             // El contrato pide diez dígitos. Un número más corto o con letras no entra (RF-24).
@@ -49,6 +59,40 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(movement => movement.AccountId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Transfer>(entity =>
+        {
+            entity.HasKey(transfer => transfer.Id);
+            entity.Property(transfer => transfer.OwnerSubject).IsRequired().HasMaxLength(450);
+            entity.Property(transfer => transfer.Kind).IsRequired().HasMaxLength(16);
+            entity.Property(transfer => transfer.CreatedAt)
+                .HasConversion(
+                    value => value.ToUnixTimeMilliseconds(),
+                    value => DateTimeOffset.FromUnixTimeMilliseconds(value));
+            // La suma de la ventana filtra por titular y fecha (RS-27).
+            entity.HasIndex(transfer => new { transfer.OwnerSubject, transfer.CreatedAt });
+        });
+
+        modelBuilder.Entity<IdempotencyRecord>(entity =>
+        {
+            entity.HasKey(record => record.Id);
+            entity.Property(record => record.OwnerSubject).IsRequired().HasMaxLength(450);
+            entity.Property(record => record.RequestHash).IsRequired().HasMaxLength(32);
+            entity.Property(record => record.ContentType).IsRequired().HasMaxLength(64);
+            entity.Property(record => record.ResponseJson).IsRequired();
+            entity.Property(record => record.CreatedAt)
+                .HasConversion(
+                    value => value.ToUnixTimeMilliseconds(),
+                    value => DateTimeOffset.FromUnixTimeMilliseconds(value));
+            // La misma clave de otro usuario es otra fila (US-20 ❌5).
+            entity.HasIndex(record => new { record.OwnerSubject, record.Key }).IsUnique();
+        });
+
+        modelBuilder.Entity<OwnerLock>(entity =>
+        {
+            entity.HasKey(row => row.Subject);
+            entity.Property(row => row.Subject).HasMaxLength(450);
         });
     }
 }

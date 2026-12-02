@@ -1,0 +1,490 @@
+// POST /v1/transfers: validación, saldo, límites e idempotencia en una transacción (T14).
+using System.Text.Json;
+using CryptoLab.Api.Data;
+using CryptoLab.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
+
+namespace CryptoLab.Api;
+
+/// <summary>Cuerpo de una transferencia hecha, el <c>TransferResult</c> del contrato.</summary>
+/// <param name="TransferId">Identificador de la transferencia.</param>
+/// <param name="SourceAccountId">Cuenta de origen.</param>
+/// <param name="DestinationAccountNumber">Diez dígitos del destino.</param>
+/// <param name="AmountCents">Monto en centavos.</param>
+/// <param name="SourceBalanceAfterCents">Saldo del origen después del débito.</param>
+/// <param name="CreatedAt">Instante en UTC.</param>
+/// <param name="Kind"><c>own-accounts</c> o <c>third-party</c>.</param>
+/// <param name="StepUpUsed">Siempre <c>false</c> en T14: todavía no se acepta la reautenticación.</param>
+public sealed record TransferResponse(
+    Guid TransferId,
+    Guid SourceAccountId,
+    string DestinationAccountNumber,
+    long AmountCents,
+    long SourceBalanceAfterCents,
+    DateTimeOffset CreatedAt,
+    string Kind,
+    bool StepUpUsed);
+
+/// <summary>Lo que el endpoint escribe. El cuerpo guardado se repite tal cual (RS-29).</summary>
+public sealed record TransferOutcome(
+    int StatusCode,
+    string ContentType,
+    string Body,
+    bool Replayed,
+    bool StepUp)
+{
+    /// <summary><c>application/json</c>.</summary>
+    public const string Json = "application/json";
+
+    /// <summary><c>application/problem+json</c>.</summary>
+    public const string Problem = "application/problem+json";
+
+    /// <summary>Escribe el cuerpo y, si toca, la reautenticación o la marca de reintento.</summary>
+    public IResult ToResult(HttpContext httpContext)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+
+        if (StepUp)
+        {
+            // RFC 9470. No es el 401 de un token inválido: ese lo pone JwtBearer con invalid_token.
+            httpContext.Response.Headers.WWWAuthenticate = TransferRules.StepUpWwwAuthenticate;
+        }
+
+        if (Replayed)
+        {
+            httpContext.Response.Headers["Idempotent-Replayed"] = "true";
+        }
+
+        return Results.Content(Body, ContentType, statusCode: StatusCode);
+    }
+}
+
+/// <summary>
+/// Ejecuta la transferencia dentro de la sección serializada por titular.
+/// </summary>
+public sealed class TransferService
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly ApiDbContext _database;
+    private readonly TransferInFlight _inFlight;
+    private readonly TimeProvider _clock;
+    private readonly CryptoLabOptions _options;
+    private readonly ILogger<TransferService> _logger;
+
+    /// <summary>Crea el servicio con el reloj inyectado, para que las pruebas no esperen 24 horas.</summary>
+    public TransferService(
+        ApiDbContext database,
+        TransferInFlight inFlight,
+        TimeProvider clock,
+        IOptions<CryptoLabOptions> options,
+        ILogger<TransferService> logger)
+    {
+        _database = database;
+        _inFlight = inFlight;
+        _clock = clock;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Aplica RS-25 a partir del destino: la autenticación, el dueño y el formato del monto
+    /// ya se comprobaron. La clave se inserta en la misma transacción que el dinero.
+    /// </summary>
+    public async Task<TransferOutcome> ExecuteAsync(
+        string subject,
+        Guid key,
+        TransferInput input,
+        bool descriptionRejected,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        // 409 antes de tomar el bloqueo: si esperáramos la fila, la primera ya habría terminado
+        // y esta recibiría el resultado en vez del conflicto (US-20 ❌3).
+        if (!_inFlight.TryEnter(subject, key))
+        {
+            return Rejected(StatusCodes.Status409Conflict, ApiProblems.IdempotencyInProgressType, "Esa transferencia todavía se está procesando.", correlationId, "idempotency-in-progress");
+        }
+
+        try
+        {
+            await _inFlight.WaitAsync(cancellationToken);
+            var outcome = await ExecuteInsideLockAsync(subject, key, input, descriptionRejected, correlationId, cancellationToken);
+            return outcome;
+        }
+        finally
+        {
+            _inFlight.Exit(subject, key);
+        }
+    }
+
+    private async Task<TransferOutcome> ExecuteInsideLockAsync(
+        string subject,
+        Guid key,
+        TransferInput input,
+        bool descriptionRejected,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        await EnsureLockRowAsync(subject, cancellationToken);
+        _database.ChangeTracker.Clear();
+
+        // Microsoft.Data.Sqlite abre con BEGIN IMMEDIATE (el valor por defecto de
+        // BeginTransaction) y desde aquí la base entera queda en exclusiva. Por eso, en
+        // SQLite, quitar la fila de bloqueo o la condición del débito no cambia el resultado
+        // de una carrera. La fila la exige RS-28 y es la que serializa por titular en un
+        // motor con bloqueo por fila. La condición "BalanceCents >= monto" en la misma
+        // sentencia del débito es la de la pregunta 9. Ninguna de las dos sobra.
+        await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken);
+
+        // Primera sentencia de la transacción: sin esto, dos peticiones sumarían el mismo
+        // acumulado y las dos pasarían (RS-28, pregunta 22).
+        var locked = await _database.OwnerLocks
+            .Where(row => row.Subject == subject)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Token, row => row.Token + 1), cancellationToken);
+        if (locked != 1)
+        {
+            throw new InvalidOperationException("No está la fila de bloqueo del titular.");
+        }
+
+        var now = _clock.GetUtcNow();
+        var hash = input.Hash();
+        var existing = await _database.IdempotencyRecords
+            .SingleOrDefaultAsync(record => record.OwnerSubject == subject && record.Key == key, cancellationToken);
+        if (existing is not null && existing.CreatedAt > now - TransferRules.RollingWindow)
+        {
+            if (existing.RequestHash.AsSpan().SequenceEqual(hash))
+            {
+                _logger.LogInformation("Transferencia repetida {CorrelationId}", correlationId);
+                return new TransferOutcome(existing.StatusCode, existing.ContentType, existing.ResponseJson, Replayed: true, StepUp: false);
+            }
+
+            // No se reemplaza el resultado guardado: un reintento con los datos originales sigue valiendo.
+            return Rejected(StatusCodes.Status422UnprocessableEntity, ApiProblems.IdempotencyMismatchType, "La clave de idempotencia ya se usó con otros datos.", correlationId, "idempotency-key-mismatch");
+        }
+
+        if (existing is not null)
+        {
+            _database.IdempotencyRecords.Remove(existing);
+            await _database.SaveChangesAsync(cancellationToken);
+        }
+
+        if (descriptionRejected)
+        {
+            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, "validation");
+        }
+
+        var source = await _database.Accounts.AsNoTracking()
+            .SingleOrDefaultAsync(account => account.Id == input.SourceAccountId && account.OwnerSubject == subject, cancellationToken);
+        if (source is null)
+        {
+            return Rejected(StatusCodes.Status404NotFound, ApiProblems.NotFoundType, "No se encontró la cuenta.", correlationId, "not-found");
+        }
+
+        if (string.Equals(source.Number, input.DestinationAccountNumber, StringComparison.Ordinal))
+        {
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.SameAccountType, "El origen y el destino son la misma cuenta.", "same-account", cancellationToken);
+        }
+
+        var destination = await _database.Accounts.AsNoTracking()
+            .SingleOrDefaultAsync(account => account.Number == input.DestinationAccountNumber, cancellationToken);
+        if (destination is null)
+        {
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DestinationUnavailableType, "El destino no está disponible.", "destination-unavailable", cancellationToken);
+        }
+
+        var ownAccounts = string.Equals(destination.OwnerSubject, subject, StringComparison.Ordinal);
+        if (!ownAccounts)
+        {
+            var limit = await ThirdPartyLimitAsync(subject, input.AmountCents, now, cancellationToken);
+            if (limit == ThirdPartyLimit.PerTransfer)
+            {
+                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.PerTransferLimitType, "Superas el límite de USD 5.000 por transferencia a un tercero.", "per-transfer-limit", cancellationToken);
+            }
+
+            if (limit == ThirdPartyLimit.Daily)
+            {
+                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DailyLimitType, "Superas el límite diario de transferencias a terceros.", "daily-limit", cancellationToken);
+            }
+        }
+
+        if (input.AmountCents > long.MaxValue - destination.BalanceCents)
+        {
+            // El abono no cabe en el entero. La sentencia de SQLite abortaría y el cliente vería un 500 (RS-26).
+            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, "validation");
+        }
+
+        // El saldo va antes que el step-up (RS-25: límites y después saldo). USD 1.500 con
+        // USD 800 se rechaza por saldo aunque también supere el umbral (US-18 ❌7).
+        // La sentencia condicionada sigue siendo la que descuenta (pregunta 9).
+        if (source.BalanceCents < input.AmountCents)
+        {
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
+        }
+
+        if (!ownAccounts && await ExceedsStepUpThresholdAsync(subject, input.AmountCents, now, cancellationToken))
+        {
+            // No se guarda la clave ni el desafío: T15 acepta la misma clave cuando el
+            // auth_time sea nuevo. Aquí solo se impide que el dinero salga (US-20 ❌8).
+            _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
+            return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+        }
+
+        if (!await TryMoveMoneyAsync(source.Id, destination.Id, input.AmountCents, cancellationToken))
+        {
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
+        }
+
+        var sourceBalance = await _database.Accounts.AsNoTracking()
+            .Where(account => account.Id == source.Id)
+            .Select(account => account.BalanceCents)
+            .SingleAsync(cancellationToken);
+        var destinationBalance = await _database.Accounts.AsNoTracking()
+            .Where(account => account.Id == destination.Id)
+            .Select(account => account.BalanceCents)
+            .SingleAsync(cancellationToken);
+
+        var transferId = Guid.NewGuid();
+        var kind = ownAccounts ? Transfer.OwnAccounts : Transfer.ThirdParty;
+        _database.Transfers.Add(new Transfer
+        {
+            Id = transferId,
+            OwnerSubject = subject,
+            SourceAccountId = source.Id,
+            DestinationAccountId = destination.Id,
+            AmountCents = input.AmountCents,
+            Kind = kind,
+            StepUpUsed = false,
+            CreatedAt = now,
+        });
+        _database.Movements.Add(MovementRow(source.Id, now, Movement.Debit, input, destination, sourceBalance));
+        _database.Movements.Add(MovementRow(destination.Id, now, Movement.Credit, input, source, destinationBalance));
+
+        var body = JsonSerializer.Serialize(
+            new TransferResponse(transferId, source.Id, destination.Number, input.AmountCents, sourceBalance, now, kind, StepUpUsed: false),
+            Json);
+        var outcome = new TransferOutcome(StatusCodes.Status201Created, TransferOutcome.Json, body, Replayed: false, StepUp: false);
+        _logger.LogInformation("Transferencia aceptada {CorrelationId}", correlationId);
+        return await StoreAsync(transaction, subject, key, hash, now, outcome, correlationId, cancellationToken);
+    }
+
+    private async Task<ThirdPartyLimit> ThirdPartyLimitAsync(
+        string subject,
+        long amountCents,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (amountCents > _options.PerTransferLimitCents)
+        {
+            return ThirdPartyLimit.PerTransfer;
+        }
+
+        var since = now - TransferRules.RollingWindow;
+        var spent = await _database.Transfers.AsNoTracking()
+            .Where(transfer => transfer.OwnerSubject == subject
+                && transfer.Kind == Transfer.ThirdParty
+                && transfer.CreatedAt > since)
+            .SumAsync(transfer => (long?)transfer.AmountCents, cancellationToken) ?? 0;
+        if (spent + amountCents > _options.DailyLimitCents)
+        {
+            return ThirdPartyLimit.Daily;
+        }
+
+        return ThirdPartyLimit.None;
+    }
+
+    /// <summary>
+    /// El umbral solo suma las transferencias a terceros que no usaron reautenticación (RF-29).
+    /// T14 no marca ninguna: si esta lo supera, se responde 401 y no se mueve el dinero.
+    /// </summary>
+    private async Task<bool> ExceedsStepUpThresholdAsync(
+        string subject,
+        long amountCents,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var since = now - TransferRules.RollingWindow;
+        var accumulated = await _database.Transfers.AsNoTracking()
+            .Where(transfer => transfer.OwnerSubject == subject
+                && transfer.Kind == Transfer.ThirdParty
+                && !transfer.StepUpUsed
+                && transfer.CreatedAt > since)
+            .SumAsync(transfer => (long?)transfer.AmountCents, cancellationToken) ?? 0;
+        return accumulated + amountCents > _options.ReauthenticationThresholdCents;
+    }
+
+    /// <summary>
+    /// Descuenta con la condición en la misma sentencia. Si el saldo no alcanza, no se abona
+    /// y la transacción guarda solo el rechazo (pregunta 9, RS-28).
+    /// </summary>
+    private async Task<bool> TryMoveMoneyAsync(Guid sourceId, Guid destinationId, long amountCents, CancellationToken cancellationToken)
+    {
+        var sourceFirst = sourceId.CompareTo(destinationId) <= 0;
+        var first = sourceFirst ? sourceId : destinationId;
+        var second = sourceFirst ? destinationId : sourceId;
+        await TouchAsync(first, cancellationToken);
+        await TouchAsync(second, cancellationToken);
+
+        var debited = await _database.Accounts
+            .Where(account => account.Id == sourceId && account.BalanceCents >= amountCents)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(account => account.BalanceCents, account => account.BalanceCents - amountCents),
+                cancellationToken);
+        if (debited != 1)
+        {
+            return false;
+        }
+
+        var credited = await _database.Accounts
+            .Where(account => account.Id == destinationId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(account => account.BalanceCents, account => account.BalanceCents + amountCents),
+                cancellationToken);
+        if (credited != 1)
+        {
+            throw new InvalidOperationException("El destino desapareció durante la transferencia.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Actualiza la fila sin cambiar el saldo, en orden de id, para que dos transferencias
+    /// cruzadas no se bloqueen entre sí en un motor con bloqueo por fila (RS-28).
+    /// </summary>
+    private Task TouchAsync(Guid accountId, CancellationToken cancellationToken) =>
+        _database.Accounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(account => account.BalanceCents, account => account.BalanceCents),
+                cancellationToken);
+
+    private static Movement MovementRow(
+        Guid accountId,
+        DateTimeOffset occurredAt,
+        string kind,
+        TransferInput input,
+        Account counterparty,
+        long balanceAfterCents) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            AccountId = accountId,
+            OccurredAt = occurredAt,
+            Kind = kind,
+            AmountCents = input.AmountCents,
+            CounterpartyMaskedHolder = HolderNames.Mask(counterparty.HolderName),
+            CounterpartyAccountLast4 = counterparty.Number[^4..],
+            BalanceAfterCents = balanceAfterCents,
+            Description = input.Description,
+        };
+
+    private async Task EnsureLockRowAsync(string subject, CancellationToken cancellationToken)
+    {
+        if (await _database.OwnerLocks.AnyAsync(row => row.Subject == subject, cancellationToken))
+        {
+            return;
+        }
+
+        _database.OwnerLocks.Add(new OwnerLock { Subject = subject, Token = 0 });
+        try
+        {
+            await _database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Otra petición del mismo titular creó la fila entre el SELECT y el INSERT.
+            _database.ChangeTracker.Clear();
+        }
+    }
+
+    private Task<TransferOutcome> StoreRejectionAsync(
+        IDbContextTransaction transaction,
+        string subject,
+        Guid key,
+        byte[] hash,
+        DateTimeOffset now,
+        string correlationId,
+        int status,
+        string type,
+        string title,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        var body = JsonSerializer.Serialize(new ProblemBody(type, title, status, correlationId), Json);
+        _logger.LogInformation("Transferencia rechazada {Outcome} {CorrelationId}", outcome, correlationId);
+        return StoreAsync(
+            transaction,
+            subject,
+            key,
+            hash,
+            now,
+            new TransferOutcome(status, TransferOutcome.Problem, body, Replayed: false, StepUp: false),
+            correlationId,
+            cancellationToken);
+    }
+
+    private async Task<TransferOutcome> StoreAsync(
+        IDbContextTransaction transaction,
+        string subject,
+        Guid key,
+        byte[] hash,
+        DateTimeOffset now,
+        TransferOutcome outcome,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        _database.IdempotencyRecords.Add(new IdempotencyRecord
+        {
+            Id = Guid.NewGuid(),
+            OwnerSubject = subject,
+            Key = key,
+            RequestHash = hash,
+            StatusCode = outcome.StatusCode,
+            ContentType = outcome.ContentType,
+            ResponseJson = outcome.Body,
+            CreatedAt = now,
+        });
+
+        try
+        {
+            await _database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // El índice único (usuario, clave) ya tiene una fila. No se hace una segunda transferencia.
+            return Rejected(StatusCodes.Status409Conflict, ApiProblems.IdempotencyInProgressType, "Esa transferencia todavía se está procesando.", correlationId, "idempotency-in-progress");
+        }
+
+        return outcome;
+    }
+
+    private TransferOutcome Rejected(int status, string type, string title, string correlationId, string outcome, bool stepUp = false)
+    {
+        if (!stepUp && status != StatusCodes.Status409Conflict)
+        {
+            _logger.LogInformation("Transferencia rechazada {Outcome} {CorrelationId}", outcome, correlationId);
+        }
+        else if (status == StatusCodes.Status409Conflict)
+        {
+            _logger.LogInformation("Transferencia en curso {CorrelationId}", correlationId);
+        }
+
+        var body = JsonSerializer.Serialize(new ProblemBody(type, title, status, correlationId), Json);
+        return new TransferOutcome(status, TransferOutcome.Problem, body, Replayed: false, stepUp);
+    }
+
+    private sealed record ProblemBody(string Type, string Title, int Status, string CorrelationId);
+
+    private enum ThirdPartyLimit
+    {
+        None,
+        PerTransfer,
+        Daily,
+    }
+}

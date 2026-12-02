@@ -17,6 +17,9 @@ public sealed class Account
     /// <summary>Moneda única del laboratorio. El contrato la fija en <c>USD</c>.</summary>
     public const string CurrencyCode = "USD";
 
+    /// <summary>Tope del nombre que se enmascara. No es un control: el nombre completo no se devuelve.</summary>
+    public const int HolderNameMaxLength = 120;
+
     /// <summary>Identificador que usa la API. No es el número de cuenta.</summary>
     public Guid Id { get; set; }
 
@@ -31,4 +34,10 @@ public sealed class Account
 
     /// <summary>Saldo en centavos de USD (RS-26). Nunca un decimal.</summary>
     public long BalanceCents { get; set; }
+
+    /// <summary>
+    /// Nombre del titular, para enmascararlo en la consulta y en el historial (RF-27).
+    /// No sale completo por la API.
+    /// </summary>
+    public string HolderName { get; set; } = "";
 }
