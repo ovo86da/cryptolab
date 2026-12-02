@@ -9,6 +9,7 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
 @inject ReauthenticationGrantStore Reauthentication
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<Reauthenticate> Logger
 
@@ -100,19 +101,22 @@
 
         if (!string.IsNullOrEmpty(PasskeyInput.Error))
         {
+            // El texto del navegador no se registra: no es un resultado nuestro (RS-39).
+            await RecordReauthenticationAsync(SignInResult.Failed, SecurityAudit.MethodPasskey);
             message = $"Error: {PasskeyInput.Error}";
             return;
         }
 
         if (string.IsNullOrEmpty(PasskeyInput.CredentialJson))
         {
+            await RecordReauthenticationAsync(SignInResult.Failed, SecurityAudit.MethodPasskey);
             message = "El navegador no entregó una passkey.";
             return;
         }
 
         // El manager de la plantilla firmaría otra sesión y movería auth_time (RS-14).
         var result = await ((CryptoLabSignInManager)SignInManager).ReauthenticateWithPasskeyAsync(user, PasskeyInput.CredentialJson);
-        await FinishAsync(result);
+        await FinishAsync(result, SecurityAudit.MethodPasskey);
     }
 
     private async Task ReauthenticateWithFactors()
@@ -135,15 +139,17 @@
             message = "Error: el código no basta sin la contraseña.";
         }
 
-        await FinishAsync(result);
+        await FinishAsync(result, FactorMethod());
     }
 
-    private async Task FinishAsync(SignInResult result)
+    private async Task FinishAsync(SignInResult result, string method)
     {
         if (user is null)
         {
             return;
         }
+
+        await RecordReauthenticationAsync(result, method);
 
         if (result.Succeeded)
         {
@@ -175,6 +181,47 @@
 
         var local = LocalReturnUrl.Normalize(candidate);
         return string.IsNullOrEmpty(local) ? "/Account/Manage/Passkeys" : local;
+    }
+
+    private async Task RecordReauthenticationAsync(SignInResult result, string method)
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        // La acción sale de un catálogo fijo. La URL no se copia al log (RS-40).
+        var action = SecurityAudit.ReauthenticationAction(PostedReturn());
+        await Audit.RecordAsync(new AuditEntry(
+            SecurityAudit.Reauthentication,
+            result.Succeeded ? SecurityAudit.Success : SecurityAudit.Failure,
+            user.Id,
+            Method: method,
+            Action: action));
+        if (result.IsLockedOut)
+        {
+            await Audit.RecordAsync(new AuditEntry(
+                SecurityAudit.Lockout,
+                SecurityAudit.Failure,
+                user.Id,
+                Method: method,
+                Action: action));
+        }
+    }
+
+    private string FactorMethod()
+    {
+        if (HasText(Input.Totp))
+        {
+            return SecurityAudit.MethodTotp;
+        }
+
+        if (HasText(Input.RecoveryCode))
+        {
+            return SecurityAudit.MethodRecoveryCode;
+        }
+
+        return SecurityAudit.MethodPassword;
     }
 
     private static bool HasText(string? value) => !string.IsNullOrWhiteSpace(value);

@@ -6,6 +6,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<DeletePersonalData> Logger
 
@@ -81,6 +82,7 @@
             throw new InvalidOperationException("Unexpected error occurred deleting user.");
         }
 
+        Audit.NoteSignOutCause(SecurityAudit.CauseAccountDeleted);
         await SignInManager.SignOutAsync();
 
         var userId = await UserManager.GetUserIdAsync(user);

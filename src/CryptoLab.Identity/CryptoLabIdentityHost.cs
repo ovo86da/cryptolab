@@ -4,7 +4,8 @@
 // en T06. El TOTP, el sobre de la semilla y los códigos de recuperación están en T07.
 // Las passkeys (UV, origin fijo y el tope de 10) están en T08. La reautenticación
 // de un solo uso para agregar o eliminar una passkey está en T09. La revocación
-// de sesiones y de los refresh tokens está en T10.
+// de sesiones y de los refresh tokens está en T10. La auditoría de solo inserción
+// está en T11.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -84,6 +85,7 @@ public static class CryptoLabIdentityHost
         builder.Services.RemoveAll<IUserStore<ApplicationUser>>();
         builder.Services.AddScoped<ReauthenticationGrantStore>();
         builder.Services.AddScoped<SessionRevocation>();
+        builder.Services.AddScoped<SecurityAudit>();
         builder.Services.AddSingleton<TotpDataKeyRing>();
         builder.Services.AddScoped<TotpSeedProtector>();
         builder.Services.AddScoped<IUserStore<ApplicationUser>, CryptoLabUserStore>();
@@ -135,7 +137,26 @@ public static class CryptoLabIdentityHost
 
         using (var scope = app.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();
+            var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            database.Database.EnsureCreated();
+            // EnsureCreated no crea triggers. Sin ellos, ExecuteUpdate borraría la auditoría
+            // aunque el contexto rechace el cambio en memoria (RS-38, US-23 ❌3).
+            database.Database.ExecuteSqlRaw(
+                """
+                CREATE TRIGGER IF NOT EXISTS AuditEvents_NoUpdate
+                BEFORE UPDATE ON AuditEvents
+                BEGIN
+                    SELECT RAISE(ABORT, 'La auditoría solo admite inserciones.');
+                END;
+                """);
+            database.Database.ExecuteSqlRaw(
+                """
+                CREATE TRIGGER IF NOT EXISTS AuditEvents_NoDelete
+                BEFORE DELETE ON AuditEvents
+                BEGIN
+                    SELECT RAISE(ABORT, 'La auditoría solo admite inserciones.');
+                END;
+                """);
             // Create es síncrono y el arranque no tiene un SynchronizationContext: el registro
             // del cliente termina antes de escuchar (oidc-client-registration.md §3).
             OpenIddictServerSetup.EnsureClientAsync(scope.ServiceProvider).GetAwaiter().GetResult();

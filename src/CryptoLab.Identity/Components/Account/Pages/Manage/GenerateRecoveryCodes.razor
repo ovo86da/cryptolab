@@ -8,6 +8,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SessionRevocation Sessions
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<GenerateRecoveryCodes> Logger
 
@@ -81,6 +82,12 @@ else
         }
 
         await Sessions.RevokeOtherSessionsAsync(user);
+        // Los códigos se muestran una vez. No entran a la auditoría ni al log (RS-39).
+        await Audit.RecordAsync(new AuditEntry(
+            SecurityAudit.CredentialChange,
+            SecurityAudit.Success,
+            userId,
+            Action: SecurityAudit.ActionRecoveryCodes));
         message = "You have generated new recovery codes.";
 
         Logger.LogInformation("User with ID '{UserId}' has generated new 2FA recovery codes.", userId);

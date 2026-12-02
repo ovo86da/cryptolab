@@ -11,6 +11,7 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject ReauthenticationGrantStore Reauthentication
 @inject SessionRevocation Sessions
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 
 <PageTitle>Passkeys</PageTitle>
@@ -164,6 +165,12 @@
 
         // Agregar una passkey cierra las demás sesiones y revoca todos los refresh tokens (RS-22).
         await Sessions.RevokeOtherSessionsAsync(user);
+        await Audit.RecordAsync(new AuditEntry(
+            SecurityAudit.CredentialChange,
+            SecurityAudit.Success,
+            user.Id,
+            Action: SecurityAudit.ActionPasskeyAdded,
+            CredentialIdPrefix: SecurityAudit.CredentialPrefix(passkey.CredentialId)));
 
         var credentialIdBase64Url = Base64Url.EncodeToString(attestationResult.Passkey.CredentialId);
         RedirectManager.RedirectTo($"Account/Manage/RenamePasskey/{credentialIdBase64Url}");

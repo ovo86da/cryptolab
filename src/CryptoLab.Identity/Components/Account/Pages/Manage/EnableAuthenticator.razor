@@ -8,6 +8,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<EnableAuthenticator> Logger
 
@@ -128,6 +129,12 @@ else
         // (RS-22, POC 0001 comprobación 1). RefreshSignInAsync no mueve auth_time.
         await SignInManager.RefreshSignInAsync(user);
         var userId = await UserManager.GetUserIdAsync(user);
+        // La semilla y el otpauth se quedan en el SVG de la página. No entran aquí (RS-08, RS-39).
+        await Audit.RecordAsync(new AuditEntry(
+            SecurityAudit.CredentialChange,
+            SecurityAudit.Success,
+            userId,
+            Action: SecurityAudit.ActionTotpEnabled));
         Logger.LogInformation("User with ID '{UserId}' has enabled 2FA with an authenticator app.", userId);
 
         message = "Your authenticator app has been verified.";
