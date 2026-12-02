@@ -557,6 +557,59 @@ internal sealed class PasskeyLab : IAsyncDisposable
             ["_handler"] = "confirm-delete",
         });
 
+    public SessionClient CreateClient() => Host.CreateClient(allowAutoRedirect: false);
+
+    /// <summary>Inicia sesión con la passkey en otro cliente: es el otro dispositivo.</summary>
+    public async Task SignInWithPasskeyAsync(SessionClient client, VirtualAuthenticator authenticator, string email)
+    {
+        var login = new Uri(Host.BaseUri, "/Account/Login");
+        var token = await client.AntiforgeryTokenAsync(login);
+        using var optionsBody = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+        });
+        var optionsResponse = await client.PostAsync(
+            new Uri(Host.BaseUri, "/Account/PasskeyRequestOptions?username=" + Uri.EscapeDataString(email)),
+            optionsBody);
+        var options = await optionsResponse.Content.ReadAsStringAsync();
+        Assert.True(optionsResponse.StatusCode == HttpStatusCode.OK, options);
+
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var loginToken = await client.AntiforgeryTokenAsync(login);
+        using var loginBody = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "login",
+            ["__RequestVerificationToken"] = loginToken,
+            ["Input.Email"] = email,
+            ["Input.Password"] = "no-se-usa",
+            ["Input.Passkey.CredentialJson"] = credential,
+        });
+        var signedIn = await client.PostAsync(login, loginBody);
+        var body = await signedIn.Content.ReadAsStringAsync();
+        Assert.True(signedIn.StatusCode == HttpStatusCode.Redirect, body);
+    }
+
+    public Task<HttpResponseMessage> CloseOtherSessionsAsync() =>
+        PostFormAsync("/Account/Manage/CloseOtherSessions", new Dictionary<string, string>
+        {
+            ["_handler"] = "close-others",
+        });
+
+    public Task<HttpResponseMessage> ChangePasswordAsync(string current, string next) =>
+        PostFormAsync("/Account/Manage/ChangePassword", new Dictionary<string, string>
+        {
+            ["_handler"] = "change-password",
+            ["Input.OldPassword"] = current,
+            ["Input.NewPassword"] = next,
+            ["Input.ConfirmPassword"] = next,
+        });
+
+    public Task<HttpResponseMessage> GenerateRecoveryCodesAsync() =>
+        PostFormAsync("/Account/Manage/GenerateRecoveryCodes", new Dictionary<string, string>
+        {
+            ["_handler"] = "generate-recovery-codes",
+        });
+
     public async Task<string> PasskeysHtmlAsync()
     {
         var response = await Client.GetAsync(new Uri(Host.BaseUri, "/Account/Manage/Passkeys"));
