@@ -1,4 +1,4 @@
-// Base de la API: cuentas, movimientos, transferencias e idempotencia (T13, T14).
+// Base de la API: cuentas, movimientos, transferencias, idempotencia y step-up (T13, T14, T15).
 using Microsoft.EntityFrameworkCore;
 
 namespace CryptoLab.Api.Data;
@@ -20,6 +20,12 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
 
     /// <summary>Una fila por titular. La transacción la actualiza antes de sumar las 24 horas (RS-28).</summary>
     public DbSet<OwnerLock> OwnerLocks => Set<OwnerLock>();
+
+    /// <summary>Desafíos de step-up pendientes, ligados a la clave y al hash de la operación (RS-18).</summary>
+    public DbSet<StepUpChallenge> StepUpChallenges => Set<StepUpChallenge>();
+
+    /// <summary>Reautenticaciones ya usadas. La clave es el sujeto y el <c>auth_time</c> (RS-14).</summary>
+    public DbSet<StepUpConsumption> StepUpConsumptions => Set<StepUpConsumption>();
 
     /// <summary>Índices y límites que salen del contrato.</summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -93,6 +99,28 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
         {
             entity.HasKey(row => row.Subject);
             entity.Property(row => row.Subject).HasMaxLength(450);
+        });
+
+        modelBuilder.Entity<StepUpChallenge>(entity =>
+        {
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.OwnerSubject).IsRequired().HasMaxLength(450);
+            entity.Property(row => row.RequestHash).IsRequired().HasMaxLength(32);
+            entity.Property(row => row.CreatedAt)
+                .HasConversion(
+                    value => value.ToUnixTimeMilliseconds(),
+                    value => DateTimeOffset.FromUnixTimeMilliseconds(value));
+            // La misma clave con otro monto es otro desafío (US-19 ❌6).
+            entity.HasIndex(row => new { row.OwnerSubject, row.Key, row.RequestHash }).IsUnique();
+        });
+
+        modelBuilder.Entity<StepUpConsumption>(entity =>
+        {
+            // En un motor con bloqueo por fila, dos transacciones pueden leer "no usada"
+            // antes de que ninguna inserte. La clave única deja pasar una sola (US-19 ❌11).
+            // SQLite, con BEGIN IMMEDIATE, ya serializa toda la base: el índice igual se declara.
+            entity.HasKey(row => new { row.OwnerSubject, row.AuthTimeUnixSeconds });
+            entity.Property(row => row.OwnerSubject).HasMaxLength(450);
         });
     }
 }

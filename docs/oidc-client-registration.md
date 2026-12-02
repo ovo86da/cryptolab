@@ -116,16 +116,18 @@ El scope `cryptolab_api` se registra con el recurso `cryptolab-api`, que pasa a 
 
 ## 6. Reautenticación de una transferencia (pregunta 12)
 
-El mecanismo usa solo lo estándar: el `401` con `insufficient_user_authentication` y `max_age` de RFC 9470, `prompt=login` y `max_age=0` de OpenID Connect, y los claims `sub` y `auth_time` del access token. No hay claims propios ni RFC 9396 completo. La idea de RFC 9396 (ligar la autorización a la operación) la cumple la API con un **desafío de step-up** que guarda ella misma: cuando pide reautenticación, anota el usuario, la `Idempotency-Key`, el hash de (origen, destino, monto) y la hora. La prueba de que el usuario se reautenticó es un access token nuevo cuyo `auth_time` es posterior a esa hora y tiene menos de 2 minutos. La API la acepta solo para la transferencia que coincide con el desafío, y la consume en la misma transacción (`sub` + `auth_time`, una sola vez). Si el atacante cambia el destino o el monto, no hay desafío que coincida y la API vuelve a pedir reautenticación (RS-18). Antes de llamar a la API, la web comprueba que el `sub` del ID token nuevo es el de su sesión. Si alguien se reautenticó con otra cuenta, el handler OIDC rechaza el callback en `OnTokenValidated`, la sesión de la web no cambia y no hay transferencia (RS-14, US-19 ❌10). Que `OnTokenValidated` pueda rechazar sin reemplazar la cookie actual es **por verificar** (T17).
+El mecanismo usa el `401` con `insufficient_user_authentication` y `max_age` de RFC 9470, `prompt=login` y `max_age=0` de OpenID Connect, y los claims `sub` y `auth_time` del access token. No implementa RFC 9396 completo. La idea de RFC 9396 (ligar la autorización a la operación) la cumple la API con un **desafío de step-up** que guarda ella misma: cuando pide reautenticación, anota el usuario, la `Idempotency-Key`, el hash de (origen, destino, monto), la hora y un id al azar. Ese id va en el `401`. La web lo envía al pedir la reautenticación, como parámetro `step_up_id` de `/connect/authorize`. El servidor de identidad lo copia al access token en el claim `step_up_id`. Es el único claim propio de este flujo; lo aprobó el instructor para T18b. T15 guarda el desafío sin ese id.
+
+La prueba de que el usuario se reautenticó es un access token nuevo cuyo `auth_time` es posterior a la hora del desafío, tiene menos de 2 minutos y trae el `step_up_id` de ese desafío. La API la acepta solo para esa transferencia, y la consume en la misma transacción (`sub` + `auth_time`, una sola vez). Un desafío creado antes, para otra operación, no se desbloquea con la reautenticación de una operación distinta: el claim no es su id. Si el atacante cambia el destino o el monto, no hay desafío que coincida y la API vuelve a pedir reautenticación (RS-18). Antes de llamar a la API, la web comprueba que el `sub` del ID token nuevo es el de su sesión. Si alguien se reautenticó con otra cuenta, el handler OIDC rechaza el callback en `OnTokenValidated`, la sesión de la web no cambia y no hay transferencia (RS-14, US-19 ❌10). Que `OnTokenValidated` pueda rechazar sin reemplazar la cookie actual es **por verificar** (T17).
 
 ```text
 Web ──POST /v1/transfers (Idempotency-Key K)──────────────────▶ API
-Web ◀─401 insufficient_user_authentication, max_age=0 ───────── API  (guarda el desafío: usuario, K, hash, hora)
-Web ──/connect/authorize?prompt=login&max_age=0──▶ Servidor de identidad (passkey, o contraseña con TOTP)
-Web ◀─código → tokens nuevos (auth_time reciente) ── Servidor de identidad
+Web ◀─401 insufficient_user_authentication, max_age=0, id ───── API  (guarda el desafío: usuario, K, hash, hora, id)
+Web ──/connect/authorize?prompt=login&max_age=0&step_up_id=id──▶ Servidor de identidad (passkey, o contraseña con TOTP)
+Web ◀─código → tokens nuevos (auth_time reciente, claim step_up_id) ── Servidor de identidad
 Web: ¿sub del ID token nuevo == sub de la sesión? Si no, descarta y no llama.
 Web ──POST /v1/transfers (misma K, mismos datos, access token nuevo)──▶ API
-API: desafío (usuario, K, hash) con hora < auth_time y auth_time de hace < 2 min, sin consumir → transfiere y consume.
+API: desafío con ese id, hora < auth_time y auth_time de hace < 2 min, sin consumir → transfiere y consume.
 ```
 
 ## 7. Por verificar (resueltos en el plan de tareas)

@@ -147,11 +147,13 @@ public static class TransfersEndpoints
             return ApiProblems.Validation(httpContext);
         }
 
+        // auth_time sale del token. Un campo del cuerpo no demostraría la reautenticación (RS-14).
         var outcome = await transfers.ExecuteAsync(
             subject,
             key,
             payload.ToInput(),
             payload.DescriptionRejected,
+            ApiSubject.ReadAuthTime(httpContext.User),
             httpContext.TraceIdentifier,
             cancellationToken);
         return outcome.ToResult(httpContext);

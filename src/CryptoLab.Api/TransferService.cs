@@ -1,4 +1,4 @@
-// POST /v1/transfers: validación, saldo, límites e idempotencia en una transacción (T14).
+// POST /v1/transfers: validación, saldo, límites, idempotencia y step-up (T14, T15).
 using System.Text.Json;
 using CryptoLab.Api.Data;
 using CryptoLab.Common;
@@ -16,7 +16,7 @@ namespace CryptoLab.Api;
 /// <param name="SourceBalanceAfterCents">Saldo del origen después del débito.</param>
 /// <param name="CreatedAt">Instante en UTC.</param>
 /// <param name="Kind"><c>own-accounts</c> o <c>third-party</c>.</param>
-/// <param name="StepUpUsed">Siempre <c>false</c> en T14: todavía no se acepta la reautenticación.</param>
+/// <param name="StepUpUsed"><c>true</c> si la transferencia consumió una reautenticación (RF-29).</param>
 public sealed record TransferResponse(
     Guid TransferId,
     Guid SourceAccountId,
@@ -92,12 +92,15 @@ public sealed class TransferService
     /// <summary>
     /// Aplica RS-25 a partir del destino: la autenticación, el dueño y el formato del monto
     /// ya se comprobaron. La clave se inserta en la misma transacción que el dinero.
+    /// Si hace falta step-up, <paramref name="authTimeUnixSeconds"/> tiene que ser posterior
+    /// al desafío y de menos de 2 minutos; se consume en esa misma transacción (RS-14).
     /// </summary>
     public async Task<TransferOutcome> ExecuteAsync(
         string subject,
         Guid key,
         TransferInput input,
         bool descriptionRejected,
+        long? authTimeUnixSeconds,
         string correlationId,
         CancellationToken cancellationToken)
     {
@@ -113,7 +116,14 @@ public sealed class TransferService
         try
         {
             await _inFlight.WaitAsync(cancellationToken);
-            var outcome = await ExecuteInsideLockAsync(subject, key, input, descriptionRejected, correlationId, cancellationToken);
+            var outcome = await ExecuteInsideLockAsync(
+                subject,
+                key,
+                input,
+                descriptionRejected,
+                authTimeUnixSeconds,
+                correlationId,
+                cancellationToken);
             return outcome;
         }
         finally
@@ -127,6 +137,7 @@ public sealed class TransferService
         Guid key,
         TransferInput input,
         bool descriptionRejected,
+        long? authTimeUnixSeconds,
         string correlationId,
         CancellationToken cancellationToken)
     {
@@ -226,17 +237,37 @@ public sealed class TransferService
             return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
         }
 
+        // El 401 no se guarda como resultado de la clave: la misma vuelve con el token nuevo
+        // (oidc-client-registration.md §6). Guardarla devolvería siempre el 401 (US-19 ❌5).
+        var stepUpUsed = false;
         if (!ownAccounts && await ExceedsStepUpThresholdAsync(subject, input.AmountCents, now, cancellationToken))
         {
-            // No se guarda la clave ni el desafío: T15 acepta la misma clave cuando el
-            // auth_time sea nuevo. Aquí solo se impide que el dinero salga (US-20 ❌8).
-            _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
-            return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+            if (!await HasFreshStepUpAsync(subject, key, hash, authTimeUnixSeconds, now, cancellationToken))
+            {
+                await RememberChallengeAsync(subject, key, hash, now, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
+                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+            }
+
+            stepUpUsed = true;
         }
 
         if (!await TryMoveMoneyAsync(source.Id, destination.Id, input.AmountCents, cancellationToken))
         {
             return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
+        }
+
+        if (stepUpUsed)
+        {
+            // Después del débito y antes del commit. Si esta inserción pierde, no se confirma
+            // la transacción y el dinero vuelve (US-19 ❌11). Si el débito no hubiera pasado,
+            // la prueba seguiría libre: no se consume un rechazo.
+            if (authTimeUnixSeconds is not long authTime || !await TryConsumeStepUpAsync(subject, authTime, cancellationToken))
+            {
+                _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
+                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+            }
         }
 
         var sourceBalance = await _database.Accounts.AsNoTracking()
@@ -258,17 +289,17 @@ public sealed class TransferService
             DestinationAccountId = destination.Id,
             AmountCents = input.AmountCents,
             Kind = kind,
-            StepUpUsed = false,
+            StepUpUsed = stepUpUsed,
             CreatedAt = now,
         });
         _database.Movements.Add(MovementRow(source.Id, now, Movement.Debit, input, destination, sourceBalance));
         _database.Movements.Add(MovementRow(destination.Id, now, Movement.Credit, input, source, destinationBalance));
 
         var body = JsonSerializer.Serialize(
-            new TransferResponse(transferId, source.Id, destination.Number, input.AmountCents, sourceBalance, now, kind, StepUpUsed: false),
+            new TransferResponse(transferId, source.Id, destination.Number, input.AmountCents, sourceBalance, now, kind, stepUpUsed),
             Json);
         var outcome = new TransferOutcome(StatusCodes.Status201Created, TransferOutcome.Json, body, Replayed: false, StepUp: false);
-        _logger.LogInformation("Transferencia aceptada {CorrelationId}", correlationId);
+        _logger.LogInformation("Transferencia aceptada {StepUpUsed} {CorrelationId}", stepUpUsed, correlationId);
         return await StoreAsync(transaction, subject, key, hash, now, outcome, correlationId, cancellationToken);
     }
 
@@ -299,7 +330,7 @@ public sealed class TransferService
 
     /// <summary>
     /// El umbral solo suma las transferencias a terceros que no usaron reautenticación (RF-29).
-    /// T14 no marca ninguna: si esta lo supera, se responde 401 y no se mueve el dinero.
+    /// "Superan" es estricto: USD 1.000 justos no piden step-up; un centavo más, sí.
     /// </summary>
     private async Task<bool> ExceedsStepUpThresholdAsync(
         string subject,
@@ -315,6 +346,158 @@ public sealed class TransferService
                 && transfer.CreatedAt > since)
             .SumAsync(transfer => (long?)transfer.AmountCents, cancellationToken) ?? 0;
         return accumulated + amountCents > _options.ReauthenticationThresholdCents;
+    }
+
+    /// <summary>
+    /// La prueba vale si hay un desafío de esta operación, el <c>auth_time</c> es posterior
+    /// a ese desafío, tiene menos de 2 minutos y nadie lo usó.
+    /// </summary>
+    /// <remarks>
+    /// El inicio de sesión no cuenta: su <c>auth_time</c> es anterior al desafío, aunque
+    /// la sesión tenga segundos (US-19 ❌9, RS-14). Un <c>auth_time</c> futuro tendría
+    /// edad negativa y parecería reciente. A los 2 minutos justos ya venció, igual que
+    /// la prueba de passkey del servidor de identidad. Los 2 minutos salen de la
+    /// configuración (RS-14); no es un literal.
+    /// </remarks>
+    private async Task<bool> HasFreshStepUpAsync(
+        string subject,
+        Guid key,
+        byte[] hash,
+        long? authTimeUnixSeconds,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (authTimeUnixSeconds is not long authUnix || !TryReadAuthInstant(authUnix, out var authTime))
+        {
+            return false;
+        }
+
+        var challenge = await FindChallengeAsync(subject, key, hash, cancellationToken);
+        if (challenge is null || authTime <= challenge.CreatedAt)
+        {
+            return false;
+        }
+
+        var lifetime = TimeSpan.FromMinutes(_options.ReauthenticationLifetimeMinutes);
+        if (authTime > now || authTime <= now - lifetime)
+        {
+            return false;
+        }
+
+        var used = await _database.StepUpConsumptions.AsNoTracking().AnyAsync(
+            row => row.OwnerSubject == subject && row.AuthTimeUnixSeconds == authUnix,
+            cancellationToken);
+        return !used;
+    }
+
+    /// <summary>
+    /// Anota el desafío la primera vez que esta operación pide reautenticación.
+    /// </summary>
+    /// <remarks>
+    /// La hora no se mueve si el desafío ya existe. Un 401 repetido (doble clic, o el
+    /// token viejo que llega después) adelantaría el desafío y la reautenticación que
+    /// ya ocurrió dejaría de ser posterior (oidc-client-registration.md §6).
+    /// </remarks>
+    private async Task RememberChallengeAsync(
+        string subject,
+        Guid key,
+        byte[] hash,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (await FindChallengeAsync(subject, key, hash, cancellationToken) is not null)
+        {
+            return;
+        }
+
+        _database.StepUpChallenges.Add(new StepUpChallenge
+        {
+            Id = Guid.NewGuid(),
+            OwnerSubject = subject,
+            Key = key,
+            RequestHash = hash,
+            CreatedAt = now,
+        });
+
+        try
+        {
+            await _database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Otra petición de la misma operación insertó el desafío entre el SELECT y el INSERT.
+            _database.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Inserta el consumo. <c>false</c> si esa pareja ya está, para que la transacción
+    /// no se confirme (US-19 ❌8, ❌11).
+    /// </summary>
+    private async Task<bool> TryConsumeStepUpAsync(
+        string subject,
+        long authTimeUnixSeconds,
+        CancellationToken cancellationToken)
+    {
+        var used = await _database.StepUpConsumptions.AnyAsync(
+            row => row.OwnerSubject == subject && row.AuthTimeUnixSeconds == authTimeUnixSeconds,
+            cancellationToken);
+        if (used)
+        {
+            return false;
+        }
+
+        var consumption = new StepUpConsumption
+        {
+            OwnerSubject = subject,
+            AuthTimeUnixSeconds = authTimeUnixSeconds,
+        };
+        _database.StepUpConsumptions.Add(consumption);
+        try
+        {
+            await _database.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            // La clave única (sujeto, auth_time) ya tiene fila. El débito todavía no se confirmó.
+            _database.Entry(consumption).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    private async Task<StepUpChallenge?> FindChallengeAsync(
+        string subject,
+        Guid key,
+        byte[] hash,
+        CancellationToken cancellationToken)
+    {
+        // El hash se compara aquí. En el predicado, un byte[] no queda como parámetro
+        // de forma uniforme entre proveedores, y la operación tiene pocas filas por clave.
+        var rows = await _database.StepUpChallenges
+            .Where(row => row.OwnerSubject == subject && row.Key == key)
+            .ToListAsync(cancellationToken);
+        return rows.FirstOrDefault(row => row.RequestHash.AsSpan().SequenceEqual(hash));
+    }
+
+    /// <summary><c>auth_time</c> es un entero de segundos. Otro valor no es una prueba.</summary>
+    private static bool TryReadAuthInstant(long unixSeconds, out DateTimeOffset instant)
+    {
+        instant = default;
+        if (unixSeconds < 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            instant = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

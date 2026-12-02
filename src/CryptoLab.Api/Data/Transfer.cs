@@ -29,8 +29,8 @@ public sealed class Transfer
     public string Kind { get; set; } = "";
 
     /// <summary>
-    /// Si se usó una reautenticación. Esas no suman al umbral (RF-29). T14 no las acepta:
-    /// el valor queda en false hasta T15.
+    /// Si se usó una reautenticación. Esas no suman al umbral de las 24 horas (RF-29):
+    /// el acumulado solo mira las filas en las que esto es falso.
     /// </summary>
     public bool StepUpUsed { get; set; }
 
