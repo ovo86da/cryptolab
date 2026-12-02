@@ -5,7 +5,7 @@
 // Las passkeys (UV, origin fijo y el tope de 10) están en T08. La reautenticación
 // de un solo uso para agregar o eliminar una passkey está en T09. La revocación
 // de sesiones y de los refresh tokens está en T10. La auditoría de solo inserción
-// está en T11.
+// está en T11. El seed de desarrollo (ana, bruno, carla y dora) está en T12.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -160,6 +160,11 @@ public static class CryptoLabIdentityHost
             // Create es síncrono y el arranque no tiene un SynchronizationContext: el registro
             // del cliente termina antes de escuchar (oidc-client-registration.md §3).
             OpenIddictServerSetup.EnsureClientAsync(scope.ServiceProvider).GetAwaiter().GetResult();
+            // Después del cliente: el seed solo corre en Development y solo si la
+            // configuración lo pide (RF-01, US-21 ❌6). En cualquier otro caso no inserta.
+            DevelopmentSeed.EnsureAsync(scope.ServiceProvider, app.Environment, app.Configuration)
+                .GetAwaiter()
+                .GetResult();
         }
 
         if (!app.Environment.IsDevelopment())

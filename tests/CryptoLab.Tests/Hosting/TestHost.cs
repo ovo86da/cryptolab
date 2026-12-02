@@ -81,6 +81,9 @@ internal static class CryptoLabConfiguration
             ["CryptoLab:Balances:CarlaSavingsCents"] = "100000",
             ["CryptoLab:Balances:DoraCheckingCents"] = "100000",
             ["CryptoLab:Balances:DoraSavingsCents"] = "0",
+            // Las pruebas arrancan en Development y crean a ana. El seed de T12 solo corre
+            // si esto está en true, como en appsettings.Development.json del proceso real.
+            ["CryptoLab:LoadDevelopmentSeed"] = "false",
         };
         if (keysPath is not null)
         {

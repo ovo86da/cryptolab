@@ -399,8 +399,19 @@ public class CryptoLabStartupTests
         Assert.Contains(logs.Messages, message => message.Contains(expected, StringComparison.Ordinal));
     }
 
-    private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
-        CryptoLabApiHost.Create([], builder => Configure(builder, logs, values));
+    private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values)
+    {
+        // Los appsettings de los componentes se pisan en la carpeta de las pruebas (T20).
+        // Sin una cadena propia, el arranque depende de cuál archivo quedó y a veces
+        // no es el de la API.
+        if (!values.ContainsKey("ConnectionStrings:DefaultConnection"))
+        {
+            values["ConnectionStrings:DefaultConnection"] =
+                $"DataSource={Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"), "api.db")}";
+        }
+
+        return CryptoLabApiHost.Create([], builder => Configure(builder, logs, values));
+    }
 
     private static WebApplication CreateWeb(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
         CryptoLabWebHost.Create([], builder => Configure(builder, logs, values));

@@ -1,4 +1,5 @@
 // API de CryptoLab: access token, cuentas, movimientos y transferencias (T13, T14, ADR 0001).
+// El seed de las cuentas de laboratorio, solo en Development, está en T12.
 // La configuración, las cabeceras y el error genérico son los comunes (T03).
 using CryptoLab.Common;
 
