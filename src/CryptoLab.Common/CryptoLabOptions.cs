@@ -126,7 +126,8 @@ public sealed class CryptoLabOptions
 
     /// <summary>
     /// Minutos que vive una reautenticación sin usar. Tienen que ser
-    /// <see cref="DesignReauthenticationLifetimeMinutes"/>. Lo usa el servidor de identidad (T09).
+    /// <see cref="DesignReauthenticationLifetimeMinutes"/>. Lo usan el servidor de
+    /// identidad (T09) y la API al aceptar <c>auth_time</c> (T15). Si falta, vale 0.
     /// </summary>
     public int ReauthenticationLifetimeMinutes { get; set; }
 

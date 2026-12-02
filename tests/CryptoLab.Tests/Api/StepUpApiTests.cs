@@ -196,16 +196,49 @@ public class StepUpApiTests
     public async Task CreateTransfer_WithASessionJustCreated_StillAsksForStepUp()
     {
         // US-19 ❌9: ana inició sesión hace menos de 2 minutos, como en un phishing con
-        // proxy que acaba de robar la sesión. Ese auth_time es reciente, pero anterior
-        // al desafío, y no cuenta. USD 2.000 sigue pidiendo reautenticación.
+        // proxy que acaba de robar la sesión. La primera petición crea el desafío.
+        // Unos segundos después se reenvía la misma clave, los mismos datos y el mismo
+        // token: auth_time sigue dentro de los 2 minutos, pero es anterior al desafío
+        // y no cuenta. Si solo se mirara la edad, esta segunda pasaría.
         var clock = new MutableTimeProvider(Noon);
         await using var fixture = await ApiFixture.StartAsync(clock: clock);
         var source = fixture.AddAccount(Ana, Account.Checking, 5_000_000, "Ana López");
         var destination = fixture.AddAccount(Bruno, Account.Checking, 80_000, "Bruno Torres");
         var sessionAuthTime = Noon.AddSeconds(-30).ToUnixTimeSeconds();
         using var client = fixture.Client(Ana, sessionAuthTime);
+        var key = Guid.NewGuid();
 
-        var response = await PostTransfer(client, source.Id, destination.Number, "200000");
+        var first = await PostTransfer(client, source.Id, destination.Number, "200000", key);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var second = await PostTransfer(client, source.Id, destination.Number, "200000", key);
+
+        await AssertStepUp(first);
+        await AssertStepUp(second);
+        Assert.Equal(5_000_000, fixture.Balance(source.Id));
+        Assert.Equal(80_000, fixture.Balance(destination.Id));
+        Assert.Equal(0, fixture.CountTransfers());
+        Assert.Equal(0, fixture.CountStepUpConsumptions());
+    }
+
+    [Fact]
+    public async Task CreateTransfer_WithAnAuthTimeInTheFuture_IsRejected()
+    {
+        // Un auth_time por delante del reloj de la API tiene edad negativa y parecería
+        // recién emitido. El desafío ya existe y la clave es la misma. No se transfiere
+        // ni se consume la prueba.
+        var clock = new MutableTimeProvider(Noon);
+        await using var fixture = await ApiFixture.StartAsync(clock: clock);
+        var source = fixture.AddAccount(Ana, Account.Checking, 5_000_000, "Ana López");
+        var destination = fixture.AddAccount(Bruno, Account.Checking, 80_000, "Bruno Torres");
+        var key = Guid.NewGuid();
+        using (var client = fixture.Client(Ana))
+        {
+            await AssertStepUp(await PostTransfer(client, source.Id, destination.Number, "200000", key));
+        }
+
+        var ahead = Noon.AddSeconds(5).ToUnixTimeSeconds();
+        using var future = fixture.Client(Ana, ahead);
+        var response = await PostTransfer(future, source.Id, destination.Number, "200000", key);
 
         await AssertStepUp(response);
         Assert.Equal(5_000_000, fixture.Balance(source.Id));

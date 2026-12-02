@@ -150,6 +150,50 @@ public class CryptoLabStartupTests
     }
 
     [Fact]
+    public void Ensure_ApiWithoutReauthenticationLifetime_RefusesAndLogsZero()
+    {
+        // RS-14: si el appsettings de la API no trae el plazo, el entero queda en 0 y
+        // ningún auth_time pasa. No arranca y el log dice que llegó 0. Hay que quitar
+        // el JSON: si no, el archivo ya trae 2 y la ausencia no se ve.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values.Remove("CryptoLab:ReauthenticationLifetimeMinutes");
+        values["ConnectionStrings:DefaultConnection"] =
+            $"DataSource={Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"), "api.db")}";
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CryptoLabApiHost.Create([], builder =>
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Logging.AddProvider(logs);
+                builder.Configuration.Sources.Clear();
+                CryptoLabConfiguration.Apply(builder, values);
+            }));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.DoesNotContain('0', exception.Message);
+        Assert.Contains(logs.Messages, message => message.Contains("2 minutos", StringComparison.Ordinal)
+            && message.Contains("Llegó 0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Ensure_ApiReauthenticationLifetimeNotTwoMinutes_RefusesAndLogsTheValue()
+    {
+        // RS-14: con 5 minutos la API aceptaría un auth_time que ya venció. No arranca
+        // y el log dice el 5. La excepción no lo repite.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values["CryptoLab:ReauthenticationLifetimeMinutes"] = "5";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateApi(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.DoesNotContain('5', exception.Message);
+        Assert.Contains(logs.Messages, message => message.Contains("2 minutos", StringComparison.Ordinal)
+            && message.Contains("Llegó 5", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Ensure_LockoutMinutesNotTheProgressiveScale_RefusesAndLogsTheValue()
     {
         // Pregunta 6: la escala es 1, 5, 15 y 60. Un solo valor de 5 minutos no arranca

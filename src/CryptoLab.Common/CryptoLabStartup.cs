@@ -37,7 +37,8 @@ public static class CryptoLabStartup
     public const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     /// <summary>
-    /// Revisa el perfil, el límite, los saldos y, en el servidor de identidad, los <c>.key</c>.
+    /// Revisa el perfil, el límite, los saldos, el plazo de reautenticación de la API
+    /// y, en el servidor de identidad, la sesión, las contraseñas y los <c>.key</c>.
     /// </summary>
     /// <remarks>
     /// Si algo no cumple, escribe cada motivo en el log y lanza <see cref="InvalidOperationException"/>
@@ -55,8 +56,14 @@ public static class CryptoLabStartup
         {
             CollectIdentitySessionErrors(options, errors);
             CollectIdentityPasswordErrors(options, errors);
-            CollectReauthenticationErrors(options, errors);
             keys = ReadKeys(options, errors);
+        }
+
+        // La web no lee este plazo. La API sí: sin él el entero queda en 0 y rechaza
+        // cualquier auth_time (RS-14, T15).
+        if (component is CryptoLabComponent.Identity or CryptoLabComponent.Api)
+        {
+            CollectReauthenticationErrors(options, errors);
         }
 
         if (errors.Count == 0)
@@ -116,8 +123,9 @@ public static class CryptoLabStartup
 
     private static void CollectReauthenticationErrors(CryptoLabOptions options, List<string> errors)
     {
-        // La web y la API no guardan esta prueba. Un valor mayor dejaría viva una
-        // reautenticación que RS-14 ya da por vencida.
+        // Lo leen el servidor de identidad y la API. Un valor mayor dejaría viva una
+        // reautenticación que RS-14 ya da por vencida. Si falta, llega 0 y la API
+        // no acepta ningún auth_time.
         if (options.ReauthenticationLifetimeMinutes != CryptoLabOptions.DesignReauthenticationLifetimeMinutes)
         {
             errors.Add(
