@@ -12,10 +12,9 @@ namespace CryptoLab.Api;
 /// vive en el proceso y cubre esa ventana (US-20 ❌3). El índice único de la base sigue siendo
 /// el que impide dos transferencias si el proceso se reinicia a mitad.
 /// </remarks>
-public sealed class TransferInFlight
+public class TransferInFlight
 {
     private readonly ConcurrentDictionary<(string Subject, Guid Key), byte> _keys = new();
-    private Func<CancellationToken, Task>? _hold;
 
     /// <summary>
     /// Reserva la clave. <c>false</c> si otra petición de este proceso ya la tiene: esa
@@ -27,12 +26,9 @@ public sealed class TransferInFlight
     public void Exit(string subject, Guid key) => _keys.TryRemove((subject, key), out _);
 
     /// <summary>
-    /// La prueba del doble clic lo usa para frenar la primera petición cuando la clave ya
-    /// está en curso y todavía no hay transferencia (US-20 ❌3). En producción queda en null.
+    /// Espera antes de abrir la transacción. En producción no espera. Una prueba puede
+    /// sustituir el servicio para observar el 409 del doble clic (US-20 ❌3). No se llama
+    /// en el camino que ya encontró la clave en curso.
     /// </summary>
-    public void HoldNextTransferForTests(Func<CancellationToken, Task>? hold) => _hold = hold;
-
-    /// <summary>Espera el freno de la prueba, si lo hay. No se llama en el camino del 409.</summary>
-    public Task WaitAsync(CancellationToken cancellationToken) =>
-        _hold?.Invoke(cancellationToken) ?? Task.CompletedTask;
+    public virtual Task WaitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

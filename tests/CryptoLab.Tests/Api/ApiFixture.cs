@@ -7,6 +7,7 @@ using CryptoLab.Api.Data;
 using CryptoLab.Tests.Hosting;
 using CryptoLab.Tests.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -21,13 +22,20 @@ internal sealed class ApiFixture : IAsyncDisposable
     private readonly RSA otherRsa;
     private readonly JsonWebTokenHandler handler = new();
 
-    private ApiFixture(WebApplication app, string dataDirectory, RSA rsa, RSA otherRsa, CollectingLoggerProvider logs)
+    private ApiFixture(
+        WebApplication app,
+        string dataDirectory,
+        RSA rsa,
+        RSA otherRsa,
+        CollectingLoggerProvider logs,
+        TransferSqlCapture sql)
     {
         App = app;
         this.dataDirectory = dataDirectory;
         this.rsa = rsa;
         this.otherRsa = otherRsa;
         Logs = logs;
+        Sql = sql;
         Key = new RsaSecurityKey(rsa) { KeyId = "test-signing" };
     }
 
@@ -37,7 +45,12 @@ internal sealed class ApiFixture : IAsyncDisposable
 
     public RsaSecurityKey Key { get; }
 
-    public TransferInFlight InFlight => App.Services.GetRequiredService<TransferInFlight>();
+    /// <summary>SQL corrido dentro de una transacción. Lo registran las pruebas de RS-28.</summary>
+    public TransferSqlCapture Sql { get; }
+
+    /// <summary>La subclase de prueba, para frenar el doble clic. En producción no existe.</summary>
+    public PausableTransferInFlight InFlight =>
+        (PausableTransferInFlight)App.Services.GetRequiredService<TransferInFlight>();
 
     public static Task<ApiFixture> StartAsync() => StartAsync(useLocalSigningKey: true);
 
@@ -55,10 +68,11 @@ internal sealed class ApiFixture : IAsyncDisposable
         var values = CryptoLabConfiguration.Valid();
         configureValues?.Invoke(values);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(data, "api.db")}";
+        var sql = new TransferSqlCapture();
 
-        var app = CryptoLabApiHost.Create([], Configure, useLocalSigningKey ? ReplaceSigningKey : null);
+        var app = CryptoLabApiHost.Create([], Configure, ConfigureServices);
         await app.StartAsync();
-        return new ApiFixture(app, data, rsa, otherRsa, logs);
+        return new ApiFixture(app, data, rsa, otherRsa, logs, sql);
 
         void Configure(WebApplicationBuilder builder)
         {
@@ -71,6 +85,19 @@ internal sealed class ApiFixture : IAsyncDisposable
                 // Antes de que el host añada el reloj del sistema (CryptoLabApiHost).
                 builder.Services.AddSingleton<TimeProvider>(clock);
             }
+        }
+
+        void ConfigureServices(IServiceCollection services)
+        {
+            if (useLocalSigningKey)
+            {
+                ReplaceSigningKey(services);
+            }
+
+            // AddDbContext ya está. Esto solo añade el interceptor; no vuelve a elegir el proveedor.
+            services.ConfigureDbContext<ApiDbContext>((_, options) => options.AddInterceptors(sql));
+            // La de producción se registró antes. Esta es la que resuelve el contenedor.
+            services.AddSingleton<TransferInFlight, PausableTransferInFlight>();
         }
 
         void ReplaceSigningKey(IServiceCollection services)

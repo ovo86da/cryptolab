@@ -360,7 +360,7 @@ public class TransfersApiTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var waits = 0;
-        fixture.InFlight.HoldNextTransferForTests(cancellationToken =>
+        fixture.InFlight.Hold(cancellationToken =>
         {
             if (Interlocked.Increment(ref waits) > 1)
             {
@@ -378,7 +378,7 @@ public class TransfersApiTests
         Assert.Equal(ApiProblems.IdempotencyInProgressType, await ProblemType(second));
         release.TrySetResult();
         var completed = await first;
-        fixture.InFlight.HoldNextTransferForTests(null);
+        fixture.InFlight.Hold(null);
         var replay = await PostTransfer(client, source.Id, destination.Number, "5000", key);
 
         Assert.Equal(HttpStatusCode.Created, completed.StatusCode);
@@ -560,6 +560,53 @@ public class TransfersApiTests
         Assert.Equal(1, fixture.CountTransfers());
     }
 
+    [Fact]
+    public async Task CreateTransfer_ThatSucceeds_UpdatesTheOwnerLockBeforeAnyOtherCommand()
+    {
+        // RS-28. BEGIN IMMEDIATE ya bloquea toda la base de SQLite, así que quitar el
+        // UPDATE de OwnerLocks deja las carreras en verde. La primera sentencia después
+        // del BEGIN tiene que ser ese UPDATE: es la fila de bloqueo del titular.
+        var commands = await CommandsOfASuccessfulThirdPartyTransfer();
+
+        Assert.NotEmpty(commands);
+        Assert.Contains("UPDATE", commands[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("OwnerLocks", commands[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateTransfer_ThatSucceeds_DebitsWithTheBalanceInTheSameStatement()
+    {
+        // Pregunta 9. La comprobación en memoria del saldo no reemplaza la condición:
+        // el UPDATE que descuenta Accounts lleva "BalanceCents >= " en la misma sentencia.
+        // Sin ella, esta prueba falla aunque el saldo final siga siendo el correcto.
+        var commands = await CommandsOfASuccessfulThirdPartyTransfer();
+        var debit = commands.FirstOrDefault(IsConditionalDebit);
+
+        Assert.True(debit is not null, string.Join("\n---\n", commands));
+        Assert.Contains(">=", debit, StringComparison.Ordinal);
+    }
+
+    private static bool IsConditionalDebit(string sql) =>
+        sql.Contains("UPDATE", StringComparison.OrdinalIgnoreCase)
+        && sql.Contains("Accounts", StringComparison.Ordinal)
+        && sql.Contains("BalanceCents", StringComparison.Ordinal)
+        && sql.Contains(">=", StringComparison.Ordinal);
+
+    private static async Task<IReadOnlyList<string>> CommandsOfASuccessfulThirdPartyTransfer()
+    {
+        await using var fixture = await ApiFixture.StartAsync();
+        var source = fixture.AddAccount(Ana, Account.Checking, 10_000, "Ana López");
+        var destination = fixture.AddAccount(Bruno, Account.Checking, 80_000, "Bruno Torres");
+        using var client = fixture.Client(Ana);
+        fixture.Sql.Clear();
+
+        var response = await PostTransfer(client, source.Id, destination.Number, "2000");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(8_000, fixture.Balance(source.Id));
+        return fixture.Sql.InTransaction;
+    }
+
     private static async Task<HttpResponseMessage> PostTransfer(
         HttpClient client,
         Guid sourceId,
@@ -586,10 +633,6 @@ public class TransfersApiTests
         if (key is Guid id && id != Guid.Empty)
         {
             request.Headers.TryAddWithoutValidation("Idempotency-Key", id.ToString("D"));
-        }
-        else if (key is null)
-        {
-            // La sobrecarga de las pruebas manda Guid.Empty cuando quiere omitir la clave.
         }
 
         return await client.SendAsync(request);

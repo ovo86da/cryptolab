@@ -163,26 +163,20 @@ public sealed class TransferPayload
             }
         }
 
-        if (!hasSource || !sawAmount || !sawDestination)
+        // Faltar el campo es lo mismo que traerlo mal: el formato se rechaza después de mirar al dueño.
+        if (!sawAmount)
         {
-            return new TransferPayload
-            {
-                HasSourceAccount = hasSource,
-                SourceAccountId = source,
-                AmountRejectedByDeserializer = !sawAmount || amountRejected,
-                AmountBelowMinimum = amountBelow,
-                AmountCents = amount,
-                DestinationRejected = !sawDestination || destinationRejected,
-                DestinationAccountNumber = destination,
-                DescriptionRejected = descriptionRejected,
-                Description = description,
-                HasExtraProperties = extra,
-            };
+            amountRejected = true;
+        }
+
+        if (!sawDestination)
+        {
+            destinationRejected = true;
         }
 
         return new TransferPayload
         {
-            HasSourceAccount = true,
+            HasSourceAccount = hasSource,
             SourceAccountId = source,
             AmountRejectedByDeserializer = amountRejected,
             AmountBelowMinimum = amountBelow,

@@ -133,6 +133,12 @@ public sealed class TransferService
         await EnsureLockRowAsync(subject, cancellationToken);
         _database.ChangeTracker.Clear();
 
+        // Microsoft.Data.Sqlite abre con BEGIN IMMEDIATE (el valor por defecto de
+        // BeginTransaction) y desde aquí la base entera queda en exclusiva. Por eso, en
+        // SQLite, quitar la fila de bloqueo o la condición del débito no cambia el resultado
+        // de una carrera. La fila la exige RS-28 y es la que serializa por titular en un
+        // motor con bloqueo por fila. La condición "BalanceCents >= monto" en la misma
+        // sentencia del débito es la de la pregunta 9. Ninguna de las dos sobra.
         await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken);
 
         // Primera sentencia de la transacción: sin esto, dos peticiones sumarían el mismo
