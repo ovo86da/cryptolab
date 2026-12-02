@@ -537,7 +537,8 @@ public class TransfersApiTests
     {
         // US-20 ❌8: varias de USD 600 sin reautenticación llegan a la vez. El umbral es
         // USD 1.000, así que como máximo una pasa. El resto pide step-up y no mueve dinero.
-        // El desafío y el auth_time los acepta T15; aquí la clave no se consume.
+        // Ninguna trae un auth_time posterior a su desafío, así que la clave no queda
+        // guardada como resultado: T15 la aceptaría si el token fuera nuevo.
         await using var fixture = await ApiFixture.StartAsync();
         var source = fixture.AddAccount(Ana, Account.Checking, 5_000_000, "Ana López");
         var destination = fixture.AddAccount(Bruno, Account.Checking, 80_000, "Bruno Torres");

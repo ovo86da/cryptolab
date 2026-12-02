@@ -171,6 +171,27 @@ internal sealed class ApiFixture : IAsyncDisposable
         return database.Transfers.Count();
     }
 
+    public int CountIdempotency()
+    {
+        using var scope = App.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<ApiDbContext>();
+        return database.IdempotencyRecords.Count();
+    }
+
+    public int CountStepUpChallenges()
+    {
+        using var scope = App.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<ApiDbContext>();
+        return database.StepUpChallenges.Count();
+    }
+
+    public int CountStepUpConsumptions()
+    {
+        using var scope = App.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<ApiDbContext>();
+        return database.StepUpConsumptions.Count();
+    }
+
     public int CountMovements(Guid accountId)
     {
         using var scope = App.Services.CreateScope();
@@ -185,17 +206,19 @@ internal sealed class ApiFixture : IAsyncDisposable
         return database.Movements.Single(movement => movement.Id == movementId);
     }
 
-    public HttpClient Client(string subject)
+    public HttpClient Client(string subject, long? authTimeUnixSeconds = null)
     {
         var client = ClientWithoutToken();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(subject, ApiAuthentication.AccessTokenType));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            Token(subject, ApiAuthentication.AccessTokenType, authTimeUnixSeconds));
         return client;
     }
 
     public HttpClient ClientWithoutToken() => new() { BaseAddress = new Uri(App.Urls.First()) };
 
-    public string Token(string subject, string tokenType) =>
-        handler.CreateToken(Descriptor(subject, tokenType));
+    public string Token(string subject, string tokenType, long? authTimeUnixSeconds = null) =>
+        handler.CreateToken(Descriptor(subject, tokenType, authTimeUnixSeconds));
 
     public string InvalidToken(string kind, string subject) => kind switch
     {
@@ -234,9 +257,19 @@ internal sealed class ApiFixture : IAsyncDisposable
         }
     }
 
-    private SecurityTokenDescriptor Descriptor(string subject, string tokenType)
+    private SecurityTokenDescriptor Descriptor(string subject, string tokenType, long? authTimeUnixSeconds = null)
     {
         var now = DateTime.UtcNow;
+        var claims = new Dictionary<string, object>
+        {
+            ["scope"] = "openid " + ApiAuthentication.Scope,
+        };
+        if (authTimeUnixSeconds is long authTime)
+        {
+            // El mismo claim entero que OpenIddict pone en el access token (POC 0001).
+            claims["auth_time"] = authTime;
+        }
+
         return new SecurityTokenDescriptor
         {
             Issuer = ApiAuthentication.Authority,
@@ -247,10 +280,7 @@ internal sealed class ApiFixture : IAsyncDisposable
             SigningCredentials = new SigningCredentials(Key, SecurityAlgorithms.RsaSha256),
             TokenType = tokenType,
             Subject = new ClaimsIdentity([new Claim("sub", subject)]),
-            Claims = new Dictionary<string, object>
-            {
-                ["scope"] = "openid " + ApiAuthentication.Scope,
-            },
+            Claims = claims,
         };
     }
 
