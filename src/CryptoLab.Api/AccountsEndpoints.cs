@@ -69,7 +69,7 @@ public static class AccountsEndpoints
 
     private static async Task<IResult> ListAccounts(HttpContext httpContext, ApiDbContext database, CancellationToken cancellationToken)
     {
-        var subject = Subject(httpContext.User);
+        var subject = ApiSubject.Read(httpContext.User);
         if (subject is null)
         {
             return ApiProblems.Unauthorized(httpContext);
@@ -98,7 +98,7 @@ public static class AccountsEndpoints
         ApiDbContext database,
         CancellationToken cancellationToken)
     {
-        var subject = Subject(httpContext.User);
+        var subject = ApiSubject.Read(httpContext.User);
         if (subject is null)
         {
             return ApiProblems.Unauthorized(httpContext);
@@ -146,16 +146,5 @@ public static class AccountsEndpoints
             movement.Description)).ToList();
 
         return Results.Ok(new MovementPageResponse(items, pageNumber, size, hasMore));
-    }
-
-    /// <summary>
-    /// Lee <c>sub</c> tal como lo emite OpenIddict. No se usa <c>NameIdentifier</c>:
-    /// con <c>MapInboundClaims</c> en false son claims distintos, y aceptar el largo
-    /// permitiría un token que no trae el sujeto que la API espera (RS-25).
-    /// </summary>
-    private static string? Subject(System.Security.Claims.ClaimsPrincipal principal)
-    {
-        var subject = principal.FindFirst("sub")?.Value;
-        return string.IsNullOrEmpty(subject) ? null : subject;
     }
 }

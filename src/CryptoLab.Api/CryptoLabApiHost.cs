@@ -1,4 +1,4 @@
-// API de CryptoLab: validación del access token, cuentas y movimientos (T13, ADR 0001).
+// API de CryptoLab: access token, cuentas, movimientos y transferencias (T13, T14, ADR 0001).
 // La configuración, las cabeceras y el error genérico son los comunes (T03).
 using CryptoLab.Common;
 
@@ -21,8 +21,16 @@ public static class CryptoLabApiHost
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
         builder.AddCryptoLab(CryptoLabComponent.Api);
+        // Si la prueba ya registró un TimeProvider, no se añade el del sistema: un segundo
+        // registro ganaría al resolver y las 24 horas dejarían de ser las del reloj de la prueba.
+        if (!builder.Services.Any(descriptor => descriptor.ServiceType == typeof(TimeProvider)))
+        {
+            builder.Services.AddSingleton(TimeProvider.System);
+        }
+
         ApiAuthentication.Add(builder);
         ApiDatabase.Add(builder);
+        TransfersEndpoints.Add(builder);
         configureServices?.Invoke(builder.Services);
         builder.AddCryptoLabDataProtection(CryptoLabComponent.Api);
 
@@ -39,7 +47,10 @@ public static class CryptoLabApiHost
         app.UseHttpsRedirection();
         app.UseAuthentication();
         app.UseAuthorization();
+        // Después de la autorización: la cuota es por sub, y un 401 no la consume (RS-33).
+        app.UseRateLimiter();
         AccountsEndpoints.Map(app);
+        TransfersEndpoints.Map(app);
         return app;
     }
 }
