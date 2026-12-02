@@ -8,7 +8,7 @@
 
 - Las tareas van en el orden en que se hacen. Cada una es lo bastante acotada para delegarla a un agente, en su propia rama local, con revisión humana y merge local a `main` (plan maestro §7). Todo corre en local y el repositorio solo guarda el código.
 - **Leer:** lo mínimo que la tarea necesita de contexto: ids de requisitos y casos ❌, operaciones de `openapi.yaml` y secciones de [`oidc-client-registration.md`](oidc-client-registration.md). Además, toda tarea sigue las "Reglas para el código" de la bitácora. El threat model y los casos de abuso no se leen en la implementación: son para la revisión de seguridad.
-- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20); las Si da el tiempo (T21 a T26) van después.
+- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20, incluida T18b); las Si da el tiempo (T21 a T26) van después.
 - **Casos ❌:** los casos negativos de las historias que la tarea debe convertir en pruebas (regla 7 del código). Una tarea no está terminada hasta que sus casos ❌ pasan. Los casos marcados *(Si)* son Si da el tiempo dentro de una tarea Imprescindible.
 - **Por verificar:** lo que no se pudo comprobar en el diseño. La tarea lo comprueba primero; si el resultado contradice un requisito, se detiene y se consulta al instructor.
 - **Dependencias:** solo las aprobadas (bitácora, POC 0001, RS-58). Ninguna tarea agrega una dependencia sin aprobación.
@@ -234,6 +234,14 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RF-25 a RF-31, RNF-01, RNF-15, RS-34; US-18 ❌9, ❌12; US-20 ❌3; `openapi.yaml` completo; `oidc-client-registration.md` §6 (flujo de la web).
 - **Qué hace:** "Mis cuentas" e historial; transferencias entre cuentas propias y a terceros (resumen con el titular enmascarado); la clave de idempotencia se genera al mostrar la confirmación; el flujo de step-up (al recibir el 401, guarda la operación pendiente en la sesión, pide `prompt=login&max_age=0` y repite la misma petición con la misma clave); formato `USD 1.234,56` y hora local.
 - **Casos ❌:** US-18 ❌9 *(Si)*, ❌12; US-20 ❌3 (doble clic, E2E).
+
+### T18b · Step-up ligado al desafío
+
+- **Prioridad:** Imprescindible · **Rol:** Backend y Frontend · **Depende de:** T15, T18
+- **Requisitos:** RS-14, RS-18.
+- **Leer:** RS-14, RS-18; `oidc-client-registration.md` §6.
+- **Qué hace:** cada desafío de step-up lleva un id al azar, que la API devuelve en el `401`. La web lo envía al pedir la reautenticación, como parámetro `step_up_id` de la petición de autorización. El servidor de identidad lo pone como claim `step_up_id` en el access token. La API acepta la reautenticación solo para el desafío con ese id, además del `auth_time` posterior al desafío y de menos de 2 minutos que ya exige T15.
+- **Casos ❌:** un desafío creado antes, para otra operación, no se desbloquea con la reautenticación de una operación distinta.
 
 ## Fase 5 · Demostración y pruebas transversales
 
