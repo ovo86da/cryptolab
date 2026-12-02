@@ -41,6 +41,7 @@ public class AccountsApiTests
             options.TokenValidationParameters.ValidTypes);
         Assert.Equal([SecurityAlgorithms.RsaSha256], options.TokenValidationParameters.ValidAlgorithms);
         Assert.True(options.TokenValidationParameters.RequireSignedTokens);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.TokenValidationParameters.ClockSkew);
     }
 
     [Fact]
@@ -456,13 +457,13 @@ public class AccountsApiTests
 
         private SecurityTokenDescriptor Expired(string subject)
         {
-            // El handler admite 5 minutos de desfase (TokenValidationParameters.DefaultClockSkew).
-            // Diez minutos atrás ya está vencido.
+            // US-18 ❌10. Vencido hace 1 minuto: con el margen de 30 segundos se rechaza.
+            // Con los 5 minutos de fábrica (TokenValidationParameters.DefaultClockSkew) todavía entraría.
             var descriptor = Descriptor(subject, ApiAuthentication.AccessTokenType);
             var now = DateTime.UtcNow;
-            descriptor.IssuedAt = now.AddMinutes(-20);
-            descriptor.NotBefore = now.AddMinutes(-20);
-            descriptor.Expires = now.AddMinutes(-10);
+            descriptor.IssuedAt = now.AddMinutes(-2);
+            descriptor.NotBefore = now.AddMinutes(-2);
+            descriptor.Expires = now.AddMinutes(-1);
             return descriptor;
         }
 

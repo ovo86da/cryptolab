@@ -62,6 +62,11 @@ public static class ApiAuthentication
                 // alg none ya cae porque RequireSignedTokens es true; limitar el algoritmo
                 // evita presentar la clave RSA como HMAC.
                 validation.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
+                // El defecto son 5 minutos (TokenValidationParameters.DefaultClockSkew).
+                // En Demo el access token dura 1 minuto (pregunta 7): con ese margen seguiría
+                // aceptado después de vencer y no se vería la revocación. Identidad, web y API
+                // corren en la misma máquina y comparten reloj, así que 30 segundos alcanzan.
+                validation.ClockSkew = TimeSpan.FromSeconds(30);
                 options.Events = new JwtBearerEvents
                 {
                     OnChallenge = OnChallenge,
