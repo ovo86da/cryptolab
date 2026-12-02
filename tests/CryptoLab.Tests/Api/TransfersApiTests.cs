@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CryptoLab.Api;
 using CryptoLab.Api.Data;
+using CryptoLab.Common;
 using CryptoLab.Tests.Identity;
 
 namespace CryptoLab.Tests.Api;
@@ -215,7 +216,7 @@ public class TransfersApiTests
         var missingA = ProblemShape(await (await ana.GetAsync("/v1/recipients/1111111111")).Content.ReadAsStringAsync());
         var missingOneBody = await (await ana.GetAsync("/v1/recipients/1111111111")).Content.ReadAsStringAsync();
         var missingB = ProblemShape(await (await ana.GetAsync("/v1/recipients/2222222222")).Content.ReadAsStringAsync());
-        for (var i = 0; i < TransferRules.RecipientLookupsPerMinute - 4; i++)
+        for (var i = 0; i < CryptoLabOptions.DesignRecipientLookupsPerMinute - 4; i++)
         {
             var response = await ana.GetAsync($"/v1/recipients/{bruno.Number}");
             Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);

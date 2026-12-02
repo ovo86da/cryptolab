@@ -51,6 +51,40 @@ public class CryptoLabStartupTests
     }
 
     [Fact]
+    public void Ensure_PerTransferLimitNotFiveThousand_RefusesAndLogsTheValue()
+    {
+        // RS-27 y RNF-13: el máximo a un tercero es USD 5.000. Con 1 centavo la API no
+        // arranca y el log dice lo que llegó. La excepción no repite el monto.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values["CryptoLab:PerTransferLimitCents"] = "1";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateApi(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.DoesNotContain("500000", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(logs.Messages, message => message.Contains("USD 5.000", StringComparison.Ordinal)
+            && message.Contains("Llegó 1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Ensure_RecipientLookupsNotTenPerMinute_RefusesAndLogsTheValue()
+    {
+        // Pregunta 15 y RS-33: son 10 consultas por minuto. Con 100 se podría recorrer
+        // titulares. No arranca y el log dice el 100. La excepción no lo repite.
+        var logs = new CollectingLoggerProvider();
+        var values = CryptoLabConfiguration.Valid();
+        values["CryptoLab:RecipientLookupsPerMinute"] = "100";
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateApi(logs, values));
+
+        Assert.Equal(CryptoLabStartup.RefusedMessage, exception.Message);
+        Assert.DoesNotContain("100", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(logs.Messages, message => message.Contains("10 por minuto", StringComparison.Ordinal)
+            && message.Contains("Llegó 100", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Ensure_AnaCheckingBelowDemoTransfer_RefusesAndLogsTheReason()
     {
         // US-21 ❌4: los saldos de la configuración no alcanzan para transferir USD 2.000

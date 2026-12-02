@@ -89,8 +89,33 @@ public sealed class CryptoLabOptions
     /// <summary>Límite diario de transferencias a terceros, en centavos (RS-27).</summary>
     public long DailyLimitCents { get; set; }
 
+    /// <summary>
+    /// USD 5.000 en centavos. Máximo de una transferencia a un tercero (RS-27).
+    /// No es un valor que se pueda bajar en la configuración: si lo fuera, la
+    /// demostración de USD 6.000 dejaría de rechazarse por operación.
+    /// </summary>
+    public const long DesignPerTransferLimitCents = 500_000;
+
+    /// <summary>
+    /// Máximo por transferencia a un tercero, en centavos. Tiene que ser
+    /// <see cref="DesignPerTransferLimitCents"/>. Lo lee la API (T14, RNF-13).
+    /// </summary>
+    public long PerTransferLimitCents { get; set; }
+
     /// <summary>Umbral de reautenticación por acumulado de 24 horas, en centavos (RF-29).</summary>
     public long ReauthenticationThresholdCents { get; set; }
+
+    /// <summary>
+    /// Consultas del titular por usuario y por minuto. Pregunta 15 y RS-33: 10, ventana fija.
+    /// Más consultas convertirían el resumen de RF-27 en un buscador de clientes.
+    /// </summary>
+    public const int DesignRecipientLookupsPerMinute = 10;
+
+    /// <summary>
+    /// Consultas permitidas del titular por minuto. Tienen que ser
+    /// <see cref="DesignRecipientLookupsPerMinute"/>. Lo lee la API (T14, RNF-13).
+    /// </summary>
+    public int RecipientLookupsPerMinute { get; set; }
 
     /// <summary>
     /// Vida de la reautenticación, en minutos. RS-14: 2, en los dos perfiles.

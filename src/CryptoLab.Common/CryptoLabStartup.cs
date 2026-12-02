@@ -142,6 +142,21 @@ public static class CryptoLabStartup
                 $"El límite diario ({options.DailyLimitCents} centavos) no es mayor que el umbral de reautenticación ({options.ReauthenticationThresholdCents} centavos).");
         }
 
+        // RS-27 fija USD 5.000. Otro valor cambiaría qué transferencia se rechaza por operación
+        // y cuál llega al diario (RNF-13).
+        if (options.PerTransferLimitCents != CryptoLabOptions.DesignPerTransferLimitCents)
+        {
+            errors.Add(
+                $"El máximo por transferencia a un tercero debe ser {CryptoLabOptions.DesignPerTransferLimitCents} centavos, USD 5.000 (RS-27). Llegó {options.PerTransferLimitCents}.");
+        }
+
+        // Pregunta 15: 10 por minuto. Un número mayor dejaría recorrer titulares (RS-33, RNF-13).
+        if (options.RecipientLookupsPerMinute != CryptoLabOptions.DesignRecipientLookupsPerMinute)
+        {
+            errors.Add(
+                $"Las consultas del titular deben ser {CryptoLabOptions.DesignRecipientLookupsPerMinute} por minuto (pregunta 15, RS-33). Llegó {options.RecipientLookupsPerMinute}.");
+        }
+
         var balances = options.Balances;
         if (balances.AnaCheckingCents < CryptoLabOptions.DemoTransferCents)
         {

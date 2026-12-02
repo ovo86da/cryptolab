@@ -3,8 +3,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using CryptoLab.Api.Data;
+using CryptoLab.Common;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CryptoLab.Api;
 
@@ -37,9 +39,14 @@ public static class TransfersEndpoints
                 }
 
                 // Ventana fija por sub, exista o no la cuenta. Así no se pueden recorrer números (RS-33).
+                // El 10 sale de la configuración ya validada al arrancar (RNF-13, pregunta 15).
+                var lookups = httpContext.RequestServices
+                    .GetRequiredService<IOptions<CryptoLabOptions>>()
+                    .Value
+                    .RecipientLookupsPerMinute;
                 return RateLimitPartition.GetFixedWindowLimiter(subject, _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = TransferRules.RecipientLookupsPerMinute,
+                    PermitLimit = lookups,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                     AutoReplenishment = true,

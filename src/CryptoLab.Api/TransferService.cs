@@ -278,7 +278,7 @@ public sealed class TransferService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (amountCents > TransferRules.PerTransferLimitCents)
+        if (amountCents > _options.PerTransferLimitCents)
         {
             return ThirdPartyLimit.PerTransfer;
         }

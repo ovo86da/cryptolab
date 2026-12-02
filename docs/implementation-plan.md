@@ -253,6 +253,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RS-41, RNF-06, S-4; US-23 ❌4; la tabla "Demostración en clase" de los requisitos.
 - **Qué hace:** la prueba de integración de RS-41, que recorre los flujos principales y falla si aparece en el log un secreto conocido; y un E2E por cada fila de "Demostración en clase" de los requisitos, cada uno con su propio usuario (RNF-06). El healer de Playwright solo corrige locators (S-4).
 - **Casos ❌:** US-23 ❌4.
+- **Nota:** Los appsettings.json de varios componentes chocan en tests/bin (pendiente desde antes de T14). Resolverlo para que cada prueba lea la configuración de su componente.
 
 ## Fase 6 · Si da el tiempo
 
