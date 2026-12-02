@@ -55,4 +55,17 @@ public class DataResetTests
         Assert.Equal($"DataSource={expected};Cache=Shared", identity.Environment["ConnectionStrings__DefaultConnection"]);
         Assert.False(identity.Environment.ContainsKey("CryptoLab__KeysPath"));
     }
+
+    [Fact]
+    public void Components_ApiConnectionString_PointsToResetDataPath()
+    {
+        // RF-02: la API guarda las cuentas en data/api.db. Si usara otra carpeta, reset
+        // no la borraría y los saldos del ensayo anterior seguirían ahí.
+        var layout = RepositoryLayout.Find(AppContext.BaseDirectory)!;
+
+        var api = Components.All(layout, keysPath: null).Single(component => component.Name == "api");
+
+        var expected = Path.Combine(layout.DataPath, Components.ApiDatabaseFileName);
+        Assert.Equal($"DataSource={expected};Cache=Shared", api.Environment["ConnectionStrings__DefaultConnection"]);
+    }
 }

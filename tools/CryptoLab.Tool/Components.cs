@@ -22,6 +22,9 @@ public static class Components
     /// <summary>Base SQLite del servidor de identidad, dentro de <c>data/</c>.</summary>
     public const string IdentityDatabaseFileName = "identity.db";
 
+    /// <summary>Base SQLite de la API, dentro de <c>data/</c>. <c>reset</c> borra <c>*.db</c>.</summary>
+    public const string ApiDatabaseFileName = "api.db";
+
     /// <summary>
     /// Lista de componentes con la configuración que les pasa la herramienta.
     /// </summary>
@@ -43,12 +46,17 @@ public static class Components
             ["ConnectionStrings__DefaultConnection"] =
                 $"DataSource={Path.Combine(layout.DataPath, IdentityDatabaseFileName)};Cache=Shared",
         };
+        var api = new Dictionary<string, string>(common)
+        {
+            ["ConnectionStrings__DefaultConnection"] =
+                $"DataSource={Path.Combine(layout.DataPath, ApiDatabaseFileName)};Cache=Shared",
+        };
 
         return
         [
             new("identity", Path.Combine(layout.Root, "src", "CryptoLab.Identity"), identity),
             new("web", Path.Combine(layout.Root, "src", "CryptoLab.Web"), common),
-            new("api", Path.Combine(layout.Root, "src", "CryptoLab.Api"), common),
+            new("api", Path.Combine(layout.Root, "src", "CryptoLab.Api"), api),
             new("attack", Path.Combine(layout.Root, "tools", "CryptoLab.AttackPage"), common),
         ];
     }
