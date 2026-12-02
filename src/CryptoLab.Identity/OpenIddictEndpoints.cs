@@ -1,4 +1,5 @@
 // Endpoints de OpenIddict: autorización con prompt=login estricto, canje, cierre y revocación (T05).
+// El cierre de sesión queda en la auditoría con la causa end_session (T11, RS-38).
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -135,7 +136,9 @@ public static class OpenIddictEndpoints
     private static async Task<IResult> EndSessionAsync(HttpContext httpContext)
     {
         // OpenIddict ya rechazó un post_logout_redirect_uri que no está registrado (US-12 ❌6).
-        // Aquí solo se cierra la cookie de este dispositivo (RF-21).
+        // Aquí solo se cierra la cookie de este dispositivo (RF-21). La causa queda en la auditoría (RS-38).
+        httpContext.RequestServices.GetRequiredService<SecurityAudit>()
+            .NoteSignOutCause(SecurityAudit.CauseEndSession);
         await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         return Results.SignOut(
             authenticationSchemes: [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);

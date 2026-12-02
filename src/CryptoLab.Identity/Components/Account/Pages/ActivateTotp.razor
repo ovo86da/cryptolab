@@ -7,6 +7,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
+@inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<ActivateTotp> Logger
 
@@ -111,6 +112,12 @@ else if (user is not null)
         }
 
         await UserManager.SetTwoFactorEnabledAsync(user, true);
+        // La semilla se muestra en la página para escanearla. Aquí solo queda que se activó (RS-39).
+        await Audit.RecordAsync(new AuditEntry(
+            SecurityAudit.CredentialChange,
+            SecurityAudit.Success,
+            user.Id,
+            Action: SecurityAudit.ActionTotpEnabled));
         var codes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TotpEnrollment.RecoveryCodeCount);
         // El sello cambió al activar. La sesión se abre ahora, con el sello nuevo: no había
         // cookie que renovar (POC S4 aplica a quien ya estaba dentro, en EnableAuthenticator).

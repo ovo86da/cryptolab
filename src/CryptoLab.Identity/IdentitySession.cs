@@ -1,5 +1,7 @@
 // Cookie de sesión del servidor de identidad: nombre __Host-, inactividad y tope desde auth_time.
 // La cookie de estado del challenge no se renueva al usarla (US-02 ❌8).
+// El cierre de la cookie de aplicación queda en la auditoría, con la causa (T11, RS-38).
+using System.Security.Claims;
 using CryptoLab.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -122,6 +124,7 @@ public static class IdentitySession
         options.ExpireTimeSpan = TimeSpan.FromMinutes(session.SessionIdleMinutes);
         options.TimeProvider = time;
         options.Events.OnValidatePrincipal = RejectWhenAbsoluteLifetimeEnds;
+        options.Events.OnSigningOut = RecordApplicationSignOutAsync;
         // Sin sesión, una página protegida vuelve al TOTP o a la activación, no a un acceso a medias.
         options.Events.OnRedirectToLogin = TotpEnrollment.RedirectUnauthenticatedAsync;
     }
@@ -132,6 +135,14 @@ public static class IdentitySession
     /// </summary>
     private static async Task RejectWhenAbsoluteLifetimeEnds(CookieValidatePrincipalContext context)
     {
+        // El validador del sello cierra la cookie sin decir por qué. El id se guarda antes,
+        // porque en ese momento HttpContext.User todavía no está (RS-22, RS-38).
+        var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrEmpty(userId))
+        {
+            context.HttpContext.Items[SecurityAudit.SignOutUserItem] = userId;
+        }
+
         await SecurityStampValidator.ValidatePrincipalAsync(context);
         if (context.Principal?.Identity?.IsAuthenticated != true)
         {
@@ -148,9 +159,33 @@ public static class IdentitySession
         // Sin auth_time no hay tope que aplicar: la cookie no se acepta.
         if (authTime is null || now - authTime.Value >= limitSeconds)
         {
+            context.HttpContext.Items[SecurityAudit.SignOutCauseItem] = SecurityAudit.CauseAbsoluteLifetime;
             context.RejectPrincipal();
             context.ShouldRenew = false;
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         }
+    }
+
+    /// <summary>
+    /// Anota el cierre de la cookie de aplicación. Si nadie dejó una causa, fue el sello:
+    /// es el otro camino que llama a <c>SignOut</c> durante la validación (RS-22).
+    /// </summary>
+    private static async Task RecordApplicationSignOutAsync(CookieSigningOutContext context)
+    {
+        var http = context.HttpContext;
+        var userId = http.Items[SecurityAudit.SignOutUserItem] as string
+            ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var cause = http.Items[SecurityAudit.SignOutCauseItem] as string ?? SecurityAudit.CauseSecurityStamp;
+        if (string.IsNullOrEmpty(userId) && cause == SecurityAudit.CauseSecurityStamp)
+        {
+            return;
+        }
+
+        var audit = http.RequestServices.GetRequiredService<SecurityAudit>();
+        await audit.RecordAsync(new AuditEntry(
+            SecurityAudit.SignOut,
+            SecurityAudit.Success,
+            userId,
+            Cause: cause));
     }
 }

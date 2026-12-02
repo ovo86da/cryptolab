@@ -165,6 +165,18 @@ internal sealed class SessionClient : IDisposable
 
     public SessionClient(HttpClient client) => _client = client;
 
+    public void SetUserAgent(string value) =>
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", value);
+
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri)
+    {
+        using var request = new HttpRequestMessage(method, uri);
+        Apply(request);
+        var response = await _client.SendAsync(request);
+        Collect(response);
+        return response;
+    }
+
     public Task<HttpResponseMessage> PostAsync(Uri uri, HttpContent? content) =>
         PostAsync(uri, content, headers: null);
 

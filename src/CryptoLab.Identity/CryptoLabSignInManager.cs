@@ -4,6 +4,7 @@
 // La reautenticación (T09) reserva el challenge de la passkey antes de verificar y
 // guarda el signCount. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 // No abre otra sesión: auth_time seguiría siendo el del inicio (US-05 ❌9).
+// Cada inicio, fallo y bloqueo queda en la auditoría, sin el secreto (T11, RS-38, RS-39).
 using System.Globalization;
 using System.Security.Claims;
 using CryptoLab.Identity.Data;
@@ -44,6 +45,8 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
 
     private readonly ConsumedPasskeyChallenges _consumedChallenges;
 
+    private readonly SecurityAudit _audit;
+
     // Vale solo para la petición actual: el manager es scoped.
     private bool _passkeySignIn;
 
@@ -59,11 +62,13 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         IAuthenticationSchemeProvider schemes,
         IUserConfirmation<ApplicationUser> confirmation,
         TimeProvider time,
-        ConsumedPasskeyChallenges consumedChallenges)
+        ConsumedPasskeyChallenges consumedChallenges,
+        SecurityAudit audit)
         : base(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
     {
         _time = time;
         _consumedChallenges = consumedChallenges;
+        _audit = audit;
     }
 
     /// <summary>Lee <c>auth_time</c> de la cookie. Devuelve null si falta o no es un entero.</summary>
@@ -87,13 +92,30 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     public override Task<bool> IsTwoFactorClientRememberedAsync(ApplicationUser user) =>
         Task.FromResult(false);
 
-    /// <summary>Valida el TOTP sin dejar la cookie que se salta el segundo factor.</summary>
-    /// <remarks>El parámetro <paramref name="rememberClient"/> se ignora: la página ya no lo ofrece (RF-07).</remarks>
-    public override Task<SignInResult> TwoFactorAuthenticatorSignInAsync(
-        string code,
+    /// <summary>
+    /// Busca la cuenta y, si no está, registra "usuario desconocido".
+    /// El texto escrito no entra al log ni a la auditoría: puede ser una contraseña (RS-39, US-01 ❌7).
+    /// </summary>
+    public override async Task<SignInResult> PasswordSignInAsync(
+        string userName,
+        string password,
         bool isPersistent,
-        bool rememberClient) =>
-        base.TwoFactorAuthenticatorSignInAsync(code, isPersistent, rememberClient: false);
+        bool lockoutOnFailure)
+    {
+        var user = await UserManager.FindByNameAsync(userName);
+        if (user is null)
+        {
+            await _audit.RecordAsync(new AuditEntry(
+                SecurityAudit.SignInFailed,
+                SecurityAudit.Failure,
+                UserId: null,
+                Subject: SecurityAudit.UnknownUser,
+                Method: SecurityAudit.MethodPassword));
+            return SignInResult.Failed;
+        }
+
+        return await PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
+    }
 
     /// <inheritdoc />
     public override async Task<SignInResult> PasswordSignInAsync(
@@ -102,27 +124,35 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         bool isPersistent,
         bool lockoutOnFailure)
     {
+        SignInResult result;
         if (await UserManager.GetTwoFactorEnabledAsync(user))
         {
-            return await base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
+            result = await base.PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
         }
-
-        // Sin TOTP la contraseña no abre sesión (RF-07, RF-12). CheckPasswordSignInAsync
-        // reinicia el bloqueo cuando el segundo factor no está activo; aquí no, porque
-        // acertar la contraseña todavía no es un inicio (pregunta 6, nota de T06).
-        var blocked = await PreSignInCheck(user);
-        if (blocked is not null)
+        else
         {
-            return blocked;
+            // Sin TOTP la contraseña no abre sesión (RF-07, RF-12). CheckPasswordSignInAsync
+            // reinicia el bloqueo cuando el segundo factor no está activo; aquí no, porque
+            // acertar la contraseña todavía no es un inicio (pregunta 6, nota de T06).
+            var blocked = await PreSignInCheck(user);
+            if (blocked is not null)
+            {
+                result = blocked;
+            }
+            else if (!await UserManager.CheckPasswordAsync(user, password))
+            {
+                result = await CountFailureAsync(user, lockoutOnFailure);
+            }
+            else
+            {
+                await TotpEnrollment.SignInAsync(Context, await UserManager.GetUserIdAsync(user));
+                result = CryptoLabSignInResult.EnrollmentRequired;
+            }
         }
 
-        if (!await UserManager.CheckPasswordAsync(user, password))
-        {
-            return await CountFailureAsync(user, lockoutOnFailure);
-        }
-
-        await TotpEnrollment.SignInAsync(Context, await UserManager.GetUserIdAsync(user));
-        return CryptoLabSignInResult.EnrollmentRequired;
+        // La contraseña correcta que solo abre el TOTP o la activación todavía no es un inicio.
+        await RecordSignInAsync(user.Id, result, SecurityAudit.MethodPassword);
+        return result;
     }
 
     /// <summary>
@@ -138,14 +168,40 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             user,
             new AuthenticationProperties(),
             [new Claim(AmrClaim, "mfa")]);
+        await _audit.RecordAsync(new AuditEntry(
+            SecurityAudit.SignIn,
+            SecurityAudit.Success,
+            user.Id,
+            Method: SecurityAudit.MethodTotp));
     }
 
     /// <summary>
     /// Un código TOTP inválido en la activación. El inicio de sesión ya suma en
     /// <c>TwoFactorAuthenticatorSignInAsync</c>; esta vía no pasa por ahí (nota de T06, US-24 ❌5).
     /// </summary>
-    public async Task<SignInResult> RecordTotpFailureAsync(ApplicationUser user) =>
-        await CountFailureAsync(user, lockoutOnFailure: true);
+    public async Task<SignInResult> RecordTotpFailureAsync(ApplicationUser user)
+    {
+        var result = await CountFailureAsync(user, lockoutOnFailure: true);
+        await RecordSignInAsync(user.Id, result, SecurityAudit.MethodTotp);
+        return result;
+    }
+
+    /// <summary>Valida el TOTP sin dejar la cookie que se salta el segundo factor.</summary>
+    /// <remarks>
+    /// El parámetro <paramref name="rememberClient"/> se ignora: la página ya no lo ofrece (RF-07).
+    /// El código no se registra (RS-39).
+    /// </remarks>
+    public override async Task<SignInResult> TwoFactorAuthenticatorSignInAsync(
+        string code,
+        bool isPersistent,
+        bool rememberClient)
+    {
+        var user = await GetTwoFactorAuthenticationUserAsync();
+        var result = await base.TwoFactorAuthenticatorSignInAsync(code, isPersistent, rememberClient: false);
+        var userId = user is null ? null : await UserManager.GetUserIdAsync(user);
+        await RecordSignInAsync(userId, result, SecurityAudit.MethodTotp);
+        return result;
+    }
 
     /// <inheritdoc />
     public override async Task<SignInResult> PasskeySignInAsync(string credentialJson)
@@ -155,6 +211,8 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         // T06: PasskeySignInCoreAsync de Identity 10.0 llama a PreSignInCheck después de
         // la aserción, y PreSignInCheck rechaza IsLockedOut. No hace falta otro chequeo.
         // Una cuenta bloqueada no entra con passkey (pregunta 18, RS-04, RS-59).
+        // Solo el prefijo del id: el JSON trae el challenge y la firma (RS-39).
+        var prefix = SecurityAudit.CredentialPrefixFromJson(credentialJson);
         _passkeySignIn = true;
         try
         {
@@ -164,10 +222,14 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             if (!_consumedChallenges.TryReserve(credentialJson))
             {
                 Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
+                await RecordSignInAsync(null, SignInResult.Failed, SecurityAudit.MethodPasskey, prefix);
                 return SignInResult.Failed;
             }
 
-            return await base.PasskeySignInAsync(credentialJson);
+            var result = await base.PasskeySignInAsync(credentialJson);
+            var userId = result.Succeeded ? UserManager.GetUserId(Context.User) : null;
+            await RecordSignInAsync(userId, result, SecurityAudit.MethodPasskey, prefix);
+            return result;
         }
         catch (InvalidOperationException exception)
             when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
@@ -176,6 +238,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             // (PerformPasskeyAssertionAsync). Otra InvalidOperationException sigue subiendo.
             // El mensaje no lleva la credencial ni la cookie (RS-39, US-02 ❌4).
             Logger.LogWarning("Inicio con passkey rechazado: no hay ceremonia en curso.");
+            await RecordSignInAsync(null, SignInResult.Failed, SecurityAudit.MethodPasskey, prefix);
             return SignInResult.Failed;
         }
         finally
@@ -191,24 +254,69 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         // (TwoFactorRecoveryCodeSignInCoreAsync, .NET 10). RS-04 sí: el fallo suma, y un
         // código correcto no entra mientras la cuenta está bloqueada.
         var user = await GetTwoFactorAuthenticationUserAsync();
+        var userId = user is null ? null : await UserManager.GetUserIdAsync(user);
         if (user is not null && await IsLockedOut(user))
         {
-            return await LockedOut(user);
+            var locked = await LockedOut(user);
+            await RecordSignInAsync(userId, locked, SecurityAudit.MethodRecoveryCode);
+            return locked;
         }
 
         var result = await base.TwoFactorRecoveryCodeSignInAsync(recoveryCode);
-        if (result.Succeeded || result.IsLockedOut || user is null)
+        if (!(result.Succeeded || result.IsLockedOut || user is null))
         {
-            return result;
+            var increment = await UserManager.AccessFailedAsync(user!);
+            if (!increment.Succeeded || await IsLockedOut(user!))
+            {
+                result = increment.Succeeded ? await LockedOut(user!) : SignInResult.Failed;
+            }
         }
 
-        var increment = await UserManager.AccessFailedAsync(user);
-        if (!increment.Succeeded || await IsLockedOut(user))
-        {
-            return increment.Succeeded ? await LockedOut(user) : SignInResult.Failed;
-        }
-
+        // El código no entra al log (RS-39). El método sí, porque RS-38 pide con qué se entró.
+        await RecordSignInAsync(userId, result, SecurityAudit.MethodRecoveryCode);
         return result;
+    }
+
+    /// <summary>
+    /// Anota el inicio, el fallo y, si corresponde, el bloqueo. No anota el paso intermedio
+    /// en el que la contraseña fue bien y todavía falta el TOTP o activarlo.
+    /// </summary>
+    private async Task RecordSignInAsync(
+        string? userId,
+        SignInResult result,
+        string method,
+        string? credentialIdPrefix = null)
+    {
+        if (result is CryptoLabSignInResult { RequiresTotpEnrollment: true } || result.RequiresTwoFactor)
+        {
+            return;
+        }
+
+        if (result.Succeeded)
+        {
+            await _audit.RecordAsync(new AuditEntry(
+                SecurityAudit.SignIn,
+                SecurityAudit.Success,
+                userId,
+                Method: method,
+                CredentialIdPrefix: credentialIdPrefix));
+            return;
+        }
+
+        await _audit.RecordAsync(new AuditEntry(
+            SecurityAudit.SignInFailed,
+            SecurityAudit.Failure,
+            userId,
+            Method: method,
+            CredentialIdPrefix: credentialIdPrefix));
+        if (result.IsLockedOut)
+        {
+            await _audit.RecordAsync(new AuditEntry(
+                SecurityAudit.Lockout,
+                SecurityAudit.Failure,
+                userId,
+                Method: method));
+        }
     }
 
     /// <summary>

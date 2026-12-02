@@ -43,10 +43,14 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
         });
 
         accountGroup.MapPost("/Logout", async (
-            ClaimsPrincipal user,
+            HttpContext context,
             [FromServices] SignInManager<ApplicationUser> signInManager,
+            [FromServices] SecurityAudit audit,
             [FromForm] string returnUrl) =>
         {
+            // La causa tiene que estar puesta antes de SignOut: el evento de la cookie
+            // es el que escribe la fila (RS-38).
+            audit.NoteSignOutCause(SecurityAudit.CauseUser);
             await signInManager.SignOutAsync();
             return TypedResults.LocalRedirect($"~/{returnUrl}");
         });
