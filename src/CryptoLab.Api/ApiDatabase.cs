@@ -1,4 +1,5 @@
 // Base SQLite de la API (T13). El mismo archivo que borra "reset" en data/.
+// En Development, y solo entonces, carga las cuentas del laboratorio (T12).
 using CryptoLab.Api.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -45,5 +46,10 @@ public static class ApiDatabase
         using var scope = app.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<ApiDbContext>();
         database.Database.EnsureCreated();
+        // El mismo criterio que el servidor de identidad: Development y la clave de
+        // appsettings.Development.json. Fuera de eso la base queda vacía (US-21 ❌6).
+        DevelopmentSeed.EnsureAsync(scope.ServiceProvider, app.Environment, app.Configuration)
+            .GetAwaiter()
+            .GetResult();
     }
 }
