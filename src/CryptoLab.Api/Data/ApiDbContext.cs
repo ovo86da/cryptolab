@@ -1,5 +1,7 @@
-// Base de la API: cuentas, movimientos, transferencias, idempotencia y step-up (T13, T14, T15).
+// Base de la API: cuentas, movimientos, transferencias, idempotencia, step-up
+// y la auditoría de solo inserción (T13, T14, T15, T16).
 using Microsoft.EntityFrameworkCore;
+using CryptoLab.Api;
 
 namespace CryptoLab.Api.Data;
 
@@ -26,6 +28,9 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
 
     /// <summary>Reautenticaciones ya usadas. La clave es el sujeto y el <c>auth_time</c> (RS-14).</summary>
     public DbSet<StepUpConsumption> StepUpConsumptions => Set<StepUpConsumption>();
+
+    /// <summary>Auditoría de transferencias. La aplicación solo inserta (RS-38).</summary>
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     /// <summary>Índices y límites que salen del contrato.</summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -122,5 +127,59 @@ public sealed class ApiDbContext(DbContextOptions<ApiDbContext> options) : DbCon
             entity.HasKey(row => new { row.OwnerSubject, row.AuthTimeUnixSeconds });
             entity.Property(row => row.OwnerSubject).HasMaxLength(450);
         });
+
+        modelBuilder.Entity<AuditEvent>(entity =>
+        {
+            entity.HasKey(audit => audit.Id);
+            entity.Property(audit => audit.EventType).IsRequired().HasMaxLength(64);
+            entity.Property(audit => audit.Result).IsRequired().HasMaxLength(16);
+            entity.Property(audit => audit.CorrelationId).IsRequired().HasMaxLength(128);
+            entity.Property(audit => audit.UserId).HasMaxLength(450);
+            entity.Property(audit => audit.Subject).HasMaxLength(40);
+            entity.Property(audit => audit.IpAddress).HasMaxLength(64);
+            entity.Property(audit => audit.UserAgent).HasMaxLength(TransferAudit.UserAgentMaxLength);
+            entity.Property(audit => audit.Method).HasMaxLength(32);
+            entity.Property(audit => audit.Action).HasMaxLength(64);
+            entity.Property(audit => audit.Cause).HasMaxLength(32);
+            entity.Property(audit => audit.CredentialIdPrefix).HasMaxLength(TransferAudit.CredentialIdPrefixLength);
+            // Sin FK a cuentas: el rechazo de una cuenta ajena no tiene fila que señalar,
+            // y el evento sigue aunque la cuenta se borre. Los triggers rechazan UPDATE y DELETE (RS-38).
+            entity.ToTable("AuditEvents", table =>
+            {
+                table.HasTrigger("AuditEvents_NoUpdate");
+                table.HasTrigger("AuditEvents_NoDelete");
+            });
+        });
+    }
+
+    /// <inheritdoc />
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RejectAuditMutation();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    /// <inheritdoc />
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        RejectAuditMutation();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// La auditoría no se edita ni se borra desde el contexto (RS-38, US-23 ❌3).
+    /// Un <c>ExecuteUpdate</c> no pasa por aquí: lo frenan los triggers de la tabla.
+    /// </summary>
+    private void RejectAuditMutation()
+    {
+        foreach (var entry in ChangeTracker.Entries<AuditEvent>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new InvalidOperationException("La auditoría solo admite inserciones (RS-38).");
+            }
+        }
     }
 }
