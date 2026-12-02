@@ -106,6 +106,16 @@ public class CryptoLabStartupTests
     }
 
     [Fact]
+    public void Ensure_ReauthenticationLifetimeNotTwoMinutes_RefusesAndLogsTheValue()
+    {
+        // RS-14: la reautenticación vence a los 2 minutos. Con 5, el servidor de identidad
+        // no arranca y el log dice el 5. La excepción no lo repite.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:ReauthenticationLifetimeMinutes"] = "5",
+            "Llegó 5.");
+    }
+
+    [Fact]
     public void Ensure_LockoutMinutesNotTheProgressiveScale_RefusesAndLogsTheValue()
     {
         // Pregunta 6: la escala es 1, 5, 15 y 60. Un solo valor de 5 minutos no arranca

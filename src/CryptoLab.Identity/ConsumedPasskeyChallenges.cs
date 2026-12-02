@@ -1,4 +1,4 @@
-// Challenges de passkey ya reservados para un inicio de sesión (T08, US-02 ❌8).
+// Challenges de passkey ya reservados. Los comparten el inicio y la reautenticación (T08, T09, US-02 ❌8).
 using System.Buffers.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.Cookies;

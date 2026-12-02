@@ -1,0 +1,191 @@
+@* Reautenticación del servidor de identidad. La passkey va primero si hay alguna,
+   sin obligar; si no, contraseña con TOTP o con un código (T09, RF-20, RS-15). *@
+@page "/Account/Manage/Reauthenticate"
+
+@using System.ComponentModel.DataAnnotations
+@using CryptoLab.Identity.Data
+@using Microsoft.AspNetCore.Identity
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject ReauthenticationGrantStore Reauthentication
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<Reauthenticate> Logger
+
+<PageTitle>Reautenticación</PageTitle>
+
+<h3>Confirma que eres tú</h3>
+<StatusMessage Message="@message" />
+<p>Hace falta una prueba de ahora. Haber iniciado sesión no alcanza.</p>
+
+@* El formulario de passkey va siempre, aunque el botón solo se vea si ya hay una.
+   Si no se renderiza, el POST de una passkey ajena no llega al comprobador (RS-14). *@
+<form @formname="reauth-passkey" @onsubmit="ReauthenticateWithPasskey" method="post">
+    <AntiforgeryToken />
+    <input type="hidden" name="Email" value="@email" />
+    <input type="hidden" name="ReturnUrl" value="@SafeReturn" />
+    @if (hasPasskey)
+    {
+        <PasskeySubmit Operation="PasskeyOperation.Request" Name="PasskeyInput" EmailName="Email" class="btn btn-primary">
+            Reautenticarme con passkey
+        </PasskeySubmit>
+        <hr />
+    }
+</form>
+
+<EditForm Model="Input" FormName="reauth-factors" OnSubmit="ReauthenticateWithFactors" method="post">
+    <AntiforgeryToken />
+    <input type="hidden" name="ReturnUrl" value="@SafeReturn" />
+    <div class="form-floating mb-3">
+        <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" />
+        <label for="Input.Password" class="form-label">Contraseña</label>
+    </div>
+    <div class="form-floating mb-3">
+        <InputText @bind-Value="Input.Totp" id="Input.Totp" class="form-control" autocomplete="one-time-code" />
+        <label for="Input.Totp" class="form-label">Código de la app autenticadora</label>
+    </div>
+    <div class="form-floating mb-3">
+        <InputText @bind-Value="Input.RecoveryCode" id="Input.RecoveryCode" class="form-control" autocomplete="off" />
+        <label for="Input.RecoveryCode" class="form-label">O un código de recuperación</label>
+    </div>
+    <button type="submit" class="btn btn-primary">Reautenticarme</button>
+</EditForm>
+
+@code {
+    private string? message;
+    private ApplicationUser? user;
+    private bool hasPasskey;
+    private string email = "";
+
+    private string SafeReturn =>
+        string.IsNullOrEmpty(LocalReturnUrl.Normalize(ReturnUrl))
+            ? "/Account/Manage/Passkeys"
+            : LocalReturnUrl.Normalize(ReturnUrl);
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "reauth-passkey")]
+    private PasskeyInputModel PasskeyInput { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "reauth-factors")]
+    private FactorInput Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        PasskeyInput ??= new();
+        Input ??= new();
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        email = await UserManager.GetUserNameAsync(user) ?? "";
+        var passkeys = await UserManager.GetPasskeysAsync(user);
+        hasPasskey = passkeys.Count > 0;
+    }
+
+    private async Task ReauthenticateWithPasskey()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(PasskeyInput.Error))
+        {
+            message = $"Error: {PasskeyInput.Error}";
+            return;
+        }
+
+        if (string.IsNullOrEmpty(PasskeyInput.CredentialJson))
+        {
+            message = "El navegador no entregó una passkey.";
+            return;
+        }
+
+        // El manager de la plantilla firmaría otra sesión y movería auth_time (RS-14).
+        var result = await ((CryptoLabSignInManager)SignInManager).ReauthenticateWithPasskeyAsync(user, PasskeyInput.CredentialJson);
+        await FinishAsync(result);
+    }
+
+    private async Task ReauthenticateWithFactors()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        var result = await ((CryptoLabSignInManager)SignInManager).ReauthenticateWithPasswordAsync(
+            user,
+            Input.Password,
+            Input.Totp,
+            Input.RecoveryCode);
+        if (!result.Succeeded
+            && string.IsNullOrWhiteSpace(Input.Password)
+            && (HasText(Input.Totp) || HasText(Input.RecoveryCode)))
+        {
+            message = "Error: el código no basta sin la contraseña.";
+        }
+
+        await FinishAsync(result);
+    }
+
+    private async Task FinishAsync(SignInResult result)
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        if (result.Succeeded)
+        {
+            await Reauthentication.GrantAsync(user);
+            Logger.LogInformation("Usuario {UserId} se reautenticó.", user.Id);
+            RedirectManager.RedirectTo(PostedReturn());
+            return;
+        }
+
+        if (result.IsLockedOut)
+        {
+            Logger.LogWarning("Usuario {UserId} bloqueado al reautenticarse.", user.Id);
+            RedirectManager.RedirectTo("Account/Lockout");
+            return;
+        }
+
+        message ??= "Error: no se pudo reautenticar.";
+    }
+
+    private string PostedReturn()
+    {
+        var candidate = ReturnUrl;
+        if (string.IsNullOrEmpty(candidate)
+            && HttpContext.Request.HasFormContentType
+            && HttpContext.Request.Form.TryGetValue("ReturnUrl", out var posted))
+        {
+            candidate = posted.ToString();
+        }
+
+        var local = LocalReturnUrl.Normalize(candidate);
+        return string.IsNullOrEmpty(local) ? "/Account/Manage/Passkeys" : local;
+    }
+
+    private static bool HasText(string? value) => !string.IsNullOrWhiteSpace(value);
+
+    private sealed class FactorInput
+    {
+        [DataType(DataType.Password)]
+        public string? Password { get; set; }
+
+        public string? Totp { get; set; }
+
+        public string? RecoveryCode { get; set; }
+    }
+}

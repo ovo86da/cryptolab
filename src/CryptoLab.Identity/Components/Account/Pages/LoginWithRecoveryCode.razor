@@ -1,4 +1,5 @@
-﻿@* Canje de un código de recuperación durante el inicio. Un fallo cuenta para el bloqueo (T07, RS-09). *@
+﻿@* Canje de un código de recuperación durante el inicio. Un fallo cuenta para el bloqueo (T07, RS-09).
+   La misma cookie guarda la ceremonia de passkey: sin el usuario del TOTP no se lanza (hallazgo N4). *@
 @page "/Account/LoginWithRecoveryCode"
 
 @using System.ComponentModel.DataAnnotations
@@ -36,7 +37,7 @@
 
 @code {
     private string? message;
-    private ApplicationUser user = default!;
+    private ApplicationUser? user;
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -48,13 +49,23 @@
     {
         Input ??= new();
 
-        // Ensure the user has gone through the username & password screen first
-        user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
-            throw new InvalidOperationException("Unable to load two-factor authentication user.");
+        // Misma cookie que la ceremonia de passkey. La plantilla lanzaba y la respuesta era 500
+        // (hallazgo N4). No se borra el esquema: eso anularía el challenge (US-02 ❌8).
+        user = await SignInManager.GetTwoFactorAuthenticationUserAsync();
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+        }
     }
 
     private async Task OnValidSubmitAsync()
     {
+        if (user is null)
+        {
+            RedirectManager.RedirectTo("Account/Login");
+            return;
+        }
+
         var recoveryCode = Input.RecoveryCode.Replace(" ", string.Empty);
 
         var result = await SignInManager.TwoFactorRecoveryCodeSignInAsync(recoveryCode);
