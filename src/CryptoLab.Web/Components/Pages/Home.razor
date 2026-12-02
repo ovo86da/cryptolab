@@ -1,7 +1,20 @@
 ﻿@page "/"
+@* Página de inicio de la web. El cierre es un formulario: el token antiforgery no viaja
+   con una página de otro puerto (T17, RS-53). *@
 
-<PageTitle>Home</PageTitle>
+<PageTitle>CryptoLab</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>CryptoLab</h1>
 
-Welcome to your new app.
+<AuthorizeView>
+    <Authorized>
+        <p>Sesión iniciada.</p>
+        <form method="post" action="/logout">
+            <AntiforgeryToken />
+            <button type="submit">Cerrar sesión</button>
+        </form>
+    </Authorized>
+    <NotAuthorized>
+        <p><a href="/login">Iniciar sesión</a></p>
+    </NotAuthorized>
+</AuthorizeView>

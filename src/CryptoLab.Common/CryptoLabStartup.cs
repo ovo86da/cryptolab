@@ -59,6 +59,11 @@ public static class CryptoLabStartup
             keys = ReadKeys(options, errors);
         }
 
+        if (component == CryptoLabComponent.Web)
+        {
+            CollectWebSessionErrors(options, errors);
+        }
+
         // La web no lee este plazo. La API sí: sin él el entero queda en 0 y rechaza
         // cualquier auth_time (RS-14, T15).
         if (component is CryptoLabComponent.Identity or CryptoLabComponent.Api)
@@ -86,13 +91,50 @@ public static class CryptoLabStartup
     private static void CollectIdentitySessionErrors(CryptoLabOptions options, List<string> errors)
     {
         // Cualquier otro par dejaría la sesión del servidor de identidad distinta de la de la web.
-        // Los dos perfiles usan los mismos números (pregunta 7, RS-19). La web y la API no los leen todavía.
+        // Los dos perfiles usan los mismos números (pregunta 7, RS-19).
         if (options.SessionIdleMinutes != CryptoLabOptions.DesignSessionIdleMinutes
             || options.SessionAbsoluteHours != CryptoLabOptions.DesignSessionAbsoluteHours)
         {
             errors.Add(
                 $"La sesión del servidor de identidad debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
         }
+    }
+
+    private static void CollectWebSessionErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // El mismo par que el servidor de identidad. Si la web durara más, el refresh
+        // token o una cookie vieja alargarían la sesión que RS-19 ya dio por terminada.
+        if (options.SessionIdleMinutes != CryptoLabOptions.DesignSessionIdleMinutes
+            || options.SessionAbsoluteHours != CryptoLabOptions.DesignSessionAbsoluteHours)
+        {
+            errors.Add(
+                $"La sesión de la web debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
+        }
+    }
+
+    /// <summary>
+    /// Lee <c>web-client.secret</c> para la web. Es el mismo archivo que registra el
+    /// servidor de identidad; la web no necesita <c>master.key</c> ni <c>pepper.key</c> (RS-58).
+    /// </summary>
+    public static string ReadWebClientSecret(CryptoLabOptions options, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var errors = new List<string>();
+        var directory = string.IsNullOrWhiteSpace(options.KeysPath) ? DefaultKeysPath() : options.KeysPath;
+        var path = Path.Combine(directory, WebClientSecretFileName);
+        if (TryReadSecret(path, errors, out var secret))
+        {
+            return secret;
+        }
+
+        foreach (var error in errors)
+        {
+            logger.LogError("{StartupError}", error);
+        }
+
+        throw new InvalidOperationException(RefusedMessage);
     }
 
     private static void CollectIdentityPasswordErrors(CryptoLabOptions options, List<string> errors)

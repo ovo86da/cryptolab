@@ -64,6 +64,7 @@ public static class CryptoLabHostExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddSingleton<LabKeyHolder>();
+        builder.Services.AddSingleton<WebClientSecretHolder>();
         builder.Services.AddOptions<CryptoLabOptions>()
             .Bind(builder.Configuration.GetSection(CryptoLabOptions.SectionName));
         builder.Services.AddExceptionHandler<CryptoLabExceptionHandler>();
@@ -105,6 +106,12 @@ public static class CryptoLabHostExtensions
         if (keys is not null)
         {
             app.Services.GetRequiredService<LabKeyHolder>().Set(keys);
+        }
+
+        if (component == CryptoLabComponent.Web)
+        {
+            var secret = CryptoLabStartup.ReadWebClientSecret(options, logger);
+            app.Services.GetRequiredService<WebClientSecretHolder>().Set(secret);
         }
 
         // Por fuera del resto. Al reejecutar /Error el middleware de cabeceras corre otra vez:
