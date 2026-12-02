@@ -64,13 +64,14 @@ internal sealed class VirtualAuthenticator : IDisposable
         string requestOptionsJson,
         string origin,
         bool userVerified,
-        bool tamperSignature = false)
+        bool tamperSignature = false,
+        uint signCount = 0)
     {
         using var document = JsonDocument.Parse(requestOptionsJson);
         var challenge = document.RootElement.GetProperty("challenge").GetString()!;
         var clientData = ClientData("webauthn.get", challenge, origin);
         // signCount 0, como una passkey sincronizada: el contador no tapa el replay del challenge (US-02 ❌8).
-        var authData = AuthenticatorData(userVerified, includeAttestedCredential: false, signCount: 0);
+        var authData = AuthenticatorData(userVerified, includeAttestedCredential: false, signCount: signCount);
         var signature = Sign(authData, clientData);
         if (tamperSignature)
         {

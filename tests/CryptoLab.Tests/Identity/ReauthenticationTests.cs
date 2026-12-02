@@ -85,7 +85,9 @@ public class ReauthenticationTests
     [Fact]
     public async Task AddPasskey_WithReauthenticationAlreadyUsed_IsRejected()
     {
-        // US-03 ❌7: la prueba que sirvió para una passkey no sirve para la siguiente.
+        // US-03 ❌7, por la página: la prueba que ya se usó para un alta no vale para otra.
+        // HasFresh redirige antes del almacén. El consumo en sí está en
+        // Consume_WhenTheGrantIsAlreadyUsed_IsRejected.
         await using var lab = await PasskeyLab.StartAsync();
         await lab.EnsureUserAsync("ana@cryptolab.test");
         using var first = VirtualAuthenticator.Create();
@@ -99,44 +101,63 @@ public class ReauthenticationTests
     }
 
     [Fact]
-    public async Task AddPasskey_WithTwoParallelRequests_ConsumesReauthenticationOnce()
+    public async Task Consume_WhenTheGrantIsAlreadyUsed_IsRejected()
     {
-        // US-03 ❌10: dos altas a la vez, una sola reautenticación. Solo una passkey queda.
+        // US-03 ❌7: la segunda llamada al almacén, con la primera ya confirmada, no pasa.
+        // Basta el SELECT de una fila sin consumir, o el UPDATE que exige lo mismo.
         await using var lab = await PasskeyLab.StartAsync();
-        for (var attempt = 0; attempt < 3; attempt++)
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        await lab.GrantReauthenticationAsync();
+
+        Assert.True(await ConsumeAsync(lab, "ana@cryptolab.test"));
+        Assert.False(await ConsumeAsync(lab, "ana@cryptolab.test"));
+        Assert.Equal(0, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+    }
+
+    [Fact]
+    public async Task Consume_WhenTwoCallsOverlap_ConfirmsOnlyOne()
+    {
+        // US-03 ❌10: el cambio del primero sigue abierto y el segundo ya entró.
+        // La transacción lo deja esperando el bloqueo; al soltarla, no confirma.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        await lab.GrantReauthenticationAsync();
+
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = ConsumeAsync(lab, "ana@cryptolab.test", async () =>
         {
-            var email = $"race-{attempt}@cryptolab.test";
-            await lab.EnsureUserAsync(email);
-            await lab.GrantReauthenticationAsync();
-            var session = lab.Client.CopyCookies();
-            session.Remove(IdentitySession.TwoFactorUserIdCookieName);
+            holding.TrySetResult();
+            await release.Task;
+            return true;
+        });
+        await holding.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-            using var first = VirtualAuthenticator.Create();
-            using var second = VirtualAuthenticator.Create();
-            var optionsA = await lab.CreationOptionsAsync();
-            var credentialA = first.CreateAttestation(optionsA, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
-            var cookiesA = lab.Client.CopyCookies();
+        // BEGIN IMMEDIATE bloquea el hilo mientras el primero tiene la transacción.
+        // En este hilo no podríamos llegar a soltarla.
+        var second = Task.Run(() => ConsumeAsync(lab, "ana@cryptolab.test"));
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.False(second.IsCompleted);
 
-            session = lab.Client.CopyCookies();
-            session.Remove(IdentitySession.TwoFactorUserIdCookieName);
-            lab.Client.ReplaceCookies(session);
-            var optionsB = await lab.CreationOptionsAsync();
-            var credentialB = second.CreateAttestation(optionsB, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
-            var cookiesB = lab.Client.CopyCookies();
+        release.TrySetResult();
+        var results = await Task.WhenAll(first, second);
+        Assert.Equal(1, results.Count(won => won));
+        Assert.Equal(0, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+    }
 
-            var posts = await Task.WhenAll(
-                PostAddWithCookiesAsync(lab, cookiesA, credentialA),
-                PostAddWithCookiesAsync(lab, cookiesB, credentialB));
-            var wins = posts.Count(response =>
-                (response.Headers.Location?.OriginalString ?? "").Contains("RenamePasskey", StringComparison.Ordinal));
-            foreach (var response in posts)
-            {
-                response.Dispose();
-            }
+    [Fact]
+    public async Task Consume_WhenTheChangeFails_KeepsTheGrant()
+    {
+        // RS-14: la prueba se consume en la misma operación que el cambio. Si el cambio
+        // no se guarda, la transacción deshace el consumo y la prueba sigue vigente.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        await lab.GrantReauthenticationAsync();
 
-            Assert.Equal(1, wins);
-            Assert.Single(await lab.PasskeysAsync(email));
-        }
+        Assert.False(await ConsumeAsync(lab, "ana@cryptolab.test", () => Task.FromResult(false)));
+        Assert.Equal(1, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+        Assert.True(await ConsumeAsync(lab, "ana@cryptolab.test"));
+        Assert.Equal(0, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
     }
 
     [Fact]
@@ -216,6 +237,70 @@ public class ReauthenticationTests
         Assert.Contains("/Account/Manage/Passkeys", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
         Assert.Equal(before, (await lab.SessionAsync()).AuthTime);
         Assert.Equal(1, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+    }
+
+    [Fact]
+    public async Task Reauthenticate_WithReplayedPasskeyAssertion_DoesNotGrantAgain()
+    {
+        // RS-14: el mismo POST, con las mismas cookies, no abre otra reautenticación.
+        // signCount 0 no frena ese reenvío (US-02 ❌8). Un minuto después la cookie sigue viva.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+
+        var page = new Uri(lab.Host.BaseUri, "/Account/Manage/Reauthenticate");
+        var seen = await lab.Client.GetAsync(page);
+        var token = AntiforgeryToken(await seen.Content.ReadAsStringAsync());
+        var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var credential = authenticator.CreateAssertion(options, PasskeyOptions.RelyingPartyOrigin, userVerified: true);
+        var captured = lab.Client.CopyCookies();
+        var fields = new Dictionary<string, string>
+        {
+            ["_handler"] = "reauth-passkey",
+            ["__RequestVerificationToken"] = token,
+            ["ReturnUrl"] = "/Account/Manage/Passkeys",
+            ["PasskeyInput.CredentialJson"] = credential,
+        };
+
+        var first = await PostCapturedAsync(lab, page, captured, fields);
+        Assert.Equal(HttpStatusCode.Redirect, first.Status);
+        Assert.Contains("/Account/Manage/Passkeys", first.Location, StringComparison.Ordinal);
+
+        Assert.Equal(1, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+
+        lab.Clock.Advance(TimeSpan.FromMinutes(1));
+        var second = await PostCapturedAsync(lab, page, captured, fields);
+        Assert.Equal(HttpStatusCode.OK, second.Status);
+        Assert.Contains("Error: no se pudo reautenticar.", second.Body, StringComparison.Ordinal);
+
+        lab.Clock.Advance(TimeSpan.FromMinutes(1));
+        var third = await PostCapturedAsync(lab, page, captured, fields);
+        Assert.Equal(HttpStatusCode.OK, third.Status);
+        Assert.Contains("Error: no se pudo reautenticar.", third.Body, StringComparison.Ordinal);
+
+        Assert.Equal(1, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+
+        // El contador que trae la aserción queda guardado. Con 0 no se distingue del
+        // valor del registro, así que una aserción nueva avanza a 2.
+        var laterOptions = await lab.RequestOptionsAsync("ana@cryptolab.test");
+        var later = authenticator.CreateAssertion(
+            laterOptions,
+            PasskeyOptions.RelyingPartyOrigin,
+            userVerified: true,
+            signCount: 2);
+        var laterPage = await lab.Client.GetAsync(page);
+        using var laterBody = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "reauth-passkey",
+            ["__RequestVerificationToken"] = AntiforgeryToken(await laterPage.Content.ReadAsStringAsync()),
+            ["ReturnUrl"] = "/Account/Manage/Passkeys",
+            ["PasskeyInput.CredentialJson"] = later,
+        });
+        using var saved = await lab.Client.PostAsync(page, laterBody);
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(2u, Assert.Single(await lab.PasskeysAsync("ana@cryptolab.test")).SignCount);
     }
 
     [Fact]
@@ -370,23 +455,37 @@ public class ReauthenticationTests
         return match.Groups[1].Value;
     }
 
-    private static async Task<HttpResponseMessage> PostAddWithCookiesAsync(
-        PasskeyLab lab,
-        IReadOnlyDictionary<string, string> cookies,
-        string credential)
+    private static Task<bool> ConsumeAsync(PasskeyLab lab, string email) =>
+        ConsumeAsync(lab, email, () => Task.FromResult(true));
+
+    private static async Task<bool> ConsumeAsync(PasskeyLab lab, string email, Func<Task<bool>> change)
     {
+        using var scope = lab.Host.App.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var store = scope.ServiceProvider.GetRequiredService<ReauthenticationGrantStore>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        return await store.ConsumeAndAsync(user, change);
+    }
+
+    private static async Task<CapturedPost> PostCapturedAsync(
+        PasskeyLab lab,
+        Uri page,
+        IReadOnlyDictionary<string, string> cookies,
+        Dictionary<string, string> fields)
+    {
+        // El cliente se cierra aquí: si no, Dispose se lleva el cuerpo antes de leerlo.
         using var client = lab.Host.CreateClient(allowAutoRedirect: false);
         client.ReplaceCookies(cookies);
-        var page = new Uri(lab.Host.BaseUri, "/Account/Manage/Passkeys");
-        var token = await client.AntiforgeryTokenAsync(page);
-        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["_handler"] = "add-passkey",
-            ["__RequestVerificationToken"] = token,
-            ["Input.CredentialJson"] = credential,
-        });
-        return await client.PostAsync(page, body);
+        using var body = new FormUrlEncodedContent(fields);
+        using var response = await client.PostAsync(page, body);
+        return new CapturedPost(
+            response.StatusCode,
+            response.Headers.Location?.OriginalString,
+            await response.Content.ReadAsStringAsync());
     }
+
+    private sealed record CapturedPost(HttpStatusCode Status, string? Location, string Body);
 
     private static async Task<HttpResponseMessage> PostFactorsAsync(
         SessionClient client,

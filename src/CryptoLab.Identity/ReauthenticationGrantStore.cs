@@ -9,8 +9,12 @@ namespace CryptoLab.Identity;
 /// <summary>Guarda y consume la reautenticación en la base del servidor de identidad.</summary>
 /// <remarks>
 /// La fila no es la cookie de sesión. Quien robó una sesión recién creada no tiene esta
-/// fila: el inicio no la escribe (US-03 ❌5). Dos peticiones a la vez solo pueden
-/// consumirla una (US-03 ❌10): el <c>UPDATE</c> exige que siga sin consumir.
+/// fila: el inicio no la escribe (US-03 ❌5). Una segunda llamada, con la primera ya
+/// confirmada, no consume. Basta una de las dos condiciones: el <c>SELECT</c> solo toma
+/// una fila sin consumir, y el <c>UPDATE</c> no marca una que ya lo está (US-03 ❌7).
+/// Dos llamadas a la vez se cruzan dentro de la transacción: la segunda espera el
+/// bloqueo de escritura y, al entrar, ya no hay fila libre (US-03 ❌10). Si el cambio
+/// falla, la transacción deshace el consumo (RS-14, la misma operación).
 /// </remarks>
 public sealed class ReauthenticationGrantStore
 {
@@ -98,7 +102,7 @@ public sealed class ReauthenticationGrantStore
             return false;
         }
 
-        // La segunda petición encuentra la fila ya marcada y no actualiza nada (US-03 ❌7, ❌10).
+        // Basta esta condición o el filtro del SELECT (US-03 ❌7).
         var rows = await _db.ReauthenticationGrants
             .Where(grant => grant.Id == candidateId && grant.ConsumedAtUnixMilliseconds == null)
             .ExecuteUpdateAsync(

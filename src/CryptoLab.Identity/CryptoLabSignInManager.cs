@@ -1,9 +1,9 @@
 // Inicio de sesión del servidor de identidad: amr, auth_time y contraseña que no entra sola (T04, T07).
 // Un replay de passkey sin la cookie del challenge no abre sesión (T08, US-02 ❌4).
 // Un challenge ya usado tampoco, aunque se reenvíe esa cookie (US-02 ❌8).
-// La reautenticación de passkey, contraseña y TOTP está en T09. El TOTP de un solo uso
-// está en ReplayResistantTotpProvider. No abre otra sesión: auth_time seguiría siendo
-// el del inicio (US-05 ❌9).
+// La reautenticación (T09) reserva el challenge de la passkey antes de verificar y
+// guarda el signCount. El TOTP de un solo uso está en ReplayResistantTotpProvider.
+// No abre otra sesión: auth_time seguiría siendo el del inicio (US-05 ❌9).
 using System.Globalization;
 using System.Security.Claims;
 using CryptoLab.Identity.Data;
@@ -217,7 +217,9 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     /// </summary>
     /// <remarks>
     /// La aserción tiene que ser del mismo usuario. Si no, quien robó la sesión se
-    /// reautentica con su propia passkey (RS-14).
+    /// reautentica con su propia passkey (RS-14). El challenge se reserva antes de
+    /// verificar, igual que en el inicio: la cookie se puede reenviar mientras viva
+    /// y, con <c>signCount</c> 0, el contador no frena ese replay (US-02 ❌8).
     /// </remarks>
     public async Task<SignInResult> ReauthenticateWithPasskeyAsync(ApplicationUser user, string credentialJson)
     {
@@ -225,6 +227,14 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         if (await IsLockedOut(user))
         {
             return await LockedOut(user);
+        }
+
+        // Un POST capturado no puede abrir otra prueba durante la vida de la cookie
+        // (RS-14). No suma al bloqueo: reenviarlo a propósito bloquearía la cuenta.
+        if (!_consumedChallenges.TryReserve(credentialJson))
+        {
+            Logger.LogWarning("Reautenticación con passkey rechazada: el challenge ya se usó.");
+            return SignInResult.Failed;
         }
 
         PasskeyAssertionResult<ApplicationUser> assertion;
@@ -236,6 +246,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             when (exception.Message.StartsWith("No passkey assertion is underway", StringComparison.Ordinal))
         {
             // Falta la cookie del challenge. No se registra el JSON (RS-39).
+            // La reserva, si el JSON traía challenge, se queda (un solo uso).
             Logger.LogWarning("Reautenticación con passkey rechazada: no hay ceremonia en curso.");
             return await CountFailureAsync(user, lockoutOnFailure: true);
         }
@@ -252,6 +263,15 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
             // La passkey es de otra cuenta. El fallo cuenta para quien tiene la sesión.
             Logger.LogWarning("Reautenticación con passkey rechazada: la credencial es de otro usuario.");
             return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        // PasskeySignInCoreAsync guarda el signCount que trae el handler. Sin esto, el
+        // autenticador ya avanzó y el registro sigue en el valor anterior (.NET 10).
+        var saved = await UserManager.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey);
+        if (!saved.Succeeded)
+        {
+            Logger.LogWarning("Reautenticación con passkey rechazada: no se guardó el contador de firmas.");
+            return SignInResult.Failed;
         }
 
         return SignInResult.Success;
