@@ -8,6 +8,7 @@
 
 @inject UserManager<ApplicationUser> UserManager
 @inject ReauthenticationGrantStore Reauthentication
+@inject SessionRevocation Sessions
 @inject IdentityRedirectManager RedirectManager
 
 <PageTitle>Eliminar passkey</PageTitle>
@@ -117,6 +118,9 @@ else
                 new() { ["returnUrl"] = "/Account/Manage/DeletePasskey/" + Id });
             return;
         }
+
+        // Quitar una passkey cierra las demás sesiones y revoca todos los refresh tokens (RS-22).
+        await Sessions.RevokeOtherSessionsAsync(user);
 
         // RS-16: la confirmación nombra la passkey que se fue.
         RedirectManager.RedirectToWithStatus(

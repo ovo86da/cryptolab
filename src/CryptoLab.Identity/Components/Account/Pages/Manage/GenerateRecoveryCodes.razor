@@ -1,11 +1,13 @@
 ﻿@* Códigos de recuperación de la plantilla. No enlaza a ResetAuthenticator: esa página
-   desactivaba el TOTP (RF-16). El restablecimiento correcto llega en T23 (RF-15). *@
+   desactivaba el TOTP (RF-16). El restablecimiento correcto llega en T23 (RF-15).
+   Regenerarlos cierra las demás sesiones: Identity no rota el sello en este camino (T10, RS-22). *@
 @page "/Account/Manage/GenerateRecoveryCodes"
 
 @using Microsoft.AspNetCore.Identity
 @using CryptoLab.Identity.Data
 
 @inject UserManager<ApplicationUser> UserManager
+@inject SessionRevocation Sessions
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<GenerateRecoveryCodes> Logger
 
@@ -72,6 +74,13 @@ else
 
         var userId = await UserManager.GetUserIdAsync(user);
         recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        if (recoveryCodes is null)
+        {
+            message = "Error: no se pudieron generar los códigos.";
+            return;
+        }
+
+        await Sessions.RevokeOtherSessionsAsync(user);
         message = "You have generated new recovery codes.";
 
         Logger.LogInformation("User with ID '{UserId}' has generated new 2FA recovery codes.", userId);

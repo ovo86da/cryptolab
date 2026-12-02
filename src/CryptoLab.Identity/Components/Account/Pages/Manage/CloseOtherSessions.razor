@@ -1,0 +1,54 @@
+@* Cierra las demás sesiones del servidor de identidad. La actual se renueva y los
+   refresh tokens de todas, también los de esta, se revocan (T10, RF-22, RS-22). *@
+@page "/Account/Manage/CloseOtherSessions"
+
+@using CryptoLab.Identity.Data
+@using Microsoft.AspNetCore.Identity
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SessionRevocation Sessions
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Cerrar las demás sesiones</PageTitle>
+
+<h3>Cerrar las demás sesiones</h3>
+
+<StatusMessage />
+
+<p>La sesión de este dispositivo sigue abierta en el servidor de identidad. Las demás dejan de servir.</p>
+
+<form @formname="close-others" @onsubmit="Close" method="post">
+    <AntiforgeryToken />
+    <button type="submit" class="btn btn-danger">Cerrar las demás sesiones</button>
+</form>
+
+@code {
+    private ApplicationUser? user;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+    }
+
+    private async Task Close()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        await Sessions.RevokeOtherSessionsAsync(user);
+        RedirectManager.RedirectToCurrentPageWithStatus(
+            "Se cerraron las demás sesiones. Esta sigue abierta.",
+            HttpContext);
+    }
+}

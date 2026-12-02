@@ -3,7 +3,8 @@
 // (endpoints, cliente y tokens) está en T05. El hash, el pepper y el bloqueo están
 // en T06. El TOTP, el sobre de la semilla y los códigos de recuperación están en T07.
 // Las passkeys (UV, origin fijo y el tope de 10) están en T08. La reautenticación
-// de un solo uso para agregar o eliminar una passkey está en T09.
+// de un solo uso para agregar o eliminar una passkey está en T09. La revocación
+// de sesiones y de los refresh tokens está en T10.
 using CryptoLab.Common;
 using CryptoLab.Identity.Components;
 using CryptoLab.Identity.Components.Account;
@@ -82,6 +83,7 @@ public static class CryptoLabIdentityHost
 
         builder.Services.RemoveAll<IUserStore<ApplicationUser>>();
         builder.Services.AddScoped<ReauthenticationGrantStore>();
+        builder.Services.AddScoped<SessionRevocation>();
         builder.Services.AddSingleton<TotpDataKeyRing>();
         builder.Services.AddScoped<TotpSeedProtector>();
         builder.Services.AddScoped<IUserStore<ApplicationUser>, CryptoLabUserStore>();
