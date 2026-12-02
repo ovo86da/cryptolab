@@ -1,4 +1,5 @@
 // Consulta del titular y alta de transferencias (RF-26, RF-27, RS-33, T14).
+// Los rechazos que RS-25 responde antes del servicio también quedan en la auditoría (T16).
 using System.Globalization;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -23,6 +24,8 @@ public static class TransfersEndpoints
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<TransferAudit>();
         builder.Services.AddScoped<TransferService>();
         builder.Services.AddSingleton<TransferInFlight>();
         builder.Services.AddRateLimiter(options =>
@@ -101,6 +104,7 @@ public static class TransfersEndpoints
         HttpContext httpContext,
         ApiDbContext database,
         TransferService transfers,
+        TransferAudit audit,
         CancellationToken cancellationToken)
     {
         var subject = ApiSubject.Read(httpContext.User);
@@ -109,10 +113,20 @@ public static class TransfersEndpoints
             return ApiProblems.Unauthorized(httpContext);
         }
 
+        // El 401 de un token ausente no es una transferencia: lo responde JwtBearer o el
+        // hueco de arriba, y no hay sujeto que anotar. A partir de aquí el sujeto existe.
+        async Task<IResult> RejectAsync(string reason, IResult problem)
+        {
+            await audit.RecordAsync(
+                new TransferAuditEntry(TransferAudit.Rejected, TransferAudit.Failure, subject, Reason: reason),
+                cancellationToken);
+            return problem;
+        }
+
         if (!httpContext.Request.Headers.TryGetValue("Idempotency-Key", out var keyHeader)
             || !Guid.TryParseExact(keyHeader.ToString(), "D", out var key))
         {
-            return ApiProblems.Validation(httpContext);
+            return await RejectAsync(TransferAudit.ReasonValidation, ApiProblems.Validation(httpContext));
         }
 
         TransferPayload payload;
@@ -123,28 +137,29 @@ public static class TransfersEndpoints
         }
         catch (JsonException)
         {
-            return ApiProblems.Validation(httpContext);
+            return await RejectAsync(TransferAudit.ReasonValidation, ApiProblems.Validation(httpContext));
         }
 
         if (payload.Malformed || !payload.HasSourceAccount)
         {
-            return ApiProblems.Validation(httpContext);
+            return await RejectAsync(TransferAudit.ReasonValidation, ApiProblems.Validation(httpContext));
         }
 
         // RS-25: el dueño va antes que el formato del monto. Un origen ajeno con 50.5 sigue en 404,
-        // el mismo cuerpo que una cuenta que no existe, y no se mira el destino.
+        // el mismo cuerpo que una cuenta que no existe, y no se mira el destino. Ese intento
+        // también se audita: es una transferencia rechazada sobre una cuenta ajena (RS-38).
         var ownsSource = await database.Accounts.AnyAsync(
             account => account.Id == payload.SourceAccountId && account.OwnerSubject == subject,
             cancellationToken);
         if (!ownsSource)
         {
-            return ApiProblems.NotFound(httpContext);
+            return await RejectAsync(TransferAudit.ReasonNotFound, ApiProblems.NotFound(httpContext));
         }
 
         if (payload.AmountRejectedByDeserializer || payload.AmountBelowMinimum
             || payload.DestinationRejected || payload.HasExtraProperties)
         {
-            return ApiProblems.Validation(httpContext);
+            return await RejectAsync(TransferAudit.ReasonValidation, ApiProblems.Validation(httpContext));
         }
 
         // auth_time sale del token. Un campo del cuerpo no demostraría la reautenticación (RS-14).

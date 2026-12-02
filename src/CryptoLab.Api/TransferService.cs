@@ -1,4 +1,5 @@
 // POST /v1/transfers: validación, saldo, límites, idempotencia y step-up (T14, T15).
+// Cada aceptación y cada rechazo definitivo quedan en la auditoría de solo inserción (T16).
 using System.Text.Json;
 using CryptoLab.Api.Data;
 using CryptoLab.Common;
@@ -70,20 +71,29 @@ public sealed class TransferService
 
     private readonly ApiDbContext _database;
     private readonly TransferInFlight _inFlight;
+    private readonly TransferAudit _audit;
     private readonly TimeProvider _clock;
     private readonly CryptoLabOptions _options;
     private readonly ILogger<TransferService> _logger;
+
+    /// <summary>
+    /// Rechazo que no comparte la transacción del dinero: se anota cuando esa transacción
+    /// ya se revirtió, para no dejar una fila de un hecho que la base deshizo.
+    /// </summary>
+    private TransferAuditEntry? _pendingAudit;
 
     /// <summary>Crea el servicio con el reloj inyectado, para que las pruebas no esperen 24 horas.</summary>
     public TransferService(
         ApiDbContext database,
         TransferInFlight inFlight,
+        TransferAudit audit,
         TimeProvider clock,
         IOptions<CryptoLabOptions> options,
         ILogger<TransferService> logger)
     {
         _database = database;
         _inFlight = inFlight;
+        _audit = audit;
         _clock = clock;
         _options = options.Value;
         _logger = logger;
@@ -124,6 +134,15 @@ public sealed class TransferService
                 authTimeUnixSeconds,
                 correlationId,
                 cancellationToken);
+            if (_pendingAudit is { } pending)
+            {
+                _pendingAudit = null;
+                // La transacción ya se revirtió al salir del using. Limpiar evita guardar
+                // entidades que la base deshizo junto con la fila de auditoría.
+                _database.ChangeTracker.Clear();
+                await _audit.RecordAsync(pending, cancellationToken);
+            }
+
             return outcome;
         }
         finally
@@ -141,6 +160,7 @@ public sealed class TransferService
         string correlationId,
         CancellationToken cancellationToken)
     {
+        _pendingAudit = null;
         await EnsureLockRowAsync(subject, cancellationToken);
         _database.ChangeTracker.Clear();
 
@@ -170,12 +190,15 @@ public sealed class TransferService
         {
             if (existing.RequestHash.AsSpan().SequenceEqual(hash))
             {
+                // El reintento con los mismos datos no es otro hecho (RS-51). La fila se escribió
+                // cuando la transferencia se aceptó o se rechazó la primera vez.
                 _logger.LogInformation("Transferencia repetida {CorrelationId}", correlationId);
                 return new TransferOutcome(existing.StatusCode, existing.ContentType, existing.ResponseJson, Replayed: true, StepUp: false);
             }
 
             // No se reemplaza el resultado guardado: un reintento con los datos originales sigue valiendo.
-            return Rejected(StatusCodes.Status422UnprocessableEntity, ApiProblems.IdempotencyMismatchType, "La clave de idempotencia ya se usó con otros datos.", correlationId, "idempotency-key-mismatch");
+            RememberRejection(subject, TransferAudit.ReasonIdempotencyMismatch, now);
+            return Rejected(StatusCodes.Status422UnprocessableEntity, ApiProblems.IdempotencyMismatchType, "La clave de idempotencia ya se usó con otros datos.", correlationId, TransferAudit.ReasonIdempotencyMismatch);
         }
 
         if (existing is not null)
@@ -186,26 +209,30 @@ public sealed class TransferService
 
         if (descriptionRejected)
         {
-            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, "validation");
+            RememberRejection(subject, TransferAudit.ReasonValidation, now);
+            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, TransferAudit.ReasonValidation);
         }
 
         var source = await _database.Accounts.AsNoTracking()
             .SingleOrDefaultAsync(account => account.Id == input.SourceAccountId && account.OwnerSubject == subject, cancellationToken);
         if (source is null)
         {
-            return Rejected(StatusCodes.Status404NotFound, ApiProblems.NotFoundType, "No se encontró la cuenta.", correlationId, "not-found");
+            // La ruta ya respondió 404 si el origen no es del sujeto. Si la cuenta desaparece
+            // entre esa lectura y esta, el rechazo sigue siendo el mismo y también se anota.
+            RememberRejection(subject, TransferAudit.ReasonNotFound, now);
+            return Rejected(StatusCodes.Status404NotFound, ApiProblems.NotFoundType, "No se encontró la cuenta.", correlationId, TransferAudit.ReasonNotFound);
         }
 
         if (string.Equals(source.Number, input.DestinationAccountNumber, StringComparison.Ordinal))
         {
-            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.SameAccountType, "El origen y el destino son la misma cuenta.", "same-account", cancellationToken);
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.SameAccountType, "El origen y el destino son la misma cuenta.", TransferAudit.ReasonSameAccount, cancellationToken);
         }
 
         var destination = await _database.Accounts.AsNoTracking()
             .SingleOrDefaultAsync(account => account.Number == input.DestinationAccountNumber, cancellationToken);
         if (destination is null)
         {
-            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DestinationUnavailableType, "El destino no está disponible.", "destination-unavailable", cancellationToken);
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DestinationUnavailableType, "El destino no está disponible.", TransferAudit.ReasonDestinationUnavailable, cancellationToken);
         }
 
         var ownAccounts = string.Equals(destination.OwnerSubject, subject, StringComparison.Ordinal);
@@ -214,19 +241,20 @@ public sealed class TransferService
             var limit = await ThirdPartyLimitAsync(subject, input.AmountCents, now, cancellationToken);
             if (limit == ThirdPartyLimit.PerTransfer)
             {
-                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.PerTransferLimitType, "Superas el límite de USD 5.000 por transferencia a un tercero.", "per-transfer-limit", cancellationToken);
+                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.PerTransferLimitType, "Superas el límite de USD 5.000 por transferencia a un tercero.", TransferAudit.ReasonPerTransferLimit, cancellationToken);
             }
 
             if (limit == ThirdPartyLimit.Daily)
             {
-                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DailyLimitType, "Superas el límite diario de transferencias a terceros.", "daily-limit", cancellationToken);
+                return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.DailyLimitType, "Superas el límite diario de transferencias a terceros.", TransferAudit.ReasonDailyLimit, cancellationToken);
             }
         }
 
         if (input.AmountCents > long.MaxValue - destination.BalanceCents)
         {
             // El abono no cabe en el entero. La sentencia de SQLite abortaría y el cliente vería un 500 (RS-26).
-            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, "validation");
+            RememberRejection(subject, TransferAudit.ReasonValidation, now);
+            return Rejected(StatusCodes.Status400BadRequest, ApiProblems.ValidationType, "La solicitud no es válida.", correlationId, TransferAudit.ReasonValidation);
         }
 
         // El saldo va antes que el step-up (RS-25: límites y después saldo). USD 1.500 con
@@ -234,7 +262,7 @@ public sealed class TransferService
         // La sentencia condicionada sigue siendo la que descuenta (pregunta 9).
         if (source.BalanceCents < input.AmountCents)
         {
-            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", TransferAudit.ReasonInsufficientFunds, cancellationToken);
         }
 
         // El 401 no se guarda como resultado de la clave: la misma vuelve con el token nuevo
@@ -246,6 +274,8 @@ public sealed class TransferService
             {
                 await RememberChallengeAsync(subject, key, hash, now, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
+                // No es un rechazo: la misma operación puede aceptarse con la reautenticación.
+                // Anotarla aquí dejaría un fracaso de una transferencia que después se hace (RS-38).
                 _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
                 return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
             }
@@ -255,7 +285,7 @@ public sealed class TransferService
 
         if (!await TryMoveMoneyAsync(source.Id, destination.Id, input.AmountCents, cancellationToken))
         {
-            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", "insufficient-funds", cancellationToken);
+            return await StoreRejectionAsync(transaction, subject, key, hash, now, correlationId, StatusCodes.Status422UnprocessableEntity, ApiProblems.InsufficientFundsType, "La cuenta no tiene saldo suficiente.", TransferAudit.ReasonInsufficientFunds, cancellationToken);
         }
 
         if (stepUpUsed)
@@ -265,6 +295,7 @@ public sealed class TransferService
             // la prueba seguiría libre: no se consume un rechazo.
             if (authTimeUnixSeconds is not long authTime || !await TryConsumeStepUpAsync(subject, authTime, cancellationToken))
             {
+                // La prueba ya se usó. Tampoco es un rechazo definitivo: se vuelve a pedir step-up.
                 _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
                 return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
             }
@@ -300,6 +331,7 @@ public sealed class TransferService
             Json);
         var outcome = new TransferOutcome(StatusCodes.Status201Created, TransferOutcome.Json, body, Replayed: false, StepUp: false);
         _logger.LogInformation("Transferencia aceptada {StepUpUsed} {CorrelationId}", stepUpUsed, correlationId);
+        StageDecision(subject, accepted: true, stepUpUsed, reason: null, now);
         return await StoreAsync(transaction, subject, key, hash, now, outcome, correlationId, cancellationToken);
     }
 
@@ -600,6 +632,7 @@ public sealed class TransferService
     {
         var body = JsonSerializer.Serialize(new ProblemBody(type, title, status, correlationId), Json);
         _logger.LogInformation("Transferencia rechazada {Outcome} {CorrelationId}", outcome, correlationId);
+        StageDecision(subject, accepted: false, stepUpUsed: false, reason: outcome, now);
         return StoreAsync(
             transaction,
             subject,
@@ -633,6 +666,13 @@ public sealed class TransferService
             CreatedAt = now,
         });
 
+        // Si el índice único rechaza la clave, esta inserción se revierte con el resto:
+        // no queda auditoría de una transferencia que no se confirmó.
+        var staged = _database.ChangeTracker.Entries<AuditEvent>()
+            .Where(entry => entry.State == EntityState.Added)
+            .Select(entry => entry.Entity)
+            .ToArray();
+
         try
         {
             await _database.SaveChangesAsync(cancellationToken);
@@ -644,7 +684,29 @@ public sealed class TransferService
             return Rejected(StatusCodes.Status409Conflict, ApiProblems.IdempotencyInProgressType, "Esa transferencia todavía se está procesando.", correlationId, "idempotency-in-progress");
         }
 
+        _audit.LogPersisted(staged);
         return outcome;
+    }
+
+    private void StageDecision(string subject, bool accepted, bool stepUpUsed, string? reason, DateTimeOffset occurredAt)
+    {
+        _audit.Stage(new TransferAuditEntry(
+            accepted ? TransferAudit.Accepted : TransferAudit.Rejected,
+            accepted ? TransferAudit.Success : TransferAudit.Failure,
+            subject,
+            StepUp: accepted ? (stepUpUsed ? TransferAudit.StepUp : TransferAudit.NoStepUp) : null,
+            Reason: reason,
+            OccurredAt: occurredAt));
+    }
+
+    private void RememberRejection(string subject, string reason, DateTimeOffset occurredAt)
+    {
+        _pendingAudit = new TransferAuditEntry(
+            TransferAudit.Rejected,
+            TransferAudit.Failure,
+            subject,
+            Reason: reason,
+            OccurredAt: occurredAt);
     }
 
     private TransferOutcome Rejected(int status, string type, string title, string correlationId, string outcome, bool stepUp = false)

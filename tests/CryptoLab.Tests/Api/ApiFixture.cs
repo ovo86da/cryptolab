@@ -164,6 +164,13 @@ internal sealed class ApiFixture : IAsyncDisposable
         return database.Accounts.Single(account => account.Id == accountId).BalanceCents;
     }
 
+    public async Task<IReadOnlyList<AuditEvent>> AuditEventsAsync()
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<ApiDbContext>();
+        return await database.AuditEvents.OrderBy(item => item.Id).ToListAsync();
+    }
+
     public int CountTransfers()
     {
         using var scope = App.Services.CreateScope();
