@@ -1,5 +1,6 @@
 // Cuentas y transferencias en el navegador (T18).
-// US-18 ❌12, US-19 ❌10 y US-20 ❌3. Cada caso corre sobre una base nueva del laboratorio.
+// US-18 ❌12, US-19 ❌10 y US-20 ❌3. El laboratorio se levanta una vez en beforeAll;
+// las pruebas comparten esa base.
 import { spawn, type ChildProcess } from 'node:child_process';
 import http from 'node:http';
 import https from 'node:https';
@@ -56,22 +57,42 @@ test.describe('cuentas y transferencias', () => {
   });
 
   test('el navegador no muestra la confirmación dentro de un iframe', async ({ page }) => {
-    // US-18 ❌12. La página de otro puerto carga la confirmación. frame-ancestors
-    // 'none' y X-Frame-Options DENY hacen que Chromium no la pinte (RS-54).
-    await page.goto('https://localhost:7102/transfers/confirm');
-    await expect(page.locator('body')).toBeVisible();
+    // US-18 ❌12. Con la sesión de bruno y el resumen ya armado, una página en otro
+    // puerto de localhost (el mismo sitio) carga /transfers/confirm en un iframe.
+    // Chromium no muestra "Confirmar transferencia": la respuesta trae
+    // frame-ancestors 'none' (RS-54). Bruno no confirma, así que no mueve dinero.
+    // Dora no abre sesión: no tiene TOTP (RF-12). El step-up de ana vuelve a entrar
+    // como bruno con otro paso del código (RS-06).
+    await login(page, bruno);
+    await reviewThirdParty(page, '50,00', '4819203746');
 
     const messages: string[] = [];
+    const policies: string[] = [];
     page.on('console', (message) => messages.push(message.text()));
+    page.on('response', (response) => {
+      if (!response.url().startsWith('https://localhost:7102/transfers/confirm')) {
+        return;
+      }
+
+      const policy = response.headers()['content-security-policy'];
+      if (policy !== undefined) {
+        policies.push(policy);
+      }
+    });
     const port = await serve(page, `<!DOCTYPE html>
 <html lang="es"><body>
 <iframe title="confirmación" src="https://localhost:7102/transfers/confirm"></iframe>
 <p>Página de otro puerto</p>
 </body></html>`);
-    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.goto(`http://localhost:${port}/`);
     await expect(page.getByText('Página de otro puerto')).toBeVisible();
-    await expect.poll(() => messages.join('\n')).toMatch(/Refused to display|frame-ancestors/i);
-    expect(page.frames().some((frame) => frame.url().includes('localhost:7102'))).toBe(false);
+    await expect.poll(() => {
+      const namesTheConfirmation = messages.some((text) =>
+        text.includes('https://localhost:7102/transfers/confirm'));
+      const refusesTheFrame = policies.some((policy) => policy.includes("frame-ancestors 'none'"));
+      return namesTheConfirmation || refusesTheFrame;
+    }).toBe(true);
+    await expect(page.frameLocator('iframe[title="confirmación"]').getByText('Confirmar transferencia')).toHaveCount(0);
   });
 
   test('reautenticarse como bruno no transfiere el dinero de ana', async ({ page }) => {
@@ -92,30 +113,19 @@ test.describe('cuentas y transferencias', () => {
     await expect(page.getByText('Esta cuenta no tiene movimientos.')).toBeVisible();
   });
 
-  test('un doble envío de confirmar deja un solo movimiento', async ({ page }) => {
-    // US-20 ❌3. Los dos POST salen juntos y llevan la clave que la web puso al
-    // mostrar la confirmación. El 409, si la primera sigue abierta, lo cubre la
-    // prueba de integración: aquí el navegador no puede pausar la API.
-    // Carla, no ana: el TOTP de un paso solo vale una vez (RS-06) y ana ya entró.
+  test('un doble clic en confirmar deja un solo movimiento', async ({ page }) => {
+    // US-20 ❌3. El doble clic va sobre Confirmar, en el formulario que ya trae
+    // la clave del resumen. Carla no entra en las otras pruebas. El 409, si la
+    // primera petición sigue abierta, lo cubre la prueba de integración: el
+    // navegador no puede pausar la API.
     await login(page, carla);
     await reviewThirdParty(page, '50,00');
     await expect(page.getByText('Br*** T.')).toBeVisible();
 
-    const statuses = await page.evaluate(async () => {
-      const form = document.querySelector('#confirm-transfer');
-      if (!(form instanceof HTMLFormElement)) {
-        throw new Error('No está el formulario de confirmación.');
-      }
-
-      const send = () => fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        credentials: 'same-origin',
-        redirect: 'manual',
-      }).then((response) => response.status);
-      return Promise.all([send(), send()]);
-    });
-    expect(statuses.every((status) => status === 0 || status === 409)).toBe(true);
+    // El doble clic no espera a la navegación. Sin esta espera, ir a las cuentas
+    // corta el POST y el dinero no llega a moverse.
+    await page.locator('#confirm-transfer').getByRole('button', { name: 'Confirmar' }).dblclick();
+    await page.waitForURL(/\/transfers\/done/);
 
     await page.goto('https://localhost:7102/accounts');
     await expect(page.getByRole('row', { name: carla.checking })).toContainText('USD 50,00');
@@ -149,21 +159,35 @@ async function signIn(page: Page, person: typeof ana): Promise<void> {
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
-async function reviewThirdParty(page: Page, amount: string): Promise<void> {
+async function reviewThirdParty(page: Page, amount: string, destination = '7350192846'): Promise<void> {
   await page.goto('https://localhost:7102/transfers/third-party');
-  await page.getByLabel('Número de cuenta').fill('7350192846');
+  await page.getByLabel('Número de cuenta').fill(destination);
   await page.getByLabel('Monto').fill(amount);
   await page.getByRole('button', { name: 'Revisar' }).click();
   await expect(page.getByRole('heading', { name: 'Confirmar transferencia' })).toBeVisible();
 }
 
+const usedTotpSteps = new Map<string, Set<number>>();
+
 function code(secret: string): string {
+  // Cada paso vale una vez (RS-06). Bruno entra en el clickjacking y otra vez
+  // en el step-up de ana: el segundo inicio usa otro paso de la ventana.
+  const stepMs = 30_000;
+  const nowStep = Math.floor(Date.now() / stepMs);
+  const used = usedTotpSteps.get(secret) ?? new Set<number>();
+  const step = [nowStep, nowStep + 1, nowStep - 1].find((candidate) => candidate >= 0 && !used.has(candidate));
+  if (step === undefined) {
+    throw new Error('No queda un paso TOTP sin usar en esta ventana (RS-06).');
+  }
+
+  used.add(step);
+  usedTotpSteps.set(secret, used);
   return new TOTP({
     secret: Secret.fromBase32(secret),
     algorithm: 'SHA1',
     digits: 6,
     period: 30,
-  }).generate();
+  }).generate({ timestamp: step * stepMs + 1_000 });
 }
 
 function serve(page: Page, html: string): Promise<number> {
@@ -173,7 +197,8 @@ function serve(page: Page, html: string): Promise<number> {
   });
   page.on('close', () => server.close());
   return new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
+    // localhost, no 127.0.0.1: otro puerto del mismo sitio (US-18 ❌12).
+    server.listen(0, 'localhost', () => {
       const address = server.address();
       if (address === null || typeof address === 'string') {
         reject(new Error('No quedó un puerto para la página del iframe.'));

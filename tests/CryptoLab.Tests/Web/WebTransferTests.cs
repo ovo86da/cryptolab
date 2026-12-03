@@ -35,6 +35,8 @@ public class MoneyTextTests
         Assert.Equal(expected, cents);
     }
 
+    // US-18 ❌4. Notación científica, cero, negativo o el separador al revés no son
+    // un monto: TryParse devuelve false y no sale ningún centavo.
     [Theory]
     [InlineData("1e5")]
     [InlineData("50,5")]
@@ -163,6 +165,9 @@ public class WebTransferTests
         Assert.Contains("max_age=0", authorize, StringComparison.Ordinal);
         var callback = await FollowAuthorizeAsync(client, confirm);
         Assert.Contains("/transfers/continue", callback.Headers.Location?.ToString(), StringComparison.Ordinal);
+        // Lo que el autorizador recibió, no solo el Location que armó la web.
+        Assert.Contains("prompt=login", authority.LastAuthorizeQuery, StringComparison.Ordinal);
+        Assert.Contains("max_age=0", authority.LastAuthorizeQuery, StringComparison.Ordinal);
 
         var resume = await client.GetAsync(new Uri(host.BaseUri, callback.Headers.Location!));
         var html = await resume.Content.ReadAsStringAsync();
