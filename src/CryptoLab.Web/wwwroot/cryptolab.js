@@ -14,7 +14,9 @@ function cryptolabLocalTimes() {
     });
 }
 
-// Tras el step-up se repite el mismo POST. Un GET no llevaría el antiforgery.
+// El formulario con este id solo lo pinta el servidor si el callback de step-up
+// dejó la marca de un solo uso. Un GET a /transfers/continue, sin esa marca, no
+// tiene este formulario y no se envía (RF-27). Un GET no llevaría el antiforgery.
 function cryptolabResumeTransfer() {
     var form = document.getElementById('resume-transfer');
     if (!form || form.getAttribute('data-submitted') === '1') {

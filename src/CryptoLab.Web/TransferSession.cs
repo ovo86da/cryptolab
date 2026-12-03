@@ -49,6 +49,21 @@ public static class TransferSession
     /// </summary>
     public const string StepUpItem = "cryptolab.step_up";
 
+    /// <summary>
+    /// Marca de un solo uso, en el ticket, para el POST automático de <c>/transfers/continue</c>.
+    /// La pone el callback de step-up y se consume al enviar.
+    /// </summary>
+    /// <remarks>
+    /// Sin ella esa URL no envía el borrador. Una navegación de primer nivel desde otro
+    /// origen lleva la cookie (<c>SameSite=Lax</c>, RFC 6265bis) y, si la página enviara
+    /// sola, se saltaría el resumen del titular (RF-27) y el POST cruzado que ya rechaza
+    /// US-18 ❌11.
+    /// </remarks>
+    public const string ResumeItem = "cryptolab.resume_once";
+
+    /// <summary>Aviso, en esta petición, de que el reintento ya se consumió. Otro <c>SignIn</c> no debe reponer la marca.</summary>
+    private const string ResumeConsumedKey = "CryptoLab.Web.ResumeConsumed";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Guarda el borrador en el ticket actual. El cierre de sesión lo borra con el ticket.</summary>
@@ -89,12 +104,71 @@ public static class TransferSession
         context.Properties.Items[PendingItem] = json;
     }
 
+    /// <summary>
+    /// Arma el reintento automático. Solo si este callback es el del step-up: la marca
+    /// del challenge no autoriza por sí sola un envío.
+    /// </summary>
+    public static void ArmResume(TokenValidatedContext context)
+    {
+        if (context.Properties is null
+            || !context.Properties.Items.TryGetValue(StepUpItem, out var stepUp)
+            || stepUp != "1")
+        {
+            return;
+        }
+
+        // No se deja el flag del challenge en la sesión. El permiso de enviar es la
+        // marca de un solo uso, y se quita al mandar la petición (RF-27).
+        context.Properties.Items.Remove(StepUpItem);
+        context.Properties.Items[ResumeItem] = "1";
+    }
+
+    /// <summary>Hay un reintento automático pendiente, todavía no enviado.</summary>
+    public static async Task<bool> HasResumeAsync(HttpContext http)
+    {
+        var value = await ReadAsync(http, ResumeItem);
+        return value == "1";
+    }
+
+    /// <summary>
+    /// Consume la marca. <c>true</c> solo si estaba: el reintento se gasta al enviarlo
+    /// y un segundo POST con <c>resume=1</c> ya no sale hacia la API.
+    /// </summary>
+    public static async Task<bool> TryConsumeResumeAsync(HttpContext http)
+    {
+        var auth = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (auth.Principal is null || auth.Properties is null)
+        {
+            return false;
+        }
+
+        if (!auth.Properties.Items.TryGetValue(ResumeItem, out var value) || value != "1")
+        {
+            return false;
+        }
+
+        auth.Properties.Items.Remove(ResumeItem);
+        http.Items[ResumeConsumedKey] = true;
+        await http.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            auth.Principal,
+            auth.Properties);
+        return true;
+    }
+
     private static async Task<bool> SaveAsync(HttpContext http, string item, string json)
     {
         var auth = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         if (auth.Principal is null || auth.Properties is null)
         {
             return false;
+        }
+
+        // El SignIn del recibo lee el ticket de la petición, que todavía tenía la marca.
+        // Si esta petición ya la consumió, no se vuelve a guardar (un solo envío).
+        if (http.Items.ContainsKey(ResumeConsumedKey))
+        {
+            auth.Properties.Items.Remove(ResumeItem);
         }
 
         auth.Properties.Items[item] = json;

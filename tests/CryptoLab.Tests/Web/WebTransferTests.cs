@@ -167,7 +167,9 @@ public class WebTransferTests
         var resume = await client.GetAsync(new Uri(host.BaseUri, callback.Headers.Location!));
         var html = await resume.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, resume.StatusCode);
+        Assert.Contains("id=\"resume-transfer\"", html, StringComparison.Ordinal);
         var fields = Fields(html);
+        Assert.Equal("1", fields["resume"]);
         var done = await client.PostAsync(new Uri(host.BaseUri, "/transfers"), new FormUrlEncodedContent(fields));
 
         Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
@@ -177,6 +179,17 @@ public class WebTransferTests
         Assert.Equal(preview.Key.ToString("D"), bank.Transfers[1].Key);
         Assert.Equal("access-ana", bank.Transfers[0].Token);
         Assert.Equal("access-del-callback", bank.Transfers[1].Token);
+
+        var later = await client.GetAsync(new Uri(host.BaseUri, "/transfers/continue"));
+        var laterHtml = await later.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("id=\"resume-transfer\"", laterHtml, StringComparison.Ordinal);
+        var replay = Fields(laterHtml);
+        replay["resume"] = "1";
+        var rejected = await client.PostAsync(
+            new Uri(host.BaseUri, "/transfers"),
+            new FormUrlEncodedContent(replay));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal(2, bank.Transfers.Count);
     }
 
     [Fact]
@@ -207,6 +220,72 @@ public class WebTransferTests
         Assert.Equal("ana", after.Subject);
         Assert.Equal(before.AccessToken, after.AccessToken);
         Assert.Equal(before.Sid, after.Sid);
+    }
+
+    [Fact]
+    public async Task Continue_AfterReviewAndAccounts_DoesNotMoveMoney()
+    {
+        // Tras Revisar, el borrador queda en la sesión y Cancelar no lo retira. Una página
+        // de otro origen puede navegar, en primer nivel, a /transfers/continue: la cookie
+        // es SameSite=Lax y entra. Si esa URL enviara sola, se saltaría el resumen del
+        // titular (RF-27) y el POST cruzado que US-18 ❌11 ya rechaza. Sin la marca de un
+        // solo uso del callback, no hay transferencia.
+        await using var fixture = await ApiFixture.StartAsync();
+        var source = fixture.AddAccount("ana", Account.Checking, 1_500_000, "Ana Quispe");
+        var destination = fixture.AddAccount("ana", Account.Savings, 500_000, "Ana Quispe");
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        await using var authority = await FakeAuthority.StartAsync();
+        await using var host = await WebLab.StartAsync(clock, authority, new Uri(fixture.App.Urls.First().TrimEnd('/') + "/"));
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, 3600, fixture.Token("ana", ApiAuthentication.AccessTokenType));
+
+        var token = await client.AntiforgeryTokenAsync(new Uri(host.BaseUri, "/transfers/own"));
+        var preview = await client.PostAsync(
+            new Uri(host.BaseUri, "/transfers/own/preview"),
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token,
+                ["sourceAccountId"] = source.Id.ToString("D"),
+                ["destinationAccountId"] = destination.Id.ToString("D"),
+                ["amount"] = "50,00",
+            }));
+        Assert.Equal(HttpStatusCode.Redirect, preview.StatusCode);
+
+        var accounts = await client.GetAsync(new Uri(host.BaseUri, "/accounts"));
+        Assert.Equal(HttpStatusCode.OK, accounts.StatusCode);
+        var continued = await client.GetAsync(new Uri(host.BaseUri, "/transfers/continue"));
+        var html = await continued.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, continued.StatusCode);
+        if (html.Contains("id=\"resume-transfer\"", StringComparison.Ordinal))
+        {
+            // Lo que haría cryptolab.js al cargar la página.
+            var auto = Fields(html);
+            await client.PostAsync(new Uri(host.BaseUri, "/transfers"), new FormUrlEncodedContent(auto));
+        }
+
+        Assert.Equal(1_500_000, fixture.Balance(source.Id));
+        Assert.Equal(500_000, fixture.Balance(destination.Id));
+        Assert.Equal(0, fixture.CountTransfers());
+        Assert.DoesNotContain("id=\"resume-transfer\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"resume\"", html, StringComparison.Ordinal);
+
+        var confirm = await client.GetAsync(new Uri(host.BaseUri, "/transfers/confirm"));
+        var confirmHtml = await confirm.Content.ReadAsStringAsync();
+        Assert.Contains("USD 50,00", confirmHtml, StringComparison.Ordinal);
+        Assert.Contains("id=\"confirm-transfer\"", confirmHtml, StringComparison.Ordinal);
+        var forged = Fields(confirmHtml);
+        forged["resume"] = "1";
+        var rejected = await client.PostAsync(
+            new Uri(host.BaseUri, "/transfers"),
+            new FormUrlEncodedContent(forged));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Contains(
+            "No hay una transferencia para confirmar.",
+            await rejected.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+        Assert.Equal(1_500_000, fixture.Balance(source.Id));
+        Assert.Equal(500_000, fixture.Balance(destination.Id));
+        Assert.Equal(0, fixture.CountTransfers());
     }
 
     [Fact]

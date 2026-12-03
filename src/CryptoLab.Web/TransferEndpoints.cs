@@ -194,6 +194,17 @@ public static class TransferEndpoints
         }
 
         var logger = loggerFactory.CreateLogger("CryptoLab.Web.Transfers");
+        if (form["resume"] == "1" && !await TransferSession.TryConsumeResumeAsync(http))
+        {
+            // resume=1 es el POST automático. Sin la marca del callback no se envía:
+            // un GET a /transfers/continue, tras Revisar, no confirma la transferencia (RF-27).
+            logger.LogInformation("Se ignoró el reintento automático: no había marca del callback.");
+            return Results.Text(
+                "No hay una transferencia para confirmar.",
+                "text/plain",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var result = await bank.CreateTransferAsync(
             token,
             draft.IdempotencyKey,

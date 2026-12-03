@@ -1,8 +1,9 @@
 @page "/transfers/confirm"
 @page "/transfers/continue"
 @* Resumen de la transferencia. La clave de idempotencia ya está en la sesión:
-   el formulario solo la devuelve (RF-28). En /transfers/continue, tras el step-up,
-   el script repite ese mismo POST (oidc-client-registration.md §6). *@
+   el formulario solo la devuelve (RF-28). El POST automático, en /transfers/continue,
+   solo existe si el callback de step-up dejó la marca de un solo uso. Sin ella, un
+   GET no envía el borrador (RF-27, US-18 ❌11). *@
 @attribute [Authorize]
 
 <PageTitle>Confirmar transferencia</PageTitle>
@@ -33,7 +34,7 @@ else
         <input type="hidden" name="sourceAccountId" value="@Draft.SourceAccountId.ToString("D", CultureInfo.InvariantCulture)" />
         <input type="hidden" name="destinationAccountNumber" value="@Draft.DestinationAccountNumber" />
         <input type="hidden" name="amountCents" value="@Draft.AmountCents.ToString(CultureInfo.InvariantCulture)" />
-        @if (Resume)
+        @if (AutoResume)
         {
             <input type="hidden" name="resume" value="1" />
         }
@@ -48,10 +49,15 @@ else
 
     private TransferDraft? Draft { get; set; }
 
-    private bool Resume => HttpContext.Request.Path.StartsWithSegments("/transfers/continue");
+    private bool AutoResume { get; set; }
 
-    private string FormId => Resume ? "resume-transfer" : "confirm-transfer";
+    private string FormId => AutoResume ? "resume-transfer" : "confirm-transfer";
 
-    protected override async Task OnInitializedAsync() =>
+    protected override async Task OnInitializedAsync()
+    {
         Draft = await TransferSession.ReadDraftAsync(HttpContext);
+        // La ruta no basta: /transfers/continue también se puede abrir después de
+        // Revisar, y Cancelar no retira el borrador. La marca sí es de un solo uso.
+        AutoResume = await TransferSession.HasResumeAsync(HttpContext);
+    }
 }

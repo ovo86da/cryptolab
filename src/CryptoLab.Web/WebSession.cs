@@ -145,6 +145,9 @@ public static class WebSession
             // El ticket nuevo no hereda solo las entradas: sin copiar el borrador, el
             // reintento perdería la clave generada al confirmar (RF-28).
             TransferSession.CopyPending(current, context);
+            // La marca nace aquí, al volver del step-up, no al pulsar Revisar. Sin este
+            // callback, /transfers/continue no tiene permiso para enviar (RF-27).
+            TransferSession.ArmResume(context);
             var previousRefresh = current.Properties?.GetTokenValue("refresh_token");
             var issuedRefresh = context.TokenEndpointResponse?.RefreshToken;
             if (!string.IsNullOrEmpty(previousRefresh)
