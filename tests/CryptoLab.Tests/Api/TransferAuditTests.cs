@@ -127,16 +127,19 @@ public class TransferAuditTests
         var source = fixture.AddAccount(Ana, Account.Checking, 5_000_000, "Ana López");
         var destination = fixture.AddAccount(Bruno, Account.Checking, 80_000, "Bruno Torres");
         var key = Guid.NewGuid();
+        Guid challengeId;
         using (var client = fixture.Client(Ana))
         {
             var challenged = await PostTransfer(client, source.Id, destination.Number, "200000", key);
             Assert.Equal(HttpStatusCode.Unauthorized, challenged.StatusCode);
+            var header = challenged.Headers.WwwAuthenticate.ToString();
+            Assert.True(StepUpBinding.TryReadChallengeId(header, out challengeId), header);
         }
 
         Assert.Empty(await fixture.AuditEventsAsync());
 
         clock.Advance(TimeSpan.FromSeconds(1));
-        using var confirmed = fixture.Client(Ana, clock.GetUtcNow().ToUnixTimeSeconds());
+        using var confirmed = fixture.Client(Ana, clock.GetUtcNow().ToUnixTimeSeconds(), challengeId);
         var created = await PostTransfer(confirmed, source.Id, destination.Number, "200000", key);
         var body = await created.Content.ReadFromJsonAsync<TransferResponse>();
 

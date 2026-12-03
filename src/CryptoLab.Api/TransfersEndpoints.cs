@@ -162,13 +162,14 @@ public static class TransfersEndpoints
             return await RejectAsync(TransferAudit.ReasonValidation, ApiProblems.Validation(httpContext));
         }
 
-        // auth_time sale del token. Un campo del cuerpo no demostraría la reautenticación (RS-14).
+        // auth_time y step_up_id salen del token. Un campo del cuerpo no demostraría la reautenticación (RS-14, T18b).
         var outcome = await transfers.ExecuteAsync(
             subject,
             key,
             payload.ToInput(),
             payload.DescriptionRejected,
             ApiSubject.ReadAuthTime(httpContext.User),
+            ApiSubject.ReadStepUpId(httpContext.User),
             httpContext.TraceIdentifier,
             cancellationToken);
         return outcome.ToResult(httpContext);

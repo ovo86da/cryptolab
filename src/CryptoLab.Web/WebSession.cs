@@ -181,6 +181,12 @@ public static class WebSession
             // (oidc-client-registration.md §6, US-19 ❌9).
             context.ProtocolMessage.Prompt = "login";
             context.ProtocolMessage.MaxAge = "0";
+            if (context.Properties.Items.TryGetValue(TransferSession.StepUpIdItem, out var stepUpId)
+                && StepUpBinding.TryParse(stepUpId, out var id))
+            {
+                // La API solo acepta el access token que repite este id (T18b).
+                context.ProtocolMessage.SetParameter(StepUpBinding.ParameterName, StepUpBinding.Format(id));
+            }
         }
 
         return Task.CompletedTask;
