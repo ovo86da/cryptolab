@@ -48,3 +48,16 @@ public sealed class LabKeyHolder
     /// <inheritdoc />
     public override string ToString() => nameof(LabKeyHolder);
 }
+
+/// <summary>Secreto del cliente confidencial que la web lee al arrancar (RS-58).</summary>
+public sealed class WebClientSecretHolder
+{
+    /// <summary>Texto de <c>web-client.secret</c>, o <c>null</c> si este proceso no es la web.</summary>
+    public string? Current { get; private set; }
+
+    /// <summary>Guarda el secreto que acaba de validar el arranque.</summary>
+    public void Set(string secret) => Current = secret;
+
+    /// <summary>No incluye el secreto: un log de esta instancia no puede filtrarlo (RS-39).</summary>
+    public override string ToString() => nameof(WebClientSecretHolder);
+}

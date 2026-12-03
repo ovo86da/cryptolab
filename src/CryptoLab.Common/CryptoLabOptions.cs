@@ -25,7 +25,7 @@ public sealed class CryptoLabOptions
 
     /// <summary>
     /// Inactividad de la sesión, en minutos. Pregunta 7 y RS-19: 15, en los dos perfiles.
-    /// El servidor de identidad lo lee; la web usará el mismo par cuando tenga sesión.
+    /// Lo leen el servidor de identidad (T04) y la web (T17).
     /// </summary>
     public const int DesignSessionIdleMinutes = 15;
 
@@ -43,7 +43,7 @@ public sealed class CryptoLabOptions
 
     /// <summary>
     /// Horas de tope desde <c>auth_time</c>. Tiene que ser <see cref="DesignSessionAbsoluteHours"/>.
-    /// Lo usa el servidor de identidad (T04).
+    /// Lo usan el servidor de identidad (T04) y la web (T17).
     /// </summary>
     public int SessionAbsoluteHours { get; set; }
 
