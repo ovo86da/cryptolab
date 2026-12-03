@@ -328,6 +328,7 @@ public class WebBffTests
             });
 
         Assert.Equal(HttpStatusCode.BadRequest, attack.StatusCode);
+        Assert.Equal("", await attack.Content.ReadAsStringAsync());
 
         var token = await client.AntiforgeryTokenAsync(new Uri(host.BaseUri, "/"));
         var allowed = await client.PostAsync(
@@ -342,7 +343,10 @@ public class WebBffTests
                 ["Origin"] = origin,
                 ["Sec-Fetch-Site"] = "same-site",
             });
-        Assert.Equal(HttpStatusCode.NotImplemented, allowed.StatusCode);
+        // El token deja pasar el POST. Sin la confirmación guardada en la sesión no hay
+        // llamada a la API: el monto suelto no es una transferencia (RF-28).
+        Assert.Equal(HttpStatusCode.BadRequest, allowed.StatusCode);
+        Assert.Contains("No hay una transferencia para confirmar.", await allowed.Content.ReadAsStringAsync());
     }
 
     private static void AssertCorrelationCookies(HttpResponseMessage response)
@@ -383,7 +387,7 @@ internal sealed class WebLab : IAsyncDisposable
 
     public CollectingLoggerProvider Logs { get; }
 
-    public static async Task<WebLab> StartAsync(MutableTimeProvider clock, FakeAuthority authority)
+    public static async Task<WebLab> StartAsync(MutableTimeProvider clock, FakeAuthority authority, Uri? bank = null)
     {
         using var keys = new TempDirectory();
         var secretBytes = LabKeySamples.NewKey();
@@ -401,6 +405,11 @@ internal sealed class WebLab : IAsyncDisposable
             builder.Logging.AddProvider(logs);
             builder.Services.AddSingleton<TimeProvider>(clock);
             CryptoLabConfiguration.Apply(builder, values);
+            if (bank is not null)
+            {
+                builder.Services.Configure<BankApiOptions>(options => options.BaseAddress = bank);
+            }
+
             builder.Services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
             {
                 options.Authority = authority.Issuer;
@@ -503,11 +512,15 @@ internal sealed record MeView(bool Authenticated, string? Subject, string? Sid, 
 
 internal static class WebClientExtensions
 {
-    public static async Task EstablishAsync(this SessionClient client, WebLab host, int expiresInSeconds)
+    public static async Task EstablishAsync(
+        this SessionClient client,
+        WebLab host,
+        int expiresInSeconds,
+        string accessToken = "access-ana")
     {
         var response = await client.PostAsync(
             new Uri(host.BaseUri, "/tests/establish"),
-            JsonContent.Create(new EstablishBody(expiresInSeconds, "access-ana", "refresh-ana", "id-ana")));
+            JsonContent.Create(new EstablishBody(expiresInSeconds, accessToken, "refresh-ana", "id-ana")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.NoContent, body);
         Assert.Contains(

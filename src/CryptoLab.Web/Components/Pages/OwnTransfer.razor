@@ -1,0 +1,94 @@
+@page "/transfers/own"
+@* Transferencia entre cuentas propias. Sin límite ni reautenticación (RF-26, T18).
+   El envío es un formulario: el circuito interactivo no mira el origen (RS-53). *@
+@attribute [Authorize]
+@inject BankApiClient Bank
+
+<PageTitle>Entre mis cuentas</PageTitle>
+
+<h1>Transferir entre mis cuentas</h1>
+<p><a href="/accounts">Volver a mis cuentas</a></p>
+
+@if (Error is not null)
+{
+    <p role="alert">@Error</p>
+}
+
+@if (FormError is not null)
+{
+    <p role="alert">@FormError</p>
+}
+
+@if (Accounts.Count >= 2)
+{
+    <form method="post" action="/transfers/own/preview" data-enhance="false">
+        <AntiforgeryToken />
+        <p>
+            <label for="source">Cuenta de origen</label>
+            <select id="source" name="sourceAccountId">
+                @foreach (var account in Accounts)
+                {
+                    <option value="@account.Id.ToString("D")">@BankText.AccountLabel(account.Kind, account.Number) · @MoneyText.Format(account.BalanceCents)</option>
+                }
+            </select>
+        </p>
+        <p>
+            <label for="destination">Cuenta de destino</label>
+            <select id="destination" name="destinationAccountId">
+                @foreach (var account in Accounts)
+                {
+                    <option value="@account.Id.ToString("D")">@BankText.AccountLabel(account.Kind, account.Number)</option>
+                }
+            </select>
+        </p>
+        <p>
+            <label for="amount">Monto</label>
+            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required />
+        </p>
+        <p>Por ejemplo, 1.234,56.</p>
+        <button type="submit">Revisar</button>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorCode { get; set; }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private IReadOnlyList<BankAccount> Accounts { get; set; } = [];
+
+    private string? Error { get; set; }
+
+    private string? FormError => BankText.FormError(ErrorCode);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await HttpContext.GetTokenAsync("access_token");
+        if (token is null)
+        {
+            Error = BankText.FormError("session");
+            return;
+        }
+
+        var result = await Bank.ListAccountsAsync(token, HttpContext.RequestAborted);
+        if (result.Status == 0)
+        {
+            Error = BankText.FormError("bank");
+            return;
+        }
+
+        if (result.Body is null)
+        {
+            Error = BankText.FormError("session");
+            return;
+        }
+
+        Accounts = result.Body;
+        if (Accounts.Count < 2 && Error is null)
+        {
+            Error = "Hacen falta dos cuentas para transferir entre ellas.";
+        }
+    }
+}

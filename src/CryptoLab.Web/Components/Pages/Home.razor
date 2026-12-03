@@ -9,7 +9,8 @@
 <AuthorizeView>
     <Authorized>
         <p>Sesión iniciada.</p>
-        <form method="post" action="/logout">
+        <p><a href="/accounts">Mis cuentas</a></p>
+        <form method="post" action="/logout" data-enhance="false">
             <AntiforgeryToken />
             <button type="submit">Cerrar sesión</button>
         </form>

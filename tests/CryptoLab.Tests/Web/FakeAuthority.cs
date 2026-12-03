@@ -51,6 +51,9 @@ internal sealed class FakeAuthority : IAsyncDisposable
 
     public string CodeSubject { get; set; } = "bruno";
 
+    /// <summary>Query de la última <c>/connect/authorize</c>, para ver <c>prompt</c> y <c>max_age</c>.</summary>
+    public string? LastAuthorizeQuery { get; private set; }
+
     public static async Task<FakeAuthority> StartAsync()
     {
         var rsa = RSA.Create(2048);
@@ -93,6 +96,7 @@ internal sealed class FakeAuthority : IAsyncDisposable
         });
         app.MapGet("/connect/authorize", (HttpRequest request) =>
         {
+            authority.LastAuthorizeQuery = request.QueryString.Value;
             var code = Guid.NewGuid().ToString("N");
             authority._nonces[code] = request.Query["nonce"].ToString();
             var location = QueryHelpers.AddQueryString(request.Query["redirect_uri"].ToString(), new Dictionary<string, string?>

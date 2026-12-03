@@ -126,7 +126,8 @@ public static class WebSession
                 // Quien tiene la cookie de ana no puede canjear el step-up con la cuenta
                 // de bruno: no se reemplaza el ticket y no hay llamada a la API (US-19 ❌10).
                 // El código ya se canjeó. Ese refresh token no entra al ticket y se revoca
-                // para que no quede vivo (RFC 7009).
+                // para que no quede vivo (RFC 7009). La operación pendiente se queda en el
+                // ticket viejo y esta rama no llega a /transfers/continue.
                 var logger = context.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger("CryptoLab.Web.StepUp");
@@ -141,6 +142,12 @@ public static class WebSession
             // del ID token sustituye al anterior y el tope de 8 horas vuelve a empezar,
             // igual que en el servidor de identidad (RS-19). El sid de la web se conserva.
             // El refresh token que deja de estar en el ticket se revoca (RFC 7009).
+            // El ticket nuevo no hereda solo las entradas: sin copiar el borrador, el
+            // reintento perdería la clave generada al confirmar (RF-28).
+            TransferSession.CopyPending(current, context);
+            // La marca nace aquí, al volver del step-up, no al pulsar Revisar. Sin este
+            // callback, /transfers/continue no tiene permiso para enviar (RF-27).
+            TransferSession.ArmResume(context);
             var previousRefresh = current.Properties?.GetTokenValue("refresh_token");
             var issuedRefresh = context.TokenEndpointResponse?.RefreshToken;
             if (!string.IsNullOrEmpty(previousRefresh)
@@ -158,6 +165,25 @@ public static class WebSession
         }
 
         EnsureSid(current.Succeeded ? current.Principal : null, context);
+    }
+
+    /// <summary>
+    /// Fija el redirect registrado y, si el challenge es de step-up, pide una
+    /// autenticación nueva. El inicio de la ventana no cuenta (RS-14).
+    /// </summary>
+    public static Task OnRedirectToIdentityProvider(RedirectContext context)
+    {
+        context.ProtocolMessage.RedirectUri = RedirectUri;
+        if (context.Properties.Items.TryGetValue(TransferSession.StepUpItem, out var stepUp) && stepUp == "1")
+        {
+            // prompt=login y max_age=0 juntos: OpenID Connect, con solo max_age, aceptaría
+            // una sesión recién creada dentro de la ventana. RS-14 no la acepta
+            // (oidc-client-registration.md §6, US-19 ❌9).
+            context.ProtocolMessage.Prompt = "login";
+            context.ProtocolMessage.MaxAge = "0";
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>Segundos Unix de <c>auth_time</c>, o null si no está o no es un entero.</summary>

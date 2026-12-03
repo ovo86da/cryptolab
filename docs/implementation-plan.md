@@ -256,6 +256,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Qué hace:** `tools/CryptoLab.AttackPage`, en `https://localhost:7199` y `http://127.0.0.1:7198`. Tiene tres páginas: un formulario oculto que envía una transferencia a la web (CSRF), un `iframe` con la confirmación de la transferencia (clickjacking) y una página que pide la passkey (origin incorrecto y RP ID imposible). Lleva un aviso visible de que es material del curso.
 - **Casos ❌:** US-02 ❌5 (E2E de la demostración), ❌6; US-18 ❌11, ❌12.
 - **Por verificar:** que `http://127.0.0.1` sirva para mostrar que el navegador no ofrece la passkey (contexto seguro en Chrome y Safari).
+- **Nota:** El E2E de US-18 ❌12 (clickjacking) va aquí, desde `https://localhost:7199` (mismo sitio). Debe afirmar que `/transfers/confirm` responde 200 dentro del iframe, con `frame-ancestors 'none'`, y que el mensaje de consola del navegador nombra `https://localhost:7102/transfers/confirm` (H1 de la revisión de T18).
 
 ### T20 · Pruebas transversales y recorrido de la demostración
 

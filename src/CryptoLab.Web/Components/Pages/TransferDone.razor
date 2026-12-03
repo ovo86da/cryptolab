@@ -1,0 +1,32 @@
+@page "/transfers/done"
+@* Resultado de la transferencia. El mensaje sale del ticket, no de la URL. *@
+@attribute [Authorize]
+
+<PageTitle>Transferencia</PageTitle>
+
+<h1>Transferencia</h1>
+
+@if (Receipt is null)
+{
+    <p>No hay un resultado para mostrar.</p>
+}
+else if (Receipt.Succeeded)
+{
+    <p role="status">@Receipt.Message</p>
+}
+else
+{
+    <p role="alert">@Receipt.Message</p>
+}
+
+<p><a href="/accounts">Volver a mis cuentas</a></p>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private TransferReceipt? Receipt { get; set; }
+
+    protected override async Task OnInitializedAsync() =>
+        Receipt = await TransferSession.ReadReceiptAsync(HttpContext);
+}

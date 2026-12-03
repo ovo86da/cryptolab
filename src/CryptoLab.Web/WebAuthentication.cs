@@ -22,6 +22,11 @@ public static class WebAuthentication
         builder.Services.AddSingleton<MemoryTicketStore>();
         builder.Services.AddSingleton<CookieOidcRefresher>();
         builder.Services.AddScoped<WebLogout>();
+        // La base se lee al crear el cliente: las pruebas la cambian antes de la primera llamada.
+        builder.Services.AddHttpClient<BankApiClient>((services, client) =>
+        {
+            client.BaseAddress = services.GetRequiredService<IOptions<BankApiOptions>>().Value.BaseAddress;
+        });
         builder.Services.AddAuthorization();
         builder.Services.AddCascadingAuthenticationState();
 
@@ -62,11 +67,7 @@ public static class WebAuthentication
                 options.Events = new OpenIdConnectEvents
                 {
                     OnTokenValidated = WebSession.OnTokenValidatedAsync,
-                    OnRedirectToIdentityProvider = context =>
-                    {
-                        context.ProtocolMessage.RedirectUri = WebSession.RedirectUri;
-                        return Task.CompletedTask;
-                    },
+                    OnRedirectToIdentityProvider = WebSession.OnRedirectToIdentityProvider,
                     OnRedirectToIdentityProviderForSignOut = context =>
                     {
                         if (context.HttpContext.Items[WebSession.IdTokenHintItem] is string hint)
