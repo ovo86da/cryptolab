@@ -234,6 +234,9 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RF-25 a RF-31, RNF-01, RNF-15, RS-34; US-18 ❌9, ❌12; US-20 ❌3; `openapi.yaml` completo; `oidc-client-registration.md` §6 (flujo de la web).
 - **Qué hace:** "Mis cuentas" e historial; transferencias entre cuentas propias y a terceros (resumen con el titular enmascarado); la clave de idempotencia se genera al mostrar la confirmación; el flujo de step-up (al recibir el 401, guarda la operación pendiente en la sesión, pide `prompt=login&max_age=0` y repite la misma petición con la misma clave); formato `USD 1.234,56` y hora local.
 - **Casos ❌:** US-18 ❌9 *(Si)*, ❌12; US-20 ❌3 (doble clic, E2E).
+- **Notas (revisión de T17):**
+  - El E2E de US-19 ❌10 (reautenticarse como bruno en la sesión de ana) va en esta tarea (H4 de la revisión de T17).
+  - Toda acción que cambia estado (transferencia, confirmación) va como formulario con antiforgery, no por el circuito interactivo de Blazor, que no comprueba el origen de la conexión (RS-53, ver `CryptoLabWebHost`).
 
 ### T18b · Step-up ligado al desafío
 

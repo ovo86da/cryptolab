@@ -35,6 +35,10 @@ internal sealed class FakeAuthority : IAsyncDisposable
 
     public string? LastCodeSubject { get; private set; }
 
+    public string? LastIssuedAccessToken { get; private set; }
+
+    public string? LastIssuedRefreshToken { get; private set; }
+
     public bool RefreshReturnsInvalidGrant { get; set; }
 
     /// <summary>
@@ -128,12 +132,14 @@ internal sealed class FakeAuthority : IAsyncDisposable
             }
 
             authority.LastCodeSubject = authority.CodeSubject;
+            authority.LastIssuedAccessToken = "access-del-callback";
+            authority.LastIssuedRefreshToken = "refresh-del-callback";
             var issued = authority.CreateIdToken(authority.CodeSubject, nonce, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             return Results.Json(new Dictionary<string, object>
             {
-                ["access_token"] = "access-de-otra-cuenta",
+                ["access_token"] = authority.LastIssuedAccessToken,
                 ["id_token"] = issued,
-                ["refresh_token"] = "refresh-de-otra-cuenta",
+                ["refresh_token"] = authority.LastIssuedRefreshToken,
                 ["token_type"] = "Bearer",
                 ["expires_in"] = 60,
             });

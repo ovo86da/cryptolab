@@ -29,7 +29,7 @@ public sealed class WebLogout(
 
         if (!string.IsNullOrEmpty(refresh))
         {
-            await RevokeAsync(http, refresh);
+            await RevokeRefreshTokenAsync(http, refresh);
         }
 
         // Primero el ticket. Si el endsession no responde, la cookie copiada ya no sirve
@@ -50,6 +50,21 @@ public sealed class WebLogout(
                 http.Response.Redirect("/");
             }
         }
+    }
+
+    /// <summary>
+    /// Revoca un refresh token en el servidor de identidad (RFC 7009).
+    /// </summary>
+    /// <remarks>
+    /// Si el endpoint falla, no lanza: el cierre borra el ticket igual, y el step-up
+    /// no deja de guardar la sesión nueva por un fallo de revocación. El token no se
+    /// escribe en el log (RS-39).
+    /// </remarks>
+    public Task RevokeRefreshTokenAsync(HttpContext http, string refreshToken)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentException.ThrowIfNullOrEmpty(refreshToken);
+        return RevokeAsync(http, refreshToken);
     }
 
     private async Task RevokeAsync(HttpContext http, string refreshToken)

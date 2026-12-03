@@ -155,6 +155,8 @@ public sealed class CookieOidcRefresher(
 
         // El refresh token no reautentica. Un auth_time nuevo alargaría las 8 horas
         // sin un inicio de sesión (RS-19, US-13 ❌3). El sid de la web tampoco cambia.
+        // El step-up del mismo usuario sí trae un auth_time nuevo: ahí hay autenticación
+        // y el tope vuelve a empezar, como en el servidor de identidad.
         CopyClaim(context.Principal, identity, WebSession.AuthTimeClaim);
         CopyClaim(context.Principal, identity, WebSession.SidClaim);
         context.ReplacePrincipal(new ClaimsPrincipal(identity));

@@ -133,6 +133,30 @@ public class WebBffTests
         Assert.Contains("invalid_grant", log, StringComparison.Ordinal);
         Assert.Contains("se cierra la sesión de la web", log, StringComparison.Ordinal);
         Assert.DoesNotContain(RefreshToken, log, StringComparison.Ordinal);
+        Assert.Contains("se cierra la sesión de la web", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LogoutPost_WithoutAntiforgery_IsRejectedAndTheSessionStays()
+    {
+        // Sin el token antiforgery el POST no es el cierre: otra página del mismo sitio
+        // no puede borrar la sesión de ana (RS-53). La cookie sigue y no hay revocación.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
+        await using var authority = await FakeAuthority.StartAsync();
+        await using var host = await WebLab.StartAsync(clock, authority);
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 3600);
+
+        var logout = await client.PostAsync(
+            new Uri(host.BaseUri, "/logout"),
+            new FormUrlEncodedContent(new Dictionary<string, string>()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, logout.StatusCode);
+        Assert.Equal(0, authority.RevokeCalls);
+        var still = await client.ReadMeAsync(host);
+        Assert.True(still.Authenticated);
+        Assert.Equal("ana", still.Subject);
+        Assert.Equal(AccessToken, still.AccessToken);
     }
 
     [Fact]
@@ -215,7 +239,8 @@ public class WebBffTests
     {
         // US-19 ❌10: el atacante, con la sesión de ana, completa el callback de
         // reautenticación con la cuenta de bruno. OnTokenValidated rechaza antes de
-        // reemplazar la cookie: ana sigue, el access token no cambia y no hay transferencia.
+        // reemplazar la cookie: ana sigue, el access token no cambia y el refresh
+        // token de ese callback se revoca (RFC 7009).
         var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
         await using var authority = await FakeAuthority.StartAsync();
         authority.CodeSubject = "bruno";
@@ -235,11 +260,49 @@ public class WebBffTests
         Assert.Equal(HttpStatusCode.Redirect, rejected.StatusCode);
         Assert.Contains("/signin-rejected", rejected.Headers.Location?.ToString(), StringComparison.Ordinal);
         Assert.Equal("bruno", authority.LastCodeSubject);
+        Assert.Equal(1, authority.RevokeCalls);
+        Assert.Equal(authority.LastIssuedRefreshToken, authority.LastRevokedToken);
+        Assert.NotEqual(RefreshToken, authority.LastRevokedToken);
         var after = await client.ReadMeAsync(host);
         Assert.True(after.Authenticated);
         Assert.Equal("ana", after.Subject);
         Assert.Equal(before.Sid, after.Sid);
         Assert.Equal(AccessToken, after.AccessToken);
+    }
+
+    [Fact]
+    public async Task StepUpCallback_WithTheSameSubject_ReplacesTokensAndRevokesThePreviousRefreshToken()
+    {
+        // El step-up de ana se acepta: el sid de la web no cambia y el access token sí.
+        // El auth_time nuevo reinicia el tope de 8 horas, como en el servidor de identidad.
+        // El refresh token anterior ya no está en el ticket y se revoca (RFC 7009).
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        await using var authority = await FakeAuthority.StartAsync();
+        authority.CodeSubject = "ana";
+        await using var host = await WebLab.StartAsync(clock, authority);
+        host.UseTestCallback();
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 3600);
+        var before = await client.ReadMeAsync(host);
+
+        var challenge = await client.GetAsync(new Uri(host.BaseUri, "/login"));
+        var authorize = challenge.Headers.Location ?? throw new InvalidOperationException("No redirigió al servidor de identidad.");
+        var back = await client.GetAsync(authorize);
+        var callback = back.Headers.Location ?? throw new InvalidOperationException("El código no volvió a la web.");
+        var accepted = await client.GetAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
+        Assert.DoesNotContain("/signin-rejected", accepted.Headers.Location?.ToString(), StringComparison.Ordinal);
+        Assert.Equal("ana", authority.LastCodeSubject);
+        Assert.Equal(1, authority.RevokeCalls);
+        Assert.Equal(RefreshToken, authority.LastRevokedToken);
+        Assert.NotEqual(authority.LastIssuedRefreshToken, authority.LastRevokedToken);
+        var after = await client.ReadMeAsync(host);
+        Assert.True(after.Authenticated);
+        Assert.Equal("ana", after.Subject);
+        Assert.Equal(before.Sid, after.Sid);
+        Assert.Equal(authority.LastIssuedAccessToken, after.AccessToken);
+        Assert.NotEqual(AccessToken, after.AccessToken);
     }
 
     [Fact]

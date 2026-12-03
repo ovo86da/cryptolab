@@ -125,17 +125,33 @@ public static class WebSession
             {
                 // Quien tiene la cookie de ana no puede canjear el step-up con la cuenta
                 // de bruno: no se reemplaza el ticket y no hay llamada a la API (US-19 ❌10).
+                // El código ya se canjeó. Ese refresh token no entra al ticket y se revoca
+                // para que no quede vivo (RFC 7009).
                 var logger = context.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger("CryptoLab.Web.StepUp");
                 logger.LogWarning("Se rechazó el callback: el sub del ID token no es el de la sesión.");
+                await RevokeRefreshTokenAsync(context, context.TokenEndpointResponse?.RefreshToken);
                 context.HandleResponse();
                 context.Response.Redirect("/signin-rejected");
                 return;
             }
+
+            // El sub coincide: es una autenticación nueva, no una renovación. El auth_time
+            // del ID token sustituye al anterior y el tope de 8 horas vuelve a empezar,
+            // igual que en el servidor de identidad (RS-19). El sid de la web se conserva.
+            // El refresh token que deja de estar en el ticket se revoca (RFC 7009).
+            var previousRefresh = current.Properties?.GetTokenValue("refresh_token");
+            var issuedRefresh = context.TokenEndpointResponse?.RefreshToken;
+            if (!string.IsNullOrEmpty(previousRefresh)
+                && !string.Equals(previousRefresh, issuedRefresh, StringComparison.Ordinal))
+            {
+                await RevokeRefreshTokenAsync(context, previousRefresh);
+            }
         }
         else if (string.IsNullOrEmpty(incoming))
         {
+            await RevokeRefreshTokenAsync(context, context.TokenEndpointResponse?.RefreshToken);
             context.HandleResponse();
             context.Response.Redirect("/signin-rejected");
             return;
@@ -179,5 +195,16 @@ public static class WebSession
         }
 
         identity.AddClaim(new Claim(SidClaim, sid));
+    }
+
+    private static async Task RevokeRefreshTokenAsync(TokenValidatedContext context, string? refreshToken)
+    {
+        if (string.IsNullOrEmpty(refreshToken))
+        {
+            return;
+        }
+
+        var logout = context.HttpContext.RequestServices.GetRequiredService<WebLogout>();
+        await logout.RevokeRefreshTokenAsync(context.HttpContext, refreshToken);
     }
 }
