@@ -1,4 +1,4 @@
-// Entradas de la BFF: inicio de sesión, cierre y el POST que exige antiforgery (T17).
+// Entradas de la BFF: inicio de sesión, cierre y los POST de transferencia (T17, T18).
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -35,10 +35,8 @@ public static class WebEndpoints
         app.MapPost("/logout", (HttpContext http, WebLogout logout) => logout.SignOutAsync(http))
             .WithMetadata(new RequireAntiforgeryTokenAttribute());
 
-        // TODO T18: enviar la transferencia a la API. Hoy el POST solo existe para que
-        // falte el antiforgery y no se llegue a mover dinero (US-18 ❌11, RS-53).
-        app.MapPost("/transfers", () => Results.StatusCode(StatusCodes.Status501NotImplemented))
-            .WithMetadata(new RequireAntiforgeryTokenAttribute());
+        // El POST de transferencia también exige el token: otro puerto de localhost no lo tiene (US-18 ❌11).
+        TransferEndpoints.Map(app);
     }
 
     /// <summary>

@@ -1,0 +1,112 @@
+@page "/accounts/{AccountId:guid}"
+@* Historial de una cuenta propia, del más reciente al más antiguo (RF-30, T18).
+   La descripción se escribe como texto: es la vía de un XSS almacenado (RS-34). *@
+@attribute [Authorize]
+@inject BankApiClient Bank
+
+<PageTitle>Historial</PageTitle>
+
+<h1>Historial</h1>
+<p><a href="/accounts">Volver a mis cuentas</a></p>
+
+@if (Error is not null)
+{
+    <p role="alert">@Error</p>
+}
+else if (PageBody is null || PageBody.Items.Count == 0)
+{
+    <p>Esta cuenta no tiene movimientos.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Fecha y hora</th>
+                <th>Tipo</th>
+                <th>Monto</th>
+                <th>Contraparte</th>
+                <th>Saldo</th>
+                <th>Descripción</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var movement in PageBody.Items)
+            {
+                <tr>
+                    <td><time datetime="@MoneyText.IsoUtc(movement.OccurredAt)">@MoneyText.UtcLabel(movement.OccurredAt)</time></td>
+                    <td>@BankText.Movement(movement.Kind)</td>
+                    <td>@MoneyText.Format(movement.AmountCents)</td>
+                    <td>@movement.Counterparty.MaskedHolder ···@Last4(movement.Counterparty.AccountLast4)</td>
+                    <td>@MoneyText.Format(movement.BalanceAfterCents)</td>
+                    <td>@movement.Description</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (PageNumber > 1)
+    {
+        <p><a href="@($"/accounts/{AccountId:D}?page={PageNumber - 1}")">Más recientes</a></p>
+    }
+    @if (PageBody.HasMore)
+    {
+        <p><a href="@($"/accounts/{AccountId:D}?page={PageNumber + 1}")">Más antiguos</a></p>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid AccountId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public int? Page { get; set; }
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private BankMovementPage? PageBody { get; set; }
+
+    private string? Error { get; set; }
+
+    private int PageNumber => Page is null or < 1 ? 1 : Page.Value;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await HttpContext.GetTokenAsync("access_token");
+        if (token is null)
+        {
+            Error = BankText.FormError("session");
+            return;
+        }
+
+        var result = await Bank.ListMovementsAsync(token, AccountId, PageNumber, HttpContext.RequestAborted);
+        if (result.Status == StatusCodes.Status404NotFound)
+        {
+            Error = "No se encontró la cuenta.";
+            return;
+        }
+
+        if (result.Status == StatusCodes.Status400BadRequest)
+        {
+            Error = "La página no es válida.";
+            return;
+        }
+
+        if (result.Status == 0)
+        {
+            Error = BankText.FormError("bank");
+            return;
+        }
+
+        if (result.Body is null)
+        {
+            Error = BankText.FormError("session");
+            return;
+        }
+
+        PageBody = result.Body;
+    }
+
+    private static string Last4(string? value) =>
+        value is { Length: 4 } && value.All(char.IsAsciiDigit) ? value : "····";
+}
