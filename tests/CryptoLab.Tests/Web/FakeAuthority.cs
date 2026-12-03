@@ -37,6 +37,12 @@ internal sealed class FakeAuthority : IAsyncDisposable
 
     public bool RefreshReturnsInvalidGrant { get; set; }
 
+    /// <summary>
+    /// <c>auth_time</c> del ID token de una renovación exitosa. Si es null, usa el reloj
+    /// del sistema: así una prueba puede traer uno distinto del que ya tiene la sesión.
+    /// </summary>
+    public long? RefreshAuthTime { get; set; }
+
     public int RevokeStatus { get; set; } = StatusCodes.Status500InternalServerError;
 
     public string CodeSubject { get; set; } = "bruno";
@@ -103,7 +109,8 @@ internal sealed class FakeAuthority : IAsyncDisposable
                     return Results.Json(new { error = "invalid_grant" }, statusCode: StatusCodes.Status400BadRequest);
                 }
 
-                var idToken = authority.CreateIdToken("ana", nonce: null, authTime: DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                var authTime = authority.RefreshAuthTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var idToken = authority.CreateIdToken("ana", nonce: null, authTime);
                 return Results.Json(new Dictionary<string, object>
                 {
                     ["access_token"] = "access-refrescado",

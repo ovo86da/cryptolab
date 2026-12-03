@@ -17,8 +17,12 @@ public static class WebEndpoints
         {
             // Solo una ruta del propio sitio. Un ReturnUrl absoluto sería un open redirect
             // hacia el atacante después del código (OWASP Unvalidated Redirects).
+            // /\host también: el navegador lo lee como //host (UrlHelperBase.IsLocalUrl,
+            // la misma regla que LocalReturnUrl del servidor de identidad).
             var redirect = http.Request.Query["ReturnUrl"].ToString();
-            if (redirect.Length == 0 || redirect[0] != '/' || redirect.StartsWith("//", StringComparison.Ordinal))
+            if (redirect.Length == 0
+                || redirect[0] != '/'
+                || (redirect.Length > 1 && redirect[1] is '/' or '\\'))
             {
                 redirect = "/";
             }

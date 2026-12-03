@@ -104,7 +104,9 @@ public class WebBffTests
     {
         // US-14 ❌5, lado de la web: el refresh token ya fue revocado. Mientras el access
         // token está fuera del margen, la web sigue. Al entrar en el margen la renovación
-        // recibe invalid_grant, borra la cookie y no registra el token (RS-23).
+        // recibe invalid_grant y borra el ticket. Si después el endpoint vuelve a entregar
+        // tokens, la cookie copiada no entra: RejectPrincipal solo haría anónima esta
+        // petición y la siguiente renovaría (RS-23).
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
         await using var authority = await FakeAuthority.StartAsync();
         authority.RefreshReturnsInvalidGrant = true;
@@ -122,13 +124,90 @@ public class WebBffTests
         Assert.False(after.Authenticated);
         Assert.Equal(1, authority.RefreshCalls);
 
+        authority.RefreshReturnsInvalidGrant = false;
         client.ReplaceCookies(stolen);
         var replay = await client.ReadMeAsync(host);
         Assert.False(replay.Authenticated);
+        Assert.Equal(1, authority.RefreshCalls);
         var log = string.Join('\n', host.Logs.Messages);
         Assert.Contains("invalid_grant", log, StringComparison.Ordinal);
         Assert.Contains("se cierra la sesión de la web", log, StringComparison.Ordinal);
         Assert.DoesNotContain(RefreshToken, log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Refresh_WhenItSucceeds_KeepsTheOriginalAuthTime()
+    {
+        // US-13 ❌3, lado de la web: el access token entra en el margen y el ID token de
+        // la renovación trae un auth_time nuevo. La web se queda con el de la sesión.
+        // Si aceptara el del ID token, las 8 horas se contarían desde esa renovación
+        // y la actividad alargaría la sesión (RS-19).
+        var start = DateTimeOffset.UtcNow;
+        var clock = new MutableTimeProvider(start);
+        await using var authority = await FakeAuthority.StartAsync();
+        authority.RefreshAuthTime = start.AddHours(24).ToUnixTimeSeconds();
+        await using var host = await WebLab.StartAsync(clock, authority);
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 20);
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var refreshed = await client.ReadMeAsync(host);
+        Assert.True(refreshed.Authenticated);
+        Assert.Equal("ana", refreshed.Subject);
+        Assert.Equal("access-refrescado", refreshed.AccessToken);
+        Assert.Equal(1, authority.RefreshCalls);
+
+        var limit = start.AddHours(8);
+        while (clock.GetUtcNow().AddMinutes(14) < limit.AddMinutes(-1))
+        {
+            clock.Advance(TimeSpan.FromMinutes(14));
+            var during = await client.ReadMeAsync(host);
+            Assert.True(during.Authenticated);
+            Assert.Equal("ana", during.Subject);
+        }
+
+        clock.Advance(limit - clock.GetUtcNow());
+        var expired = await client.ReadMeAsync(host);
+        Assert.False(expired.Authenticated);
+    }
+
+    [Fact]
+    public async Task Login_ReturnUrlWithBackslash_StaysOnThisHost()
+    {
+        // /\evil.com y /\\evil.com pasan un filtro que solo mira "//": el navegador los
+        // lee como //evil.com y el handler OIDC redirige ahí después del código
+        // (OWASP Unvalidated Redirects, la misma regla que LocalReturnUrl).
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        await using var authority = await FakeAuthority.StartAsync();
+        await using var host = await WebLab.StartAsync(clock, authority);
+        host.UseTestCallback();
+
+        foreach (var evil in new[] { "/\\evil.com", "/\\\\evil.com", "//evil.example/rob", "https://evil.example/rob" })
+        {
+            using var client = host.CreateClient();
+            var location = await LoginReturnLocationAsync(client, host, evil);
+            Assert.DoesNotContain("evil", location, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\\", location, StringComparison.Ordinal);
+            Assert.True(location == "/" || location.EndsWith('/'), location);
+        }
+
+        using var local = host.CreateClient();
+        var kept = await LoginReturnLocationAsync(local, host, "/cuenta");
+        Assert.True(kept == "/cuenta" || kept.EndsWith("/cuenta", StringComparison.Ordinal), kept);
+    }
+
+    private static async Task<string> LoginReturnLocationAsync(SessionClient client, WebLab host, string returnUrl)
+    {
+        var challenge = await client.GetAsync(
+            new Uri(host.BaseUri, "/login?ReturnUrl=" + Uri.EscapeDataString(returnUrl)));
+        var authorize = challenge.Headers.Location
+            ?? throw new InvalidOperationException("No redirigió al servidor de identidad.");
+        var back = await client.GetAsync(authorize);
+        var callback = back.Headers.Location
+            ?? throw new InvalidOperationException("El código no volvió a la web.");
+        var done = await client.GetAsync(callback);
+        Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
+        return done.Headers.Location?.OriginalString ?? "";
     }
 
     [Fact]
