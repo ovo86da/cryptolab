@@ -1,4 +1,4 @@
-// POST /v1/transfers: validación, saldo, límites, idempotencia y step-up (T14, T15).
+// POST /v1/transfers: validación, saldo, límites, idempotencia y step-up (T14, T15, T18b).
 // Cada aceptación y cada rechazo definitivo quedan en la auditoría de solo inserción (T16).
 using System.Text.Json;
 using CryptoLab.Api.Data;
@@ -34,7 +34,8 @@ public sealed record TransferOutcome(
     string ContentType,
     string Body,
     bool Replayed,
-    bool StepUp)
+    bool StepUp,
+    Guid? StepUpId = null)
 {
     /// <summary><c>application/json</c>.</summary>
     public const string Json = "application/json";
@@ -49,8 +50,11 @@ public sealed record TransferOutcome(
 
         if (StepUp)
         {
-            // RFC 9470. No es el 401 de un token inválido: ese lo pone JwtBearer con invalid_token.
-            httpContext.Response.Headers.WWWAuthenticate = TransferRules.StepUpWwwAuthenticate;
+            // RFC 9470, y el id de este desafío (T18b). No es el 401 de un token inválido:
+            // ese lo pone JwtBearer con invalid_token.
+            httpContext.Response.Headers.WWWAuthenticate = StepUpId is Guid id
+                ? TransferRules.StepUpChallenge(id)
+                : TransferRules.StepUpWwwAuthenticate;
         }
 
         if (Replayed)
@@ -103,7 +107,8 @@ public sealed class TransferService
     /// Aplica RS-25 a partir del destino: la autenticación, el dueño y el formato del monto
     /// ya se comprobaron. La clave se inserta en la misma transacción que el dinero.
     /// Si hace falta step-up, <paramref name="authTimeUnixSeconds"/> tiene que ser posterior
-    /// al desafío y de menos de 2 minutos; se consume en esa misma transacción (RS-14).
+    /// al desafío y de menos de 2 minutos, y <paramref name="stepUpId"/> tiene que ser el
+    /// de ese desafío; se consume en esa misma transacción (RS-14, T18b).
     /// </summary>
     public async Task<TransferOutcome> ExecuteAsync(
         string subject,
@@ -111,6 +116,7 @@ public sealed class TransferService
         TransferInput input,
         bool descriptionRejected,
         long? authTimeUnixSeconds,
+        Guid? stepUpId,
         string correlationId,
         CancellationToken cancellationToken)
     {
@@ -132,6 +138,7 @@ public sealed class TransferService
                 input,
                 descriptionRejected,
                 authTimeUnixSeconds,
+                stepUpId,
                 correlationId,
                 cancellationToken);
             if (_pendingAudit is { } pending)
@@ -157,6 +164,7 @@ public sealed class TransferService
         TransferInput input,
         bool descriptionRejected,
         long? authTimeUnixSeconds,
+        Guid? stepUpId,
         string correlationId,
         CancellationToken cancellationToken)
     {
@@ -270,14 +278,14 @@ public sealed class TransferService
         var stepUpUsed = false;
         if (!ownAccounts && await ExceedsStepUpThresholdAsync(subject, input.AmountCents, now, cancellationToken))
         {
-            if (!await HasFreshStepUpAsync(subject, key, hash, authTimeUnixSeconds, now, cancellationToken))
+            if (!await HasFreshStepUpAsync(subject, key, hash, authTimeUnixSeconds, stepUpId, now, cancellationToken))
             {
-                await RememberChallengeAsync(subject, key, hash, now, cancellationToken);
+                var challenge = await RememberChallengeAsync(subject, key, hash, now, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 // No es un rechazo: la misma operación puede aceptarse con la reautenticación.
                 // Anotarla aquí dejaría un fracaso de una transferencia que después se hace (RS-38).
                 _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
-                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true, stepUpId: challenge.Id);
             }
 
             stepUpUsed = true;
@@ -296,8 +304,11 @@ public sealed class TransferService
             if (authTimeUnixSeconds is not long authTime || !await TryConsumeStepUpAsync(subject, authTime, cancellationToken))
             {
                 // La prueba ya se usó. Tampoco es un rechazo definitivo: se vuelve a pedir step-up.
+                // El id es el del desafío que ya existe, para que la siguiente reautenticación
+                // siga ligada a esta operación (T18b).
+                var pending = await FindChallengeAsync(subject, key, hash, cancellationToken);
                 _logger.LogInformation("Transferencia a la espera de reautenticación {CorrelationId}", correlationId);
-                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true);
+                return Rejected(StatusCodes.Status401Unauthorized, ApiProblems.StepUpRequiredType, "Confirma tu identidad para esta transferencia.", correlationId, "step-up-required", stepUp: true, stepUpId: pending?.Id);
             }
         }
 
@@ -382,7 +393,7 @@ public sealed class TransferService
 
     /// <summary>
     /// La prueba vale si hay un desafío de esta operación, el <c>auth_time</c> es posterior
-    /// a ese desafío, tiene menos de 2 minutos y nadie lo usó.
+    /// a ese desafío, tiene menos de 2 minutos, el token trae el id de ese desafío y nadie lo usó.
     /// </summary>
     /// <remarks>
     /// El inicio de sesión no cuenta: su <c>auth_time</c> es anterior al desafío, aunque
@@ -390,12 +401,16 @@ public sealed class TransferService
     /// edad negativa y parecería reciente. A los 2 minutos justos ya venció, igual que
     /// la prueba de passkey del servidor de identidad. Los 2 minutos salen de la
     /// configuración (RS-14); no es un literal.
+    /// El id no se compara en tiempo constante: no es un secreto, va en el 401. Lo que
+    /// evita es que la reautenticación de otra operación, con un <c>auth_time</c> posterior
+    /// a este desafío, lo desbloquee (T18b, RS-18).
     /// </remarks>
     private async Task<bool> HasFreshStepUpAsync(
         string subject,
         Guid key,
         byte[] hash,
         long? authTimeUnixSeconds,
+        Guid? stepUpId,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -405,7 +420,7 @@ public sealed class TransferService
         }
 
         var challenge = await FindChallengeAsync(subject, key, hash, cancellationToken);
-        if (challenge is null || authTime <= challenge.CreatedAt)
+        if (challenge is null || authTime <= challenge.CreatedAt || stepUpId != challenge.Id)
         {
             return false;
         }
@@ -430,36 +445,43 @@ public sealed class TransferService
     /// token viejo que llega después) adelantaría el desafío y la reautenticación que
     /// ya ocurrió dejaría de ser posterior (oidc-client-registration.md §6).
     /// </remarks>
-    private async Task RememberChallengeAsync(
+    private async Task<StepUpChallenge> RememberChallengeAsync(
         string subject,
         Guid key,
         byte[] hash,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (await FindChallengeAsync(subject, key, hash, cancellationToken) is not null)
+        if (await FindChallengeAsync(subject, key, hash, cancellationToken) is { } existing)
         {
-            return;
+            // El id no se rota. Si cada 401 trajera otro, la reautenticación que ya salió
+            // con el anterior no coincidiría (oidc-client-registration.md §6).
+            return existing;
         }
 
-        _database.StepUpChallenges.Add(new StepUpChallenge
+        var created = new StepUpChallenge
         {
             Id = Guid.NewGuid(),
             OwnerSubject = subject,
             Key = key,
             RequestHash = hash,
             CreatedAt = now,
-        });
+        };
+        _database.StepUpChallenges.Add(created);
 
         try
         {
             await _database.SaveChangesAsync(cancellationToken);
+            return created;
         }
         catch (DbUpdateException)
         {
             // Otra petición de la misma operación insertó el desafío entre el SELECT y el INSERT.
             _database.ChangeTracker.Clear();
         }
+
+        return await FindChallengeAsync(subject, key, hash, cancellationToken)
+            ?? throw new InvalidOperationException("No quedó el desafío de step-up.");
     }
 
     /// <summary>
@@ -709,7 +731,7 @@ public sealed class TransferService
             OccurredAt: occurredAt);
     }
 
-    private TransferOutcome Rejected(int status, string type, string title, string correlationId, string outcome, bool stepUp = false)
+    private TransferOutcome Rejected(int status, string type, string title, string correlationId, string outcome, bool stepUp = false, Guid? stepUpId = null)
     {
         if (!stepUp && status != StatusCodes.Status409Conflict)
         {
@@ -721,7 +743,7 @@ public sealed class TransferService
         }
 
         var body = JsonSerializer.Serialize(new ProblemBody(type, title, status, correlationId), Json);
-        return new TransferOutcome(status, TransferOutcome.Problem, body, Replayed: false, stepUp);
+        return new TransferOutcome(status, TransferOutcome.Problem, body, Replayed: false, stepUp, stepUpId);
     }
 
     private sealed record ProblemBody(string Type, string Title, int Status, string CorrelationId);

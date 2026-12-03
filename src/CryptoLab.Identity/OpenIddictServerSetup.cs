@@ -1,4 +1,5 @@
 // OpenIddict en el servidor de identidad: endpoints, cliente de la web y vidas de los tokens (T05).
+// Copia step_up_id al access token cuando la autorización lo trajo (T18b).
 using System.Collections.Immutable;
 using System.Security.Claims;
 using CryptoLab.Common;
@@ -209,6 +210,13 @@ public static class OpenIddictServerSetup
         {
             claim.SetDestinations(Destinations.AccessToken, Destinations.IdentityToken);
         }
+
+        foreach (var claim in identity.FindAll(StepUpBinding.ParameterName))
+        {
+            // Solo el access token: lo comprueba la API. El ID token no lleva el id de la
+            // operación (oidc-client-registration.md §6). Sin destino, OpenIddict no lo copia.
+            claim.SetDestinations(Destinations.AccessToken);
+        }
     }
 
     /// <summary>Arma el principal que firma el código y, en el canje, los tokens.</summary>
@@ -247,6 +255,15 @@ public static class OpenIddictServerSetup
             // Un solo valor queda como string en el access token. En el ID token, OpenIddict
             // 7.10.0 lo normaliza a un arreglo JSON (ValidateClaimGroup, comprobación 2 de la POC).
             identity.SetClaims(Claims.AuthenticationMethodReference, amr.ToImmutableArray());
+        }
+
+        var stepUpId = source.FindFirst(StepUpBinding.ParameterName)?.Value;
+        if (StepUpBinding.TryParse(stepUpId, out var parsedStepUpId))
+        {
+            // El canje y el refresh rearman el access token desde el principal guardado.
+            // Si aquí se perdiera, una renovación dentro de los 2 minutos ya no traería
+            // el id del desafío que pidió la reautenticación (T18b).
+            identity.SetClaim(StepUpBinding.ParameterName, StepUpBinding.Format(parsedStepUpId));
         }
 
         identity.SetScopes(scopes);

@@ -163,11 +163,13 @@ public class WebTransferTests
         Assert.Equal(HttpStatusCode.Redirect, confirm.StatusCode);
         Assert.Contains("prompt=login", authorize, StringComparison.Ordinal);
         Assert.Contains("max_age=0", authorize, StringComparison.Ordinal);
+        Assert.Contains("step_up_id=" + FakeBank.ChallengeId.ToString("D"), authorize, StringComparison.Ordinal);
         var callback = await FollowAuthorizeAsync(client, confirm);
         Assert.Contains("/transfers/continue", callback.Headers.Location?.ToString(), StringComparison.Ordinal);
         // Lo que el autorizador recibió, no solo el Location que armó la web.
         Assert.Contains("prompt=login", authority.LastAuthorizeQuery, StringComparison.Ordinal);
         Assert.Contains("max_age=0", authority.LastAuthorizeQuery, StringComparison.Ordinal);
+        Assert.Contains("step_up_id=" + FakeBank.ChallengeId.ToString("D"), authority.LastAuthorizeQuery, StringComparison.Ordinal);
 
         var resume = await client.GetAsync(new Uri(host.BaseUri, callback.Headers.Location!));
         var html = await resume.Content.ReadAsStringAsync();
@@ -195,6 +197,32 @@ public class WebTransferTests
             new FormUrlEncodedContent(replay));
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Equal(2, bank.Transfers.Count);
+    }
+
+    [Fact]
+    public async Task StepUp_WithoutChallengeId_DoesNotStartReauthentication()
+    {
+        // T18b: el 401 no trae el id del desafío. La web no pide reautenticación.
+        // Un prompt=login sin step_up_id dejaría un token que no está ligado a esta operación.
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        await using var authority = await FakeAuthority.StartAsync();
+        await using var bank = await FakeBank.StartAsync();
+        bank.StepUpOnce = true;
+        bank.OmitStepUpId = true;
+        await using var host = await WebLab.StartAsync(clock, authority, bank.BaseAddress);
+        host.UseTestCallback();
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 3600);
+        var preview = await PreviewThirdPartyAsync(client, host, bank);
+
+        var confirm = await client.PostAsync(
+            new Uri(host.BaseUri, "/transfers"),
+            new FormUrlEncodedContent(preview.Fields));
+
+        Assert.Equal(HttpStatusCode.Redirect, confirm.StatusCode);
+        Assert.Contains("/transfers/done", confirm.Headers.Location?.ToString(), StringComparison.Ordinal);
+        Assert.Null(authority.LastAuthorizeQuery);
+        Assert.Single(bank.Transfers);
     }
 
     [Fact]
@@ -447,6 +475,12 @@ internal sealed class FakeBank : IAsyncDisposable
 
     public bool StepUpOnce { get; set; }
 
+    /// <summary>Si es <c>true</c>, el 401 de step-up no trae <c>step_up_id</c>.</summary>
+    public bool OmitStepUpId { get; set; }
+
+    /// <summary>Id que el 401 de esta API falsa devuelve, el mismo que la web tiene que reenviar.</summary>
+    public static readonly Guid ChallengeId = Guid.Parse("cccccccc-cccc-4ccc-8ccc-ccccccccccc1");
+
     public int Lookups { get; private set; }
 
     public List<RecordedTransfer> Transfers { get; } = [];
@@ -511,8 +545,13 @@ internal sealed class FakeBank : IAsyncDisposable
             bank.Transfers.Add(new RecordedTransfer(key, bearer, body));
             if (bank.StepUpOnce && bank.Transfers.Count == 1)
             {
-                request.HttpContext.Response.Headers.WWWAuthenticate =
-                    "Bearer error=\"insufficient_user_authentication\", error_description=\"Confirma tu identidad para esta transferencia.\", max_age=0";
+                var header = "Bearer error=\"insufficient_user_authentication\", error_description=\"Confirma tu identidad para esta transferencia.\", max_age=0";
+                if (!bank.OmitStepUpId)
+                {
+                    header += ", step_up_id=\"" + ChallengeId.ToString("D") + "\"";
+                }
+
+                request.HttpContext.Response.Headers.WWWAuthenticate = header;
                 return Results.Json(
                     new
                     {

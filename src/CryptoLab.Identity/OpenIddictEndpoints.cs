@@ -1,4 +1,5 @@
 // Endpoints de OpenIddict: autorización con prompt=login estricto, canje, cierre y revocación (T05).
+// El step-up copia step_up_id al access token y la marca de prompt=login queda ligada a ese id (T18b).
 // El cierre de sesión queda en la auditoría con la causa end_session (T11, RS-38).
 using System.Globalization;
 using System.Security.Claims;
@@ -78,13 +79,23 @@ public static class OpenIddictEndpoints
             return Results.Challenge(authenticationSchemes: [IdentityConstants.ApplicationScheme]);
         }
 
+        var claims = new List<System.Security.Claims.Claim>
+        {
+            new(Claims.Subject, await users.GetUserIdAsync(user)),
+            new(Claims.AuthenticationTime, authTime!.Value.ToString(CultureInfo.InvariantCulture)),
+        };
+        claims.AddRange(httpContext.User.FindAll(CryptoLabSignInManager.AmrClaim));
+        // Solo con prompt=login o max_age. Un authorize normal que traiga step_up_id
+        // pegaría el id a un auth_time que no es la reautenticación (H1, T18b).
+        // StepUpId ya exige un UUID canónico: otro valor no entra al token.
+        if (needsFresh && ReauthenticationMark.StepUpId(request) is { } stepUpId)
+        {
+            claims.Add(new System.Security.Claims.Claim(StepUpBinding.ParameterName, stepUpId));
+        }
+
         var source = new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new System.Security.Claims.Claim(Claims.Subject, await users.GetUserIdAsync(user)),
-            new System.Security.Claims.Claim(Claims.AuthenticationTime, authTime!.Value.ToString(CultureInfo.InvariantCulture)),
-            .. httpContext.User.FindAll(CryptoLabSignInManager.AmrClaim),
-        ],
-        authenticationType: IdentityConstants.ApplicationScheme));
+            claims,
+            authenticationType: IdentityConstants.ApplicationScheme));
 
         var principal = await OpenIddictServerSetup.CreatePrincipalAsync(source, request.GetScopes(), scopes);
         return Results.SignIn(principal, authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -213,17 +224,42 @@ internal static class ReauthenticationMark
 
     /// <summary>
     /// Hash de lo que identifica la petición de autorización. Una marca de otra petición,
-    /// o una filtrada del historial con otro <c>code_challenge</c>, no coincide.
+    /// o una filtrada del historial con otro <c>code_challenge</c> o otro <c>step_up_id</c>,
+    /// no coincide. El id va en el hash para que cambiarlo después del inicio no reutilice
+    /// esa autenticación: el access token llevaría el desafío que eligió quien alteró la URL (T18b).
     /// </summary>
     internal static string Binding(OpenIddictRequest request) =>
-        Binding(request.ClientId, request.RedirectUri, request.CodeChallenge, request.State, request.Nonce);
+        Binding(
+            request.ClientId,
+            request.RedirectUri,
+            request.CodeChallenge,
+            request.State,
+            request.Nonce,
+            StepUpId(request));
+
+    /// <summary>
+    /// <c>step_up_id</c> canónico de la petición, o null si no vino o no es un UUID.
+    /// El mismo valor entra en la marca y en el claim.
+    /// </summary>
+    internal static string? StepUpId(OpenIddictRequest request)
+    {
+        if (!request.TryGetParameter(StepUpBinding.ParameterName, out var parameter))
+        {
+            return null;
+        }
+
+        return StepUpBinding.TryParse(parameter.ToString(), out var id)
+            ? StepUpBinding.Format(id)
+            : null;
+    }
 
     internal static string Binding(
         string? clientId,
         string? redirectUri,
         string? codeChallenge,
         string? state,
-        string? nonce)
+        string? nonce,
+        string? stepUpId = null)
     {
         var material = string.Join(
             '\u001f',
@@ -231,7 +267,8 @@ internal static class ReauthenticationMark
             redirectUri ?? "",
             codeChallenge ?? "",
             state ?? "",
-            nonce ?? "");
+            nonce ?? "",
+            stepUpId ?? "");
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
     }
 

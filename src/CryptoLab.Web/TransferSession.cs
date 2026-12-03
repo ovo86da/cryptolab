@@ -50,6 +50,12 @@ public static class TransferSession
     public const string StepUpItem = "cryptolab.step_up";
 
     /// <summary>
+    /// Id del desafío, en las propiedades del challenge. Pasa a <c>step_up_id</c> de
+    /// <c>/connect/authorize</c> y no se queda en el ticket (T18b).
+    /// </summary>
+    public const string StepUpIdItem = "cryptolab.step_up_id";
+
+    /// <summary>
     /// Marca de un solo uso, en el ticket, para el POST automático de <c>/transfers/continue</c>.
     /// La pone el callback de step-up y se consume al enviar.
     /// </summary>
@@ -117,9 +123,11 @@ public static class TransferSession
             return;
         }
 
-        // No se deja el flag del challenge en la sesión. El permiso de enviar es la
-        // marca de un solo uso, y se quita al mandar la petición (RF-27).
+        // No se deja el flag del challenge ni el id en la sesión. El permiso de enviar
+        // es la marca de un solo uso, y se quita al mandar la petición (RF-27). El id
+        // ya viajó al access token; guardarlo aquí no demuestra la reautenticación (RS-14).
         context.Properties.Items.Remove(StepUpItem);
+        context.Properties.Items.Remove(StepUpIdItem);
         context.Properties.Items[ResumeItem] = "1";
     }
 

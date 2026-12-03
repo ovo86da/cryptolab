@@ -1,8 +1,9 @@
-// Endpoints, cliente y tokens de OpenIddict (T05).
+// Endpoints, cliente y tokens de OpenIddict (T05). step_up_id entra al access token (T18b).
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CryptoLab.Common;
 using CryptoLab.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
@@ -114,6 +115,92 @@ public class OpenIddictTokenTests
         Assert.Equal(freshAuthTime, Payload(tokens.AccessToken).GetProperty("auth_time").GetInt64());
         Assert.Equal(freshAuthTime, Payload(tokens.IdToken).GetProperty("auth_time").GetInt64());
         Assert.NotEqual(previous, freshAuthTime.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.False(Payload(tokens.AccessToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+    }
+
+    [Fact]
+    public async Task Authorize_WithStepUpId_CopiesItToTheAccessTokenOnly()
+    {
+        // T18b: la web manda step_up_id en /connect/authorize. El access token lo trae
+        // como claim y el ID token no. Un inicio sin ese parámetro no lo inventa.
+        // El refresh lo conserva: si no, una renovación dentro de los 2 minutos ya no
+        // serviría para el desafío que pidió la reautenticación (RS-18).
+        var stepUpId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+        clock.Advance(TimeSpan.FromMinutes(10));
+
+        var verifier = Pkce.Verifier();
+        var challenge = await client.GetAsync(AuthorizeUri(host, Pkce.Challenge(verifier), "login", "0", stepUpId: stepUpId));
+        AssertShowsLogin(challenge);
+        await client.SignInAgainAsync(host.BaseUri);
+        var back = await client.GetAsync(new Uri(host.BaseUri, LoginReturnUrl(host, challenge)));
+        var location = back.Headers.Location?.ToString() ?? "";
+        Assert.True(back.StatusCode == HttpStatusCode.Found, location);
+        var code = QueryHelpers.ParseQuery(back.Headers.Location!.Query)["code"].ToString();
+        var tokens = await ExchangeAsync(host, client, code, verifier);
+
+        Assert.Equal(stepUpId, Payload(tokens.AccessToken).GetProperty(StepUpBinding.ParameterName).GetString());
+        Assert.False(Payload(tokens.IdToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+
+        var refreshed = await RefreshAsync(host, client, tokens.RefreshToken);
+        var refreshedBody = await refreshed.Content.ReadAsStringAsync();
+        Assert.True(refreshed.StatusCode == HttpStatusCode.OK, refreshedBody);
+        var refreshedAccess = JsonDocument.Parse(refreshedBody).RootElement.GetProperty("access_token").GetString()!;
+        Assert.Equal(stepUpId, Payload(refreshedAccess).GetProperty(StepUpBinding.ParameterName).GetString());
+
+        var plain = await IssueTokensAsync(host, client);
+        Assert.False(Payload(plain.AccessToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+    }
+
+    [Fact]
+    public async Task Authorize_NormalSignInWithStepUpId_OmitsTheClaim()
+    {
+        // H1 de T18b: la sesión ya existe y /connect/authorize no pide prompt=login ni
+        // max_age. Aunque la URL traiga step_up_id, el access token no lleva el claim.
+        // Si lo llevara, un auth_time que no es una reautenticación quedaría ligado a un desafío.
+        var stepUpId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+
+        var verifier = Pkce.Verifier();
+        var authorize = await client.GetAsync(
+            AuthorizeUri(host, Pkce.Challenge(verifier), prompt: null, maxAge: null, stepUpId: stepUpId));
+        var location = authorize.Headers.Location?.ToString() ?? "";
+        Assert.True(authorize.StatusCode == HttpStatusCode.Found, location);
+        Assert.Contains("code=", location, StringComparison.Ordinal);
+        var code = QueryHelpers.ParseQuery(authorize.Headers.Location!.Query)["code"].ToString();
+        var tokens = await ExchangeAsync(host, client, code, verifier);
+
+        Assert.False(Payload(tokens.AccessToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+        Assert.False(Payload(tokens.IdToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+    }
+
+    [Fact]
+    public async Task Authorize_StepUpIdChangedAfterSignIn_ShowsLoginAndDoesNotIssueCode()
+    {
+        // T18b: ana se reautenticó para un desafío. Cambiar step_up_id por el de otro,
+        // en la vuelta a /connect/authorize, no emite el código. La marca de prompt=login
+        // queda ligada a ese id. Si no, el access token llevaría el id que el atacante
+        // eligió después del inicio (RS-18).
+        var original = "11111111-1111-4111-8111-111111111111";
+        var swapped = "22222222-2222-4222-8222-222222222222";
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+        clock.Advance(TimeSpan.FromMinutes(10));
+
+        var challenge = await client.GetAsync(AuthorizeUri(host, Pkce.Challenge(Pkce.Verifier()), "login", "0", stepUpId: original));
+        AssertShowsLogin(challenge);
+        await client.SignInAgainAsync(host.BaseUri);
+        var changed = SwapStepUpId(LoginReturnUrl(host, challenge), swapped);
+        var response = await client.GetAsync(new Uri(host.BaseUri, changed));
+        AssertShowsLogin(response);
     }
 
     [Fact]
@@ -379,6 +466,16 @@ public class OpenIddictTokenTests
         return new Uri(host.BaseUri, path + QueryString.Create(pairs.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value))));
     }
 
+    private static string SwapStepUpId(string returnUrl, string stepUpId)
+    {
+        var queryIndex = returnUrl.IndexOf('?', StringComparison.Ordinal);
+        var path = queryIndex < 0 ? returnUrl : returnUrl[..queryIndex];
+        var pairs = QueryHelpers.ParseQuery(queryIndex < 0 ? "" : returnUrl[queryIndex..])
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.Ordinal);
+        pairs[StepUpBinding.ParameterName] = stepUpId;
+        return path + QueryString.Create(pairs.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value)));
+    }
+
     private static async Task<IssuedTokens> IssueTokensAsync(SessionHost host, SessionClient client)
     {
         var verifier = Pkce.Verifier();
@@ -427,7 +524,8 @@ public class OpenIddictTokenTests
         string challenge,
         string? prompt,
         string? maxAge,
-        string method = "S256")
+        string method = "S256",
+        string? stepUpId = null)
     {
         var query = new Dictionary<string, string?>
         {
@@ -447,6 +545,11 @@ public class OpenIddictTokenTests
         if (maxAge is not null)
         {
             query["max_age"] = maxAge;
+        }
+
+        if (stepUpId is not null)
+        {
+            query[StepUpBinding.ParameterName] = stepUpId;
         }
 
         return new Uri(QueryHelpers.AddQueryString(new Uri(host.BaseUri, "/connect/authorize").AbsoluteUri, query));

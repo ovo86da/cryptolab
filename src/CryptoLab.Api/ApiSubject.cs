@@ -1,6 +1,7 @@
-// Lee el sujeto y el auth_time del access token (RS-25, RS-14). Lo usan las cuentas y las transferencias.
+// Lee el sujeto, el auth_time y el step_up_id del access token (RS-25, RS-14, T18b).
 using System.Globalization;
 using System.Security.Claims;
+using CryptoLab.Common;
 
 namespace CryptoLab.Api;
 
@@ -35,5 +36,20 @@ public static class ApiSubject
         return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unix)
             ? unix
             : null;
+    }
+
+    /// <summary>
+    /// Lee <c>step_up_id</c> del access token. Devuelve null si falta o no es el UUID canónico.
+    /// </summary>
+    /// <remarks>
+    /// Lo pone el servidor de identidad, no la web. Sin este claim, un <c>auth_time</c>
+    /// reciente de otra operación desbloquearía un desafío anterior (T18b, RS-18).
+    /// </remarks>
+    public static Guid? ReadStepUpId(ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        var value = principal.FindFirst(StepUpBinding.ParameterName)?.Value;
+        return StepUpBinding.TryParse(value, out var id) ? id : null;
     }
 }

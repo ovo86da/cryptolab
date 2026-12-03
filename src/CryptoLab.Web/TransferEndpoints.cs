@@ -1,6 +1,7 @@
 // Confirmación y alta de transferencias en la BFF (T18). El POST lleva antiforgery:
 // el circuito de Blazor no comprueba el origen de la conexión (RS-53).
 using System.Globalization;
+using CryptoLab.Common;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -223,11 +224,20 @@ public static class TransferEndpoints
                 return await DoneAsync(http, new TransferReceipt(false, "No se pudo confirmar la identidad para esta transferencia."));
             }
 
+            if (!StepUpBinding.TryReadChallengeId(result.Authenticate, out var stepUpId))
+            {
+                // Sin el id, prompt=login emitiría un token que no está ligado a esta
+                // operación. No se pide la reautenticación (T18b).
+                logger.LogInformation("El 401 de step-up no traía el id del desafío.");
+                return await DoneAsync(http, new TransferReceipt(false, "No se pudo confirmar la identidad para esta transferencia."));
+            }
+
             // prompt=login y max_age=0: el inicio de esta ventana no autoriza el monto (RS-14).
-            // El id del desafío lo añade T18b; el 401 de T15 no lo trae.
+            // El id va en la petición de autorización para que el access token lo repita (T18b).
             logger.LogInformation("La transferencia quedó a la espera de reautenticación.");
             var properties = new AuthenticationProperties { RedirectUri = "/transfers/continue" };
             properties.Items[TransferSession.StepUpItem] = "1";
+            properties.Items[TransferSession.StepUpIdItem] = StepUpBinding.Format(stepUpId);
             return Results.Challenge(properties, [OpenIdConnectDefaults.AuthenticationScheme]);
         }
 

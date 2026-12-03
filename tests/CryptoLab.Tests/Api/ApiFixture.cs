@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using CryptoLab.Api;
 using CryptoLab.Api.Data;
+using CryptoLab.Common;
 using CryptoLab.Tests.Hosting;
 using CryptoLab.Tests.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -213,19 +214,19 @@ internal sealed class ApiFixture : IAsyncDisposable
         return database.Movements.Single(movement => movement.Id == movementId);
     }
 
-    public HttpClient Client(string subject, long? authTimeUnixSeconds = null)
+    public HttpClient Client(string subject, long? authTimeUnixSeconds = null, Guid? stepUpId = null)
     {
         var client = ClientWithoutToken();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            Token(subject, ApiAuthentication.AccessTokenType, authTimeUnixSeconds));
+            Token(subject, ApiAuthentication.AccessTokenType, authTimeUnixSeconds, stepUpId));
         return client;
     }
 
     public HttpClient ClientWithoutToken() => new() { BaseAddress = new Uri(App.Urls.First()) };
 
-    public string Token(string subject, string tokenType, long? authTimeUnixSeconds = null) =>
-        handler.CreateToken(Descriptor(subject, tokenType, authTimeUnixSeconds));
+    public string Token(string subject, string tokenType, long? authTimeUnixSeconds = null, Guid? stepUpId = null) =>
+        handler.CreateToken(Descriptor(subject, tokenType, authTimeUnixSeconds, stepUpId));
 
     public string InvalidToken(string kind, string subject) => kind switch
     {
@@ -264,7 +265,7 @@ internal sealed class ApiFixture : IAsyncDisposable
         }
     }
 
-    private SecurityTokenDescriptor Descriptor(string subject, string tokenType, long? authTimeUnixSeconds = null)
+    private SecurityTokenDescriptor Descriptor(string subject, string tokenType, long? authTimeUnixSeconds = null, Guid? stepUpId = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -275,6 +276,11 @@ internal sealed class ApiFixture : IAsyncDisposable
         {
             // El mismo claim entero que OpenIddict pone en el access token (POC 0001).
             claims["auth_time"] = authTime;
+        }
+
+        if (stepUpId is Guid id)
+        {
+            claims[StepUpBinding.ParameterName] = StepUpBinding.Format(id);
         }
 
         return new SecurityTokenDescriptor
