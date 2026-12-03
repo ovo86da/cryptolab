@@ -156,6 +156,31 @@ public class OpenIddictTokenTests
     }
 
     [Fact]
+    public async Task Authorize_NormalSignInWithStepUpId_OmitsTheClaim()
+    {
+        // H1 de T18b: la sesión ya existe y /connect/authorize no pide prompt=login ni
+        // max_age. Aunque la URL traiga step_up_id, el access token no lleva el claim.
+        // Si lo llevara, un auth_time que no es una reautenticación quedaría ligado a un desafío.
+        var stepUpId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+
+        var verifier = Pkce.Verifier();
+        var authorize = await client.GetAsync(
+            AuthorizeUri(host, Pkce.Challenge(verifier), prompt: null, maxAge: null, stepUpId: stepUpId));
+        var location = authorize.Headers.Location?.ToString() ?? "";
+        Assert.True(authorize.StatusCode == HttpStatusCode.Found, location);
+        Assert.Contains("code=", location, StringComparison.Ordinal);
+        var code = QueryHelpers.ParseQuery(authorize.Headers.Location!.Query)["code"].ToString();
+        var tokens = await ExchangeAsync(host, client, code, verifier);
+
+        Assert.False(Payload(tokens.AccessToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+        Assert.False(Payload(tokens.IdToken).TryGetProperty(StepUpBinding.ParameterName, out _));
+    }
+
+    [Fact]
     public async Task Authorize_StepUpIdChangedAfterSignIn_ShowsLoginAndDoesNotIssueCode()
     {
         // T18b: ana se reautenticó para un desafío. Cambiar step_up_id por el de otro,

@@ -85,10 +85,10 @@ public static class OpenIddictEndpoints
             new(Claims.AuthenticationTime, authTime!.Value.ToString(CultureInfo.InvariantCulture)),
         };
         claims.AddRange(httpContext.User.FindAll(CryptoLabSignInManager.AmrClaim));
-        // Solo un UUID canónico. Otro valor no entra al token: la API no lo aceptaría
-        // y un texto arbitrario no debe quedar como claim (T18b).
-        var stepUpId = ReauthenticationMark.StepUpId(request);
-        if (stepUpId is not null)
+        // Solo con prompt=login o max_age. Un authorize normal que traiga step_up_id
+        // pegaría el id a un auth_time que no es la reautenticación (H1, T18b).
+        // StepUpId ya exige un UUID canónico: otro valor no entra al token.
+        if (needsFresh && ReauthenticationMark.StepUpId(request) is { } stepUpId)
         {
             claims.Add(new System.Security.Claims.Claim(StepUpBinding.ParameterName, stepUpId));
         }

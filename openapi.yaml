@@ -132,7 +132,9 @@ paths:
         1. guarda un *desafío de step-up* ligado al usuario, a la `Idempotency-Key` y al hash de
            (origen, destino, monto), con la hora del desafío;
         2. responde `401` con
-           `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=0`.
+           `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=0, step_up_id="<uuid>"`.
+           `step_up_id` es el id al azar de este desafío. La web lo envía al pedir la
+           reautenticación y el access token nuevo tiene que repetirlo.
 
         La web pide entonces un inicio de sesión nuevo con `prompt=login` y `max_age=0`,
         comprueba que el `sub` del ID token nuevo es el de la sesión (US-19 ❌10) y repite la
@@ -142,6 +144,7 @@ paths:
         - el `sub` del token es el dueño de la cuenta de origen;
         - el claim `auth_time` del token es posterior a la hora del desafío y tiene menos de
           2 minutos;
+        - el claim `step_up_id` del access token es el id devuelto en el `401` de este desafío;
         - existe un desafío pendiente con la misma clave y el mismo hash (si cambió el destino o
           el monto, no hay desafío que coincida y responde otra vez `401`: *dynamic linking*);
         - esa reautenticación (`sub` + `auth_time`) no se usó antes. Se marca como consumida en
@@ -187,12 +190,18 @@ paths:
         '401':
           description: |
             Token inválido, o hace falta reautenticarse para esta operación. En el segundo caso
-            lleva `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=0`
-            y el problema `step-up-required`.
+            lleva `WWW-Authenticate` con `error="insufficient_user_authentication"`, `max_age=0`
+            y `step_up_id`, y el problema `step-up-required`.
           headers:
             WWW-Authenticate:
+              description: |
+                En el step-up, el desafío de RFC 9470 más `step_up_id`: el UUID al azar del
+                desafío guardado para esta clave y este hash. La web lo envía como parámetro
+                `step_up_id` de `/connect/authorize`. El access token de esa reautenticación
+                tiene que traer el mismo valor; si no, la API vuelve a responder 401.
+                Un 401 de token inválido no incluye `step_up_id`.
               schema: { type: string }
-              example: Bearer error="insufficient_user_authentication", error_description="Confirma tu identidad para esta transferencia.", max_age=0
+              example: Bearer error="insufficient_user_authentication", error_description="Confirma tu identidad para esta transferencia.", max_age=0, step_up_id="6f1e8c0a-2b4d-4e7a-9c1f-0a1b2c3d4e5f"
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
