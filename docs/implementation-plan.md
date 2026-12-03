@@ -8,7 +8,7 @@
 
 - Las tareas van en el orden en que se hacen. Cada una es lo bastante acotada para delegarla a un agente, en su propia rama local, con revisión humana y merge local a `main` (plan maestro §7). Todo corre en local y el repositorio solo guarda el código.
 - **Leer:** lo mínimo que la tarea necesita de contexto: ids de requisitos y casos ❌, operaciones de `openapi.yaml` y secciones de [`oidc-client-registration.md`](oidc-client-registration.md). Además, toda tarea sigue las "Reglas para el código" de la bitácora. El threat model y los casos de abuso no se leen en la implementación: son para la revisión de seguridad.
-- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20, incluida T18b); las Si da el tiempo (T21 a T26) van después.
+- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20, incluidas T18b, T18c y T18d); las Si da el tiempo (T21 a T26) van después.
 - **Casos ❌:** los casos negativos de las historias que la tarea debe convertir en pruebas (regla 7 del código). Una tarea no está terminada hasta que sus casos ❌ pasan. Los casos marcados *(Si)* son Si da el tiempo dentro de una tarea Imprescindible.
 - **Por verificar:** lo que no se pudo comprobar en el diseño. La tarea lo comprueba primero; si el resultado contradice un requisito, se detiene y se consulta al instructor.
 - **Dependencias:** solo las aprobadas (bitácora, POC 0001, RS-58). Ninguna tarea agrega una dependencia sin aprobación.
@@ -245,6 +245,28 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RS-14, RS-18; `oidc-client-registration.md` §6.
 - **Qué hace:** cada desafío de step-up lleva un id al azar, que la API devuelve en el `401`. La web lo envía al pedir la reautenticación, como parámetro `step_up_id` de la petición de autorización. El servidor de identidad lo pone como claim `step_up_id` en el access token. La API acepta la reautenticación solo para el desafío con ese id, además del `auth_time` posterior al desafío y de menos de 2 minutos que ya exige T15.
 - **Casos ❌:** un desafío creado antes, para otra operación, no se desbloquea con la reautenticación de una operación distinta.
+
+### T18c · Navegación y flujo
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** T18b
+- **Requisitos:** ninguno nuevo. RS-53 sigue vigente: toda acción que cambia estado va en un formulario con antiforgery.
+- **Leer:** RS-53; las páginas actuales de la web y del servidor de identidad (login, TOTP, reautenticación y passkeys).
+- **Qué hace:**
+  - Web sin sesión: portada con el nombre del laboratorio, una frase de qué es y dos botones, "Iniciar sesión" y "Crear cuenta". Ningún otro menú.
+  - Servidor de identidad: en el login, "Entrar con passkey" como opción principal, arriba; debajo, correo y contraseña, y el enlace a "Crear cuenta". TOTP, reautenticación y gestión de passkeys con la misma estructura.
+  - Web con sesión: menú lateral fijo (Mis cuentas, Transferir, Movimientos, Seguridad, que lleva a las passkeys y a las sesiones del servidor de identidad) y, arriba, el nombre del usuario y "Cerrar sesión". El inicio muestra tarjetas de cuentas y saldos, y accesos rápidos a Transferir y Movimientos.
+  - Solo en el perfil Demo: una franja discreta con el componente actual ("Banco · 7102" o "Servidor de identidad · 7101").
+- **Casos ❌:** ninguno.
+- **Notas:** sin dependencias nuevas ni CDN; Bootstrap es el que ya está en el repositorio. Toda acción que cambia estado sigue como formulario con antiforgery, no por el circuito interactivo de Blazor. Las cabeceras de seguridad no cambian. Todas las pruebas E2E siguen pasando: si hace falta, se ajustan solo locators, nunca aserciones.
+
+### T18d · Diseño visual
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** T18c
+- **Requisitos:** ninguno nuevo.
+- **Leer:** T18c; RS-53.
+- **Qué hace:** una hoja de estilos de CryptoLab (colores, tipografía del sistema, espaciados) usada por la web y por el servidor de identidad. Formularios, botones y mensajes de error y de éxito consistentes; montos alineados; legible en una pantalla proyectada (letra grande, buen contraste).
+- **Casos ❌:** ninguno.
+- **Notas:** las mismas de T18c. Sin dependencias nuevas ni CDN; Bootstrap es el que ya está en el repositorio. Toda acción que cambia estado sigue como formulario con antiforgery, no por el circuito interactivo. Las cabeceras de seguridad no cambian. Todas las pruebas E2E siguen pasando: si hace falta, se ajustan solo locators, nunca aserciones.
 
 ## Fase 5 · Demostración y pruebas transversales
 
