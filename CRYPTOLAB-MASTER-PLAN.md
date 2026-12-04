@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
-**Versión:** 0.6 · 30 de noviembre de 2026  
-**Estado:** requisitos 1.3 aprobados. Arquitectura en los ADR 0001 y 0002; la POC 0001 cumplió su condición. Threat model, contratos y plan de tareas aprobados (pasos 4 y 5, etiqueta `stage-02-design`). Siguiente: configurar los agentes (paso 6).
+**Versión:** 0.7 · 3 de diciembre de 2026  
+**Estado:** pasos 1 a 7 hechos (etiqueta `stage-04-scaffolding`); paso 8, implementación, en curso. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -9,13 +9,14 @@ Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por
 ## 2. Entregables y metodología acordada
 - Presentación HTML interactiva, autocontenida y disponible offline; teoría principal, ampliaciones desplegables y ejemplos.
 - CryptoLab: aplicación terminada, compilada, probada y revisada antes de clase. Los estudiantes reciben el repositorio completo, con etiquetas por etapa; sin secretos ni soluciones del examen.
+- Mini app de passkeys: se genera en vivo en clase con unos pocos prompts (ver §5). Repositorio aparte, con punto de partida preparado, prompts en orden y etiquetas de respaldo.
 - Documentación, configuraciones, prompts, scripts, pruebas y evidencias reales reutilizables.
 - Guía del instructor: instalación, comandos, demostraciones, resultados esperados y alternativas ante fallos.
 - Examen de selección múltiple de 25 minutos, con 20 preguntas, y solucionario separado.
 
 Trabajar teoría y proyecto en paralelo: discutir concepto → aprobar decisión → producir archivos → delegar tarea acotada → comprobar resultados → actualizar presentación.
 
-La práctica es una demostración del instructor de cómo se construye la aplicación con IA. No hay retos ni misiones para los estudiantes. No depender de generación de código en vivo: en vivo solo se ejecuta una tarea pequeña, con la etiqueta correspondiente como respaldo.
+La práctica es una demostración del instructor de cómo se construye la aplicación con IA. No hay retos ni misiones para los estudiantes. Generar código en vivo es un requisito del curso: se cumple con la mini app de passkeys (§5). CryptoLab llega terminada y se recorre por etapas. Lo que se genera en vivo se ensaya antes y su resultado queda en una etiqueta de respaldo.
 
 Usar tags de recuperación (propuesta: stage-00-initial, stage-01-requirements, stage-02-design, stage-03-agent-setup, stage-04-scaffolding, stage-05-implementation, stage-06-testing, stage-07-security, v1.0.0). Verificar cada tag antes de clase.
 
@@ -35,6 +36,8 @@ El código debe estar bien comentado y explicar las cosas: el porqué y no el qu
 | 2 | Proyecto práctico | 50 |
 | 2 | Validación y seguridad | 20 |
 | 2 | Evaluación | 25 |
+
+El bloque del proyecto práctico abre con la mini app de passkeys generada en vivo (unos 15 minutos, a medir en el ensayo; ver §5) y sigue con el recorrido de CryptoLab.
 
 Reservar aproximadamente 10 minutos del bloque IA para modelos locales/híbridos; integrar MCP y hooks en el resto del bloque y la práctica. Priorizar conceptos y demostraciones preparadas; detalles ampliados como material de consulta. Las diapositivas que no alcancen a verse en clase quedan en la presentación como material de consulta.
 
@@ -57,6 +60,14 @@ Explicar hash, KDF, cifrado simétrico/asimétrico, firmas, TLS y gestión de cl
 | Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La POC usa el .NET 10 instalado en la Mac; si la demostración corre en un devcontainer (validando también Cursor) o con el SDK instalado se decide después de la POC. Mailpit corre siempre en Docker |
 | Entorno de los estudiantes | Devcontainer recomendado, que funciona igual en los tres sistemas; README con instalación nativa para Windows, macOS y Linux, sin verificar en cada sistema |
 | CI | Sin CI en el laboratorio: todo corre en local y el repositorio solo guarda el código. La CI se explica en la teoría |
+
+**Mini app de passkeys (generación en vivo).** Se genera en clase con tres prompts mientras el instructor explica. Muestra que con IA una app así sale en minutos; CryptoLab muestra lo que le falta para un banco.
+- Funciones: un usuario por defecto que entra con usuario y contraseña (sin TOTP); registrar una passkey después de entrar; iniciar sesión con la passkey sin escribir el usuario (credencial descubrible).
+- Stack: Node, Express, express-session y SimpleWebAuthn (servidor y navegador). Contraseña con scrypt de `node:crypto`. Datos en `data/users.json`, sin base de datos: se abre en clase para mostrar que el servidor solo guarda la clave pública. El challenge vive en la sesión, en memoria.
+- Formato visual con el skill `frontend-design` de Anthropic, que se lee en clase antes de copiarlo a `.claude/skills/`: un skill es texto que el agente obedece y se revisa como cualquier dependencia.
+- Corre con `npm start` desde la terminal del editor, en `http://localhost:3000` (no `127.0.0.1`: el RP ID no puede ser una IP). Se ensaya con el mismo navegador de la clase y después se borran las passkeys de prueba.
+- Repositorio aparte (`passkey-demo/`), que también reciben los estudiantes, con los prompts en `prompts/`. Punto de partida en la etiqueta `demo-inicio` (dependencias fijadas e instaladas con su lockfile, un `CLAUDE.md` corto y el skill descargado sin instalar); resultado del ensayo en `demo-final`.
+- Prioridades. Imprescindible: el recorrido completo y la etiqueta de respaldo. Si da el tiempo: un prompt de revisión de seguridad que sirva de puente a CryptoLab. Solo documentado: autocompletado de passkeys y desactivar la contraseña.
 
 Evaluar mantenimiento, licencias, compatibilidad, documentación, riesgos y complejidad. Registrar versiones exactas en configuración y lockfiles cuando corresponda.
 
@@ -169,7 +180,8 @@ Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrec
 8. POC hooks y escaneo asíncrono por SHA; definir cola y reportes.
 9. POC Ollama/LM Studio y triage; seleccionar modelo y script.
 10. Implementar por tareas aprobadas, revisar y probar; devcontainer y README de instalación nativa.
-11. Revisar la presentación: ajustar el bloque 3 con la evidencia real, decidir qué diapositivas quedan como consulta, ensayar la clase y preparar el examen de 20 preguntas y su solucionario.
+11. Mini app de passkeys: punto de partida, prompts, ensayo con tiempos medidos y etiquetas `demo-inicio` y `demo-final`.
+12. Revisar la presentación: ajustar el bloque 3 con la evidencia real, decidir qué diapositivas quedan como consulta, ensayar la clase y preparar el examen de 20 preguntas y su solucionario.
 
 No se han ejecutado estas POC ni verificado herramientas en este documento. No interpretar propuestas como resultados de pruebas.
 
@@ -191,6 +203,7 @@ No se han ejecutado estas POC ni verificado herramientas en este documento. No i
 - https://www.rfc-editor.org/rfc/rfc8252.html
 
 ## Historial de cambios
+- **0.7 · 3 de diciembre de 2026:** generar código en vivo pasa a ser requisito del curso; se cumple con la mini app de passkeys (§2, §4, §5 y §13). Estado actualizado: implementación en curso (paso 8).
 - **0.6 · 30 de noviembre de 2026:** se quita la CI: todo corre en local (§5, §9, §11, §12 y §13). Estado tras el paso 5.
 - **0.5 · 30 de noviembre de 2026:** estado tras el threat model (paso 4); §8, claves efímeras de OpenIddict y de Data Protection.
 - **0.4 · 30 de noviembre de 2026:**
