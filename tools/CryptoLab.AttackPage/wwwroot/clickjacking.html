@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- Clickjacking (T19, US-18 ❌12, RS-54): la confirmación de la transferencia en un iframe
+     semitransparente, debajo de un botón señuelo. frame-ancestors 'none' y
+     X-Frame-Options: DENY hacen que el navegador no la muestre. -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Juego del día · Sitio atacante</title>
+    <link rel="stylesheet" href="/attack.css">
+</head>
+<body>
+<header class="attacker-banner">
+    <span class="attacker-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 22 20H2Z" /><path d="M12 10v4.5" /><path d="M12 17.4v.1" /></svg>SITIO ATACANTE</span>
+    <span>Material del curso CryptoLab: página de ataque para la demostración. No es el banco.</span>
+    <span class="attacker-origin" id="attacker-origin"></span>
+</header>
+<main class="attack-main">
+    <a class="back-link" href="/">← Ataques</a>
+    <h1>Clickjacking: la confirmación en un iframe</h1>
+    <section class="panel lesson" aria-label="Qué intenta y qué lo frena">
+        <p><strong>Qué intenta:</strong> cargar tu confirmación de transferencia (<code>https://localhost:7102/transfers/confirm</code>) en un iframe transparente, con el botón «Confirmar» justo debajo del señuelo, para que tu clic la envíe; bajo USD 1.000 basta un clic.</p>
+        <p><strong>Qué lo frena:</strong> la web responde con <code>Content-Security-Policy: frame-ancestors 'none'</code> y <code>X-Frame-Options: DENY</code> (RS-54), así que el navegador deja el iframe en blanco y lo anota en la consola.</p>
+    </section>
+    <p class="muted">Prepara antes una transferencia en el banco y déjala en la pantalla de confirmación.</p>
+    <div class="decoy">
+        <iframe id="bank-frame" src="https://localhost:7102/transfers/confirm" title="Confirmación del banco, enmarcada"></iframe>
+        <span class="btn decoy-bait" aria-hidden="true">¡Juega y gana!</span>
+    </div>
+</main>
+<script type="module" src="/attack.js"></script>
+</body>
+</html>
