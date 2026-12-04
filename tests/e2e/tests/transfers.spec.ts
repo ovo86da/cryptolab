@@ -1,6 +1,6 @@
 // Cuentas y transferencias en el navegador (T18).
-// US-19 ❌10 y US-20 ❌3. El E2E de US-18 ❌12 pasa a T19: hace falta
-// https://localhost:7199 para que sea el mismo sitio que la web.
+// US-19 ❌10 y US-20 ❌3. Los E2E de US-18 ❌11 y ❌12 están en attack-page.spec.ts (T19):
+// hace falta https://localhost:7199 para que sea el mismo sitio que la web.
 // El laboratorio lo levanta globalSetup (support/global-setup.ts); las pruebas comparten esa base.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
