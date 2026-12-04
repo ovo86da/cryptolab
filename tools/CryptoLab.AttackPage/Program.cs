@@ -18,7 +18,8 @@ var app = builder.Build();
 
 // Sin frame-ancestors ni antiforgery a propósito: es el sitio del atacante, no un
 // componente del banco. Ninguna lista de permitidos del banco lo incluye
-// (oidc-client-registration.md §1).
+// (oidc-client-registration.md §1). vulnerable/confirm.html depende de esto: es la
+// pantalla simulada que se deja enmarcar en la demostración de clickjacking (RS-54).
 app.UseDefaultFiles();
 app.UseStaticFiles();
 PasskeyRelayEndpoints.Map(app);

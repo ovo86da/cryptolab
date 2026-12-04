@@ -84,14 +84,19 @@ test.describe('página de ataque', () => {
     });
   });
 
-  test('clickjacking: la confirmación no se muestra en el iframe de https://localhost:7199', async ({ page }) => {
+  test('clickjacking: el señuelo confirma en un sitio sin protección y no en CryptoLab', async ({ page }) => {
     // US-18 ❌12. carla deja una transferencia de USD 50 en la confirmación y abre la
-    // página de ataque, que la carga en un iframe debajo de un señuelo. La web responde
-    // 200 (la cookie viaja: es el mismo sitio), pero con frame-ancestors 'none' y
-    // X-Frame-Options: DENY (RS-54), y el navegador no la pinta. H1 de la revisión de T18
-    // pedía que el aviso de la consola nombrara /transfers/confirm. Chromium 1255 solo
-    // nombra el origen ("Framing 'https://localhost:7102/' violates..."): la ruta se
-    // afirma en la respuesta del iframe y el origen en el aviso (decidido en T19).
+    // página de ataque, que pone el mismo señuelo sobre dos iframes invisibles.
+    //
+    // Sin protección: la pantalla simulada de la página de ataque no envía frame-ancestors
+    // ni X-Frame-Options. El navegador la pinta y el clic en el señuelo cae en su botón
+    // "Confirmar". Es el ataque funcionando, contra un sitio ficticio que no mueve dinero.
+    //
+    // CryptoLab: la web responde 200 (la cookie viaja: es el mismo sitio), pero con
+    // frame-ancestors 'none' y X-Frame-Options: DENY (RS-54), y el navegador no la pinta.
+    // H1 de la revisión de T18 pedía que el aviso de la consola nombrara /transfers/confirm.
+    // Chromium 1255 solo nombra el origen ("Framing 'https://localhost:7102/' violates..."):
+    // la ruta se afirma en la respuesta del iframe y el origen en el aviso (decidido en T19).
     await login(page, carla, new TotpClock(carla.totp));
     await reviewThirdParty(page, '50,00');
 
@@ -101,29 +106,77 @@ test.describe('página de ataque', () => {
     await cdp.send('Log.enable');
     page.on('console', (message) => browserLog.push(message.text()));
 
-    const framed = page.waitForResponse((response) =>
+    const framedBank = page.waitForResponse((response) =>
       response.url() === 'https://localhost:7102/transfers/confirm' && response.frame() !== page.mainFrame());
+    const framedFake = page.waitForResponse('https://localhost:7199/vulnerable/confirm.html');
     await page.goto('https://localhost:7199/clickjacking.html');
     await expectAttackerBanner(page);
     await expect(lesson(page, "frame-ancestors 'none'")).toBeVisible();
 
-    const response = await framed;
-    const headers = await response.allHeaders();
-    console.log(`iframe /transfers/confirm: ${response.status()}, CSP ${headers['content-security-policy']}, XFO ${headers['x-frame-options']}`);
-    expect(response.status()).toBe(200);
-    expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
-    expect(headers['x-frame-options']).toBe('DENY');
+    const unprotected = page.getByRole('region', { name: 'Contra un sitio sin protección' });
+    const bank = page.getByRole('region', { name: 'Contra CryptoLab' });
 
-    // Chromium reemplaza el documento bloqueado por su página de error: no queda la
-    // confirmación ni su botón dentro del iframe.
-    const frame = page.frames().find((candidate) => candidate.parentFrame() === page.mainFrame());
-    expect(frame).toBeDefined();
-    await expect.poll(() => frame?.url()).toBe('chrome-error://chromewebdata/');
-    await expect(page.frameLocator('#bank-frame').getByRole('button', { name: 'Confirmar' })).toHaveCount(0);
+    await test.step('los dos iframes empiezan invisibles, como en un ataque real', async () => {
+      for (const panel of [unprotected, bank]) {
+        await expect(panel.getByRole('slider', { name: 'Opacidad del iframe' })).toHaveValue('0');
+        await expect(panel.locator('iframe')).toHaveCSS('opacity', '0');
+      }
 
-    await expect.poll(() => browserLog.find((text) =>
-      text.includes("'https://localhost:7102/'") && text.includes("frame-ancestors 'none'"))).toBeDefined();
-    console.log(`consola: ${browserLog.find((text) => text.includes('frame-ancestors'))}`);
+      // La barra revela el iframe en clase.
+      await unprotected.getByRole('slider', { name: 'Opacidad del iframe' }).fill('1');
+      await expect(unprotected.locator('iframe')).toHaveCSS('opacity', '1');
+      await unprotected.getByRole('slider', { name: 'Opacidad del iframe' }).fill('0');
+      await expect(unprotected.locator('iframe')).toHaveCSS('opacity', '0');
+    });
+
+    await test.step('sin protección: el iframe muestra "Confirmar" y el clic en el señuelo lo activa', async () => {
+      const response = await framedFake;
+      const headers = await response.allHeaders();
+      expect(headers['content-security-policy']).toBeUndefined();
+      expect(headers['x-frame-options']).toBeUndefined();
+
+      const fake = page.frameLocator('#unprotected-frame');
+      await expect(fake.getByText('Sitio ficticio sin protección — material del curso')).toBeVisible();
+      await expect(fake.getByRole('button', { name: 'Confirmar' })).toBeVisible();
+
+      // El clic va al centro del señuelo, con el ratón, como el de una persona: el
+      // señuelo tiene pointer-events: none y el clic lo recibe lo que está debajo.
+      const bait = await unprotected.getByText('¡Juega y gana!').boundingBox();
+      expect(bait).not.toBeNull();
+      await page.mouse.click(bait!.x + bait!.width / 2, bait!.y + bait!.height / 2);
+      await expect(fake.getByText('Transferencia enviada (simulada)')).toBeVisible();
+    });
+
+    await test.step('CryptoLab: /transfers/confirm responde 200 con las cabeceras y no se pinta', async () => {
+      const response = await framedBank;
+      const headers = await response.allHeaders();
+      console.log(`iframe /transfers/confirm: ${response.status()}, CSP ${headers['content-security-policy']}, XFO ${headers['x-frame-options']}`);
+      expect(response.status()).toBe(200);
+      expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+      expect(headers['x-frame-options']).toBe('DENY');
+
+      // Chromium reemplaza el documento bloqueado por su página de error: no queda la
+      // confirmación ni su botón dentro del iframe.
+      const frame = await (await bank.locator('iframe').elementHandle())?.contentFrame();
+      expect(frame).toBeDefined();
+      await expect.poll(() => frame?.url()).toBe('chrome-error://chromewebdata/');
+      await expect(page.frameLocator('#bank-frame').getByRole('button', { name: 'Confirmar' })).toHaveCount(0);
+
+      // El mismo clic en el señuelo no confirma nada en CryptoLab.
+      const bait = await bank.getByText('¡Juega y gana!').boundingBox();
+      expect(bait).not.toBeNull();
+      await page.mouse.click(bait!.x + bait!.width / 2, bait!.y + bait!.height / 2);
+
+      await expect.poll(() => browserLog.find((text) =>
+        text.includes("'https://localhost:7102/'") && text.includes("frame-ancestors 'none'"))).toBeDefined();
+      console.log(`consola: ${browserLog.find((text) => text.includes('frame-ancestors'))}`);
+    });
+
+    await test.step('la transferencia de carla sigue sin confirmar', async () => {
+      // La confirmación sigue en el borrador: la página de confirmación aún la ofrece.
+      await page.goto('https://localhost:7102/transfers/confirm');
+      await expect(page.getByRole('button', { name: 'Confirmar' })).toBeVisible();
+    });
   });
 
   test('passkey pedida desde la página de ataque: origin rechazado en 7199, no ofrecida en 7198', async ({ page }) => {

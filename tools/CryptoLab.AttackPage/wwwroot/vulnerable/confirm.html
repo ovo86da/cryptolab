@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Confirmación de transferencia SIMULADA y vulnerable a propósito (T19, clickjacking).
+     Es el contraejemplo de RS-54: el servidor de la página de ataque no envía
+     frame-ancestors ni X-Frame-Options, así que cualquier página puede enmarcarla.
+     No es ningún banco real, no mueve dinero y no llama a CryptoLab: el botón solo
+     cambia el texto de la pantalla. -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sitio ficticio sin protección · material del curso</title>
+    <link rel="stylesheet" href="/vulnerable/vulnerable.css">
+</head>
+<body>
+<header class="fake-warning">Sitio ficticio sin protección — material del curso</header>
+<main class="fake-main">
+    <h1>Confirmar transferencia (simulada)</h1>
+    <dl class="fake-summary">
+        <dt>Destino</dt>
+        <dd>Cuenta ficticia 000-000</dd>
+        <dt>Monto</dt>
+        <dd>50,00 (ficticio)</dd>
+    </dl>
+    <p id="fake-result" class="fake-result" role="status"></p>
+</main>
+<button type="button" class="fake-confirm" id="fake-confirm">Confirmar</button>
+<script type="module" src="/vulnerable/confirm.js"></script>
+</body>
+</html>

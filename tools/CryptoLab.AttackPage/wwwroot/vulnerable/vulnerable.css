@@ -1,0 +1,86 @@
+/*
+ * Pantalla simulada sin protección (T19). Gris y verde neutros, sin logotipo ni nombre:
+ * no se parece al banco del curso ni a ningún banco real. El aviso va grande arriba.
+ *
+ * El botón "Confirmar" se centra en el mismo punto que el señuelo de clickjacking.html
+ * (50 % de ancho, 70 % de alto del iframe) y es más grande que él, para que el clic en
+ * el señuelo caiga siempre sobre el botón.
+ */
+
+html {
+    font-size: 112.5%;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #f3f4f2;
+    color: #1d211e;
+    line-height: 1.5;
+}
+
+/* Texto #5c4000 sobre #fff4d6: 9:1 (WCAG 2.1, 1.4.3). */
+.fake-warning {
+    padding: 0.8rem 1rem;
+    background: #fff4d6;
+    color: #5c4000;
+    border-bottom: 4px solid #d99a00;
+    font-size: 1.35rem;
+    font-weight: 800;
+    text-align: center;
+}
+
+.fake-main {
+    padding: 1rem 1.5rem;
+}
+
+h1 {
+    font-size: 1.4rem;
+    margin: 0 0 1rem;
+}
+
+.fake-summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+}
+
+.fake-summary dt {
+    font-weight: 700;
+}
+
+.fake-summary dd {
+    margin: 0;
+}
+
+/* Verde #17613a sobre #f3f4f2: 6,6:1. */
+.fake-result {
+    margin-top: 1rem;
+    color: #17613a;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.fake-confirm {
+    position: fixed;
+    left: 50%;
+    top: 70%;
+    transform: translate(-50%, -50%);
+    width: 16rem;
+    height: 4.5rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: #2f6b3a;
+    color: #fff;
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fake-confirm:disabled {
+    background: #6f7a70;
+    cursor: default;
+}
