@@ -2,10 +2,9 @@
 @using CryptoLab.Identity.Components.Account
 @if (!string.IsNullOrEmpty(DisplayMessage))
 {
-    var statusMessageClass = DisplayMessage.StartsWith("Error") ? "danger" : "success";
-    <div class="alert alert-@statusMessageClass" role="alert">
-        @DisplayMessage
-    </div>
+    @* El mismo componente de mensajes que la web (T18d). El texto no cambia: las páginas
+       lo escriben ya acotado, y las pruebas lo buscan tal cual. *@
+    <Notice Kind="@(DisplayMessage.StartsWith("Error", StringComparison.Ordinal) ? "error" : "success")">@DisplayMessage</Notice>
 }
 
 @code {

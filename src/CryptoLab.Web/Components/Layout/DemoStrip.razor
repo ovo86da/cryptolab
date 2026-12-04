@@ -1,4 +1,6 @@
-@* Franja del perfil Demo. En Normal no se muestra: no es un aviso de producción (T18c). *@
+@* Franja del perfil Demo, arriba de todo. En Normal no se muestra: no es un aviso de producción (T18c).
+   El color de la web es distinto del del servidor de identidad: en la demostración se ve
+   en qué componente se está aunque las dos páginas se parezcan (T18d). *@
 @using CryptoLab.Common
 @using Microsoft.Extensions.Options
 
@@ -6,7 +8,7 @@
 
 @if (Options.Value.Profile == "Demo")
 {
-    <p class="lab-strip">@Label</p>
+    <p class="lab-strip lab-strip-bank">@Label</p>
 }
 
 @code {

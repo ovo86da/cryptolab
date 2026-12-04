@@ -1,4 +1,6 @@
 ﻿@page "/Account/ConfirmEmail"
+@* Canje del enlace de confirmación del correo (plantilla de Identity). El mensaje no repite
+   el id que trae la URL: es un dato que eligió quien armó el enlace (RS-56, T18d). *@
 
 @using System.Text
 @using Microsoft.AspNetCore.Identity
@@ -8,9 +10,9 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Confirm email</PageTitle>
+<PageTitle>Confirmación del correo</PageTitle>
 
-<h1>Confirm email</h1>
+<h1>Confirmación del correo</h1>
 <StatusMessage Message="@statusMessage" />
 
 @code {
@@ -37,13 +39,13 @@
         if (user is null)
         {
             HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
-            statusMessage = $"Error loading user with ID {UserId}";
+            statusMessage = "Error: el enlace de confirmación no es válido.";
         }
         else
         {
             var code = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(Code));
             var result = await UserManager.ConfirmEmailAsync(user, code);
-            statusMessage = result.Succeeded ? "Thank you for confirming your email." : "Error confirming your email.";
+            statusMessage = result.Succeeded ? "El correo quedó confirmado. Ya puedes iniciar sesión desde el banco." : "Error: no se pudo confirmar el correo.";
         }
     }
 }

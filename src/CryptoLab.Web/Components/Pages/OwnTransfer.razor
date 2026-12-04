@@ -6,47 +6,49 @@
 
 <PageTitle>Entre mis cuentas</PageTitle>
 
+<a class="back-link" href="/accounts"><Icon Name="back" />Volver a mis cuentas</a>
 <h1>Transferir entre mis cuentas</h1>
-<p><a href="/accounts">Volver a mis cuentas</a></p>
 
 @if (Error is not null)
 {
-    <p role="alert">@Error</p>
+    <Notice Kind="error">@Error</Notice>
 }
 
 @if (FormError is not null)
 {
-    <p role="alert">@FormError</p>
+    <Notice Kind="error">@FormError</Notice>
 }
 
 @if (Accounts.Count >= 2)
 {
-    <form method="post" action="/transfers/own/preview" data-enhance="false">
+    <form method="post" action="/transfers/own/preview" data-enhance="false" class="panel panel-narrow">
         <AntiforgeryToken />
-        <p>
-            <label for="source">Cuenta de origen</label>
-            <select id="source" name="sourceAccountId">
+        <div class="field">
+            <label for="source" class="form-label">Cuenta de origen</label>
+            <select id="source" name="sourceAccountId" class="form-select">
                 @foreach (var account in Accounts)
                 {
                     <option value="@account.Id.ToString("D")">@BankText.AccountLabel(account.Kind, account.Number) · @MoneyText.Format(account.BalanceCents)</option>
                 }
             </select>
-        </p>
-        <p>
-            <label for="destination">Cuenta de destino</label>
-            <select id="destination" name="destinationAccountId">
+        </div>
+        <div class="field">
+            <label for="destination" class="form-label">Cuenta de destino</label>
+            <select id="destination" name="destinationAccountId" class="form-select">
                 @foreach (var account in Accounts)
                 {
                     <option value="@account.Id.ToString("D")">@BankText.AccountLabel(account.Kind, account.Number)</option>
                 }
             </select>
-        </p>
-        <p>
-            <label for="amount">Monto</label>
-            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required />
-        </p>
-        <p>Por ejemplo, 1.234,56.</p>
-        <button type="submit">Revisar</button>
+        </div>
+        <div class="field">
+            <label for="amount" class="form-label">Monto</label>
+            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required class="form-control" aria-describedby="amount-hint" />
+            <p id="amount-hint" class="field-hint">Por ejemplo, 1.234,56.</p>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg">Revisar</button>
+        </div>
     </form>
 }
 

@@ -2,7 +2,7 @@
 // US-19 ❌10 y US-20 ❌3. El E2E de US-18 ❌12 pasa a T19: hace falta
 // https://localhost:7199 para que sea el mismo sitio que la web.
 // El laboratorio lo levanta globalSetup (support/global-setup.ts); las pruebas comparten esa base.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 
 const ana = {
@@ -97,22 +97,38 @@ test.describe('cuentas y transferencias', () => {
     await expect(page.getByRole('heading', { name: 'Confirmar transferencia' })).toBeVisible();
 
     await page.goto('https://localhost:7102/accounts');
-    await expect(page.getByRole('row', { name: carla.checking })).toContainText('USD 50,00');
+    await expect(accountCard(page, carla.checking)).toContainText('USD 50,00');
     await openHistory(page, carla.checking);
     const debit = page.getByRole('row', { name: /Cargo/ });
     await expect(debit).toHaveCount(1);
     await expect(debit).toContainText('USD 50,00');
+
+    // T18d: desde el menú lateral, Blazor navega sin recargar (navegación mejorada). La
+    // hora del historial tiene que pasar igual a la del navegador (RNF-01) y no quedarse
+    // en el texto de reserva en UTC que pinta el servidor.
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Movimientos' }).click();
+    await page.getByRole('row').filter({ hasText: `•••• ${carla.checking.slice(-4)}` }).getByRole('link', { name: 'Historial' }).click();
+    const time = page.getByRole('row', { name: /Cargo/ }).locator('time');
+    await expect(time).not.toContainText('UTC');
+    expect(await time.evaluate((element: HTMLTimeElement) =>
+      element.textContent === new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'medium' })
+        .format(new Date(element.dateTime)))).toBe(true);
   });
 });
 
 async function openHistory(page: Page, accountNumber: string): Promise<void> {
-  await page.getByRole('row', { name: accountNumber }).getByRole('link', { name: 'Historial' }).click();
+  await accountCard(page, accountNumber).getByRole('link', { name: 'Historial' }).click();
+}
+
+// Mis cuentas muestra cada cuenta en una tarjeta con el número enmascarado, "•••• 3746" (T18d).
+function accountCard(page: Page, accountNumber: string): Locator {
+  return page.getByRole('listitem').filter({ hasText: `•••• ${accountNumber.slice(-4)}` });
 }
 
 async function login(page: Page, person: typeof ana): Promise<void> {
   await page.goto('https://localhost:7102/login');
   await signIn(page, person);
-  if (await page.getByText('Invalid authenticator code.').isVisible()) {
+  if (await page.getByText('el código de la app autenticadora no es válido.').isVisible()) {
     throw new Error('El código TOTP no sirvió. Cada paso solo vale una vez (RS-06).');
   }
 

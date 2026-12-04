@@ -134,11 +134,11 @@ public class TotpAndRecoveryTests
         Assert.Equal(HttpStatusCode.Redirect, (await again.PostLoginAsync(host.BaseUri, email, Password)).StatusCode);
         var replay = await again.PostTotpAsync(host.BaseUri, TotpCode.Format(TotpCode.Compute(key, (ulong)step)));
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Contains("Invalid authenticator code.", await replay.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("el código de la app autenticadora no es válido.", WebUtility.HtmlDecode(await replay.Content.ReadAsStringAsync()), StringComparison.Ordinal);
 
         var earlier = await again.PostTotpAsync(host.BaseUri, TotpCode.Format(TotpCode.Compute(key, (ulong)(step - 1))));
         Assert.Equal(HttpStatusCode.OK, earlier.StatusCode);
-        Assert.Contains("Invalid authenticator code.", await earlier.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("el código de la app autenticadora no es válido.", WebUtility.HtmlDecode(await earlier.Content.ReadAsStringAsync()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class TotpAndRecoveryTests
                 host.BaseUri,
                 TotpCode.Format(TotpCode.Compute(key, (ulong)(step + delta))));
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Contains("Invalid authenticator code.", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains("el código de la app autenticadora no es válido.", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
         }
 
         var inside = await client.PostTotpAsync(host.BaseUri, TotpCode.Format(TotpCode.Compute(key, (ulong)(step + 1))));
@@ -396,7 +396,7 @@ public class TotpAndRecoveryTests
         var code = TotpCode.Format(TotpCode.Compute(brunoKey, (ulong)TotpCode.StepAt(clock.GetUtcNow())));
         var rejected = await client.PostTotpAsync(host.BaseUri, code);
         Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
-        Assert.Contains("Invalid authenticator code.", await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("el código de la app autenticadora no es válido.", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()), StringComparison.Ordinal);
     }
 
     private static Uri Authorize(LockoutHost host)

@@ -17,9 +17,9 @@
 
 <PageTitle>Reautenticación</PageTitle>
 
-<h3>Confirma que eres tú</h3>
+<h1>Confirma que eres tú</h1>
 <StatusMessage Message="@message" />
-<p>Hace falta una prueba de ahora. Haber iniciado sesión no alcanza.</p>
+<p class="muted">Hace falta una prueba de ahora. Haber iniciado sesión no alcanza.</p>
 
 @* El formulario de passkey va siempre, aunque el botón solo se vea si ya hay una.
    Si no se renderiza, el POST de una passkey ajena no llega al comprobador (RS-14). *@
@@ -30,9 +30,9 @@
     @if (hasPasskey)
     {
         <PasskeySubmit Operation="PasskeyOperation.Request" Name="PasskeyInput" EmailName="Email" class="w-100 btn btn-lg btn-primary">
-            Reautenticarme con passkey
+            <Icon Name="key" />Reautenticarme con passkey
         </PasskeySubmit>
-        <hr />
+        <p class="divider">o con contraseña</p>
     }
 </form>
 

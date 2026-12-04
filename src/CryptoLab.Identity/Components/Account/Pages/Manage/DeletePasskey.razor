@@ -15,11 +15,11 @@
 
 <PageTitle>Eliminar passkey</PageTitle>
 
-<h3>Eliminar passkey</h3>
+<h1>Eliminar passkey</h1>
 
 @if (passkey is null)
 {
-    <p role="alert">No se pudo eliminar la passkey.</p>
+    <Notice Kind="error">No se pudo eliminar la passkey.</Notice>
 }
 else if (!fresh)
 {

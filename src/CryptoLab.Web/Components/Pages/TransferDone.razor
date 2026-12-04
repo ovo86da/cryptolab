@@ -6,20 +6,25 @@
 
 <h1>Transferencia</h1>
 
-@if (Receipt is null)
-{
-    <p>No hay un resultado para mostrar.</p>
-}
-else if (Receipt.Succeeded)
-{
-    <p role="status">@Receipt.Message</p>
-}
-else
-{
-    <p role="alert">@Receipt.Message</p>
-}
+<div class="panel panel-narrow">
+    @if (Receipt is null)
+    {
+        <Notice Kind="info">No hay un resultado para mostrar.</Notice>
+    }
+    else if (Receipt.Succeeded)
+    {
+        <Notice Kind="success">@Receipt.Message</Notice>
+    }
+    else
+    {
+        <Notice Kind="error">@Receipt.Message</Notice>
+    }
 
-<p><a href="/accounts">Volver a mis cuentas</a></p>
+    <div class="form-actions">
+        <a class="btn btn-primary" href="/accounts">Volver a mis cuentas</a>
+        <a class="btn btn-outline-primary" href="/movements">Ver movimientos</a>
+    </div>
+</div>
 
 @code {
     [CascadingParameter]

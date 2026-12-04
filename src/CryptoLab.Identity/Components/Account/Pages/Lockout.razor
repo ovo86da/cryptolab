@@ -1,8 +1,7 @@
 ﻿@page "/Account/Lockout"
+@* Aviso de cuenta bloqueada tras varios fallos (RS-04), en español y sin detalles (T18d). *@
 
-<PageTitle>Locked out</PageTitle>
+<PageTitle>Cuenta bloqueada</PageTitle>
 
-<header>
-    <h1 class="text-danger">Locked out</h1>
-    <p class="text-danger" role="alert">This account has been locked out, please try again later.</p>
-</header>
+<h1>Cuenta bloqueada</h1>
+<Notice Kind="error">Hubo demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo.</Notice>

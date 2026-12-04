@@ -1,7 +1,20 @@
 ﻿@page "/"
+@* Raíz del servidor de identidad. Se llega desde el banco: aquí no hay nada que hacer (T18d).
+   Con sesión conserva el cierre propio del servidor de identidad, el que antes estaba en el
+   menú de la plantilla: un POST con el token antiforgery (RS-53). No cierra la sesión de la web;
+   para eso está "Cerrar sesión" del banco (T17, RF-21). Sin enlaces absolutos (RNF-11). *@
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Servidor de identidad</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>Servidor de identidad</h1>
+<p>Aquí se inicia sesión y se administran las passkeys. Se entra desde el banco.</p>
 
-Welcome to your new app.
+<AuthorizeView>
+    <Authorized>
+        <form action="Account/Logout" method="post" class="form-actions">
+            <AntiforgeryToken />
+            <input type="hidden" name="ReturnUrl" value="" />
+            <button type="submit" class="btn btn-outline-primary"><Icon Name="logout" />Cerrar sesión solo en el servidor de identidad</button>
+        </form>
+    </Authorized>
+</AuthorizeView>

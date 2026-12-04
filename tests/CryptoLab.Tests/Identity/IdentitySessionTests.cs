@@ -7,9 +7,11 @@ using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
 using CryptoLab.Tests.Hosting;
 using CryptoLab.Tests.Tool;
+using CryptoLab.Tool;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace CryptoLab.Tests.Identity;
 
@@ -357,11 +359,14 @@ internal sealed class SessionHost : IAsyncDisposable
     /// <paramref name="useRealPasskeyHandler"/> deja el <c>PasskeyHandler</c> de Identity.
     /// Las pruebas de T04 y T06 lo sustituyen: no tienen una firma que presentar.
     /// <paramref name="configureApp"/> corre antes de escuchar.
+    /// <paramref name="logs"/> recibe el log con los niveles de los appsettings del
+    /// servidor de identidad, para buscar secretos (RS-39).
     /// </summary>
     public static async Task<SessionHost> StartAsync(
         MutableTimeProvider clock,
         bool useRealPasskeyHandler,
-        Action<WebApplication>? configureApp)
+        Action<WebApplication>? configureApp,
+        CollectingLoggerProvider? logs = null)
     {
         using var keys = new TempDirectory();
         var master = LabKeySamples.NewKey();
@@ -383,6 +388,13 @@ internal sealed class SessionHost : IAsyncDisposable
             builder.Environment.EnvironmentName = Environments.Development;
             builder.Services.AddSingleton<TimeProvider>(clock);
             CryptoLabConfiguration.Apply(builder, values);
+            if (logs is not null)
+            {
+                // Los niveles son los que trae el servidor de identidad, no unos de la
+                // prueba: así se ve lo que la consola de la demostración mostraría (RS-39).
+                builder.Configuration.AddInMemoryCollection(ShippedLogLevels());
+                builder.Logging.AddProvider(logs);
+            }
         }, services =>
         {
             if (!useRealPasskeyHandler)
@@ -401,6 +413,25 @@ internal sealed class SessionHost : IAsyncDisposable
         await app.StartAsync();
         var address = app.Urls.Single();
         return new SessionHost(app, data, new Uri(address), webClientSecret);
+    }
+
+    /// <summary>
+    /// Sección <c>Logging</c> de <c>appsettings.json</c> y <c>appsettings.Development.json</c>
+    /// del servidor de identidad, en ese orden: la demostración corre en Development.
+    /// Solo esa sección: el resto (la semilla, la base) lo fija la prueba.
+    /// </summary>
+    private static Dictionary<string, string?> ShippedLogLevels()
+    {
+        var root = RepositoryLayout.Find(AppContext.BaseDirectory)?.Root
+            ?? throw new InvalidOperationException("La prueba debe correr dentro del repositorio.");
+        var project = Path.Combine(root, "src", "CryptoLab.Identity");
+        var shipped = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(project, "appsettings.json"), optional: false)
+            .AddJsonFile(Path.Combine(project, "appsettings.Development.json"), optional: false)
+            .Build();
+        return shipped.GetSection("Logging").AsEnumerable()
+            .Where(pair => pair.Value is not null)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
     }
 
     public async ValueTask DisposeAsync()

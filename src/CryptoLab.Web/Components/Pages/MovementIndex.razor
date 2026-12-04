@@ -1,5 +1,6 @@
 @page "/movements"
-@* Acceso al historial de cada cuenta. El detalle sigue en la cuenta (RF-30, T18c). *@
+@* Acceso al historial de cada cuenta. El detalle sigue en la cuenta (RF-30, T18c).
+   El número va enmascarado, como en Mis cuentas (T18d). *@
 @attribute [Authorize]
 @inject BankApiClient Bank
 
@@ -9,34 +10,38 @@
 
 @if (Error is not null)
 {
-    <p role="alert">@Error</p>
+    <Notice Kind="error">@Error</Notice>
 }
 else if (Accounts.Count == 0)
 {
-    <p>No hay cuentas.</p>
+    <Notice Kind="info">No hay cuentas.</Notice>
 }
 else
 {
-    <p>El historial es de cada cuenta.</p>
-    <table>
-        <thead>
-            <tr>
-                <th>Cuenta</th>
-                <th>Número</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var account in Accounts)
-            {
+    <p class="muted">El historial es de cada cuenta.</p>
+    <div class="table-panel">
+        <table class="data-table">
+            <thead>
                 <tr>
-                    <td>@BankText.Kind(account.Kind)</td>
-                    <td>@BankText.Number(account.Number)</td>
-                    <td><a href="@($"/accounts/{account.Id:D}")">Historial</a></td>
+                    <th scope="col">Cuenta</th>
+                    <th scope="col">Número</th>
+                    <th scope="col" class="num">Saldo</th>
+                    <th scope="col"><span class="visually-hidden">Acción</span></th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var account in Accounts)
+                {
+                    <tr>
+                        <td><strong>@BankText.Kind(account.Kind)</strong></td>
+                        <td class="account-number">@BankText.MaskedNumber(account.Number)</td>
+                        <td class="num">@MoneyText.Format(account.BalanceCents)</td>
+                        <td class="num"><a href="@($"/accounts/{account.Id:D}")">Historial</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
 
 @code {
