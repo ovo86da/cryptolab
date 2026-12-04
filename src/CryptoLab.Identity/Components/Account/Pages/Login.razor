@@ -1,6 +1,6 @@
 ﻿@* Inicio de sesión del servidor de identidad. Un fallo de contraseña cuenta para el bloqueo (RS-04, T06).
    La contraseña sola no abre sesión: pide el TOTP o manda a activarlo (RF-07, T07).
-   La passkey es la opción de arriba; el correo queda debajo (T18c). *@
+   La passkey es la opción de arriba; el correo queda debajo (T18c), tras el separador (T18d). *@
 @page "/Account/Login"
 @layout AuthLayout
 
@@ -47,12 +47,13 @@
             <button type="submit" class="w-100 btn btn-lg btn-outline-primary">Entrar</button>
         </div>
     </div>
-    <div class="order-first mb-4">
-        <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" class="w-100 btn btn-lg btn-primary">Entrar con passkey</PasskeySubmit>
+    <div class="order-first">
+        <PasskeySubmit Operation="PasskeyOperation.Request" Name="Input.Passkey" EmailName="Input.Email" class="w-100 btn btn-lg btn-primary"><Icon Name="key" />Entrar con passkey</PasskeySubmit>
+        <p class="divider">o con contraseña</p>
     </div>
 </EditForm>
-<p class="mt-3">
-    <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Crear cuenta</a>
+<p class="mt-4 mb-0 text-center">
+    ¿Primera vez? <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Crear cuenta</a>
 </p>
 
 @code {

@@ -1,0 +1,24 @@
+@* Barra de las páginas con sesión del servidor de identidad: volver al banco o cerrar
+   la sesión (T18c). La usan AccountLayout y, con sesión, MainLayout (T18d). *@
+@using CryptoLab.Common
+@using Microsoft.Extensions.Options
+
+@inject IOptions<CryptoLabOptions> Lab
+
+<header class="account-bar">
+    <a class="btn btn-link" href="@BankHome"><Icon Name="back" />Volver al banco</a>
+    @* Un enlace, no un formulario: el POST /logout de la web exige el token antiforgery
+       de la web, que esta página de otro puerto no tiene ni debe tener (RS-53). La web
+       muestra el botón de cierre con su token, y ese cierre revoca los tokens y llama
+       a /connect/endsession (T17, RF-21). Un cierre solo aquí dejaría viva la sesión
+       de la web con su refresh token. *@
+    <a class="btn btn-link" href="@WebLogout"><Icon Name="logout" />Cerrar sesión</a>
+</header>
+
+@code {
+    // El origen sale de la configuración validada al arrancar (CryptoLab:WebOrigin, RNF-13),
+    // nunca de la petición: un Host falso no cambia a dónde lleva la barra.
+    private string BankHome => new Uri(new Uri(Lab.Value.WebOrigin), "/").AbsoluteUri;
+
+    private string WebLogout => new Uri(new Uri(Lab.Value.WebOrigin), "/logout/confirm").AbsoluteUri;
+}

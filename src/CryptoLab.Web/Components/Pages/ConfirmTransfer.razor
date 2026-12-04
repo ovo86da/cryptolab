@@ -3,8 +3,12 @@
 @* Resumen de la transferencia. La clave de idempotencia ya está en la sesión:
    el formulario solo la devuelve (RF-28). El POST automático, en /transfers/continue,
    solo existe si el callback de step-up dejó la marca de un solo uso. Sin ella, un
-   GET no envía el borrador (RF-27, US-18 ❌11). *@
+   GET no envía el borrador (RF-27, US-18 ❌11).
+   Resumen destacado y, si el monto pide reautenticación, un aviso que la anticipa (T18d). *@
 @attribute [Authorize]
+@using CryptoLab.Common
+@using Microsoft.Extensions.Options
+@inject IOptions<CryptoLabOptions> Lab
 
 <PageTitle>Confirmar transferencia</PageTitle>
 
@@ -12,35 +16,54 @@
 
 @if (Draft is null)
 {
-    <p>No hay una transferencia para confirmar.</p>
+    <Notice Kind="info">No hay una transferencia para confirmar.</Notice>
     <p><a href="/accounts">Volver a mis cuentas</a></p>
 }
 else
 {
-    <p>Origen: @Draft.SourceLabel</p>
-    @if (Draft.MaskedHolder is not null)
-    {
-        <p>Titular: <strong>@Draft.MaskedHolder</strong></p>
-        <p>Cuenta de destino: @Draft.DestinationAccountNumber</p>
-    }
-    else
-    {
-        <p>Destino: @Draft.DestinationLabel</p>
-    }
-    <p>Monto: @MoneyText.Format(Draft.AmountCents)</p>
-    <form method="post" action="/transfers" data-enhance="false" id="@FormId">
-        <AntiforgeryToken />
-        <input type="hidden" name="idempotencyKey" value="@Draft.IdempotencyKey.ToString("D", CultureInfo.InvariantCulture)" />
-        <input type="hidden" name="sourceAccountId" value="@Draft.SourceAccountId.ToString("D", CultureInfo.InvariantCulture)" />
-        <input type="hidden" name="destinationAccountNumber" value="@Draft.DestinationAccountNumber" />
-        <input type="hidden" name="amountCents" value="@Draft.AmountCents.ToString(CultureInfo.InvariantCulture)" />
-        @if (AutoResume)
+    <div class="panel panel-narrow">
+        @if (AnticipatesStepUp)
         {
-            <input type="hidden" name="resume" value="1" />
+            <Notice Kind="warning">
+                Supera @MoneyText.Format(Lab.Value.ReauthenticationThresholdCents): al confirmar, el servidor de
+                identidad te pedirá que confirmes que eres tú, y después la transferencia sigue sola.
+            </Notice>
         }
-        <button type="submit">Confirmar</button>
-    </form>
-    <p><a href="/accounts">Cancelar</a></p>
+        <section class="summary" aria-label="Resumen de la transferencia">
+            <dl>
+                <dt>Origen</dt>
+                <dd>@Draft.SourceLabel</dd>
+                @if (Draft.MaskedHolder is not null)
+                {
+                    <dt>Titular</dt>
+                    <dd><strong>@Draft.MaskedHolder</strong></dd>
+                    <dt>Cuenta de destino</dt>
+                    <dd>@Draft.DestinationAccountNumber</dd>
+                }
+                else
+                {
+                    <dt>Destino</dt>
+                    <dd>@Draft.DestinationLabel</dd>
+                }
+            </dl>
+            <p class="summary-amount"><span>Monto</span><strong>@MoneyText.Format(Draft.AmountCents)</strong></p>
+        </section>
+        <form method="post" action="/transfers" data-enhance="false" id="@FormId">
+            <AntiforgeryToken />
+            <input type="hidden" name="idempotencyKey" value="@Draft.IdempotencyKey.ToString("D", CultureInfo.InvariantCulture)" />
+            <input type="hidden" name="sourceAccountId" value="@Draft.SourceAccountId.ToString("D", CultureInfo.InvariantCulture)" />
+            <input type="hidden" name="destinationAccountNumber" value="@Draft.DestinationAccountNumber" />
+            <input type="hidden" name="amountCents" value="@Draft.AmountCents.ToString(CultureInfo.InvariantCulture)" />
+            @if (AutoResume)
+            {
+                <input type="hidden" name="resume" value="1" />
+            }
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-lg">Confirmar</button>
+                <a class="btn btn-link" href="/accounts">Cancelar</a>
+            </div>
+        </form>
+    </div>
 }
 
 @code {
@@ -52,6 +75,14 @@ else
     private bool AutoResume { get; set; }
 
     private string FormId => AutoResume ? "resume-transfer" : "confirm-transfer";
+
+    // Solo anticipa: quien decide es la API (RF-29). Con el monto solo, la web sabe que un
+    // tercero por encima del umbral pide reautenticación; el acumulado de 24 horas no lo
+    // conoce, y ahí la petición llega sin aviso. Al volver del step-up ya no se muestra.
+    private bool AnticipatesStepUp =>
+        Draft is { OwnAccounts: false }
+        && !AutoResume
+        && Draft.AmountCents > Lab.Value.ReauthenticationThresholdCents;
 
     protected override async Task OnInitializedAsync()
     {

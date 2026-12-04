@@ -265,6 +265,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Requisitos:** ninguno nuevo.
 - **Leer:** T18c; RS-53.
 - **Qué hace:** una hoja de estilos de CryptoLab (colores, tipografía del sistema, espaciados) usada por la web y por el servidor de identidad. Formularios, botones y mensajes de error y de éxito consistentes; montos alineados; legible en una pantalla proyectada (letra grande, buen contraste).
+- **Logs de la demostración** (aprobado por el instructor el 3 de diciembre de 2026): en los appsettings, `Microsoft.EntityFrameworkCore.Database.Command` y `OpenIddict` bajan a Warning, para que la consola muestre las líneas de auditoría (`CryptoLab.*`, que siguen en Information). Una prueba comprueba que el `code_verifier` de PKCE no aparece en el log del servidor de identidad (RS-39).
 - **Casos ❌:** ninguno.
 - **Notas:** las mismas de T18c. Sin dependencias nuevas ni CDN; Bootstrap es el que ya está en el repositorio. Toda acción que cambia estado sigue como formulario con antiforgery, no por el circuito interactivo. Las cabeceras de seguridad no cambian. Todas las pruebas E2E siguen pasando: si hace falta, se ajustan solo locators, nunca aserciones.
 

@@ -1,57 +1,70 @@
 @page "/accounts/{AccountId:guid}"
 @* Historial de una cuenta propia, del más reciente al más antiguo (RF-30, T18).
-   La descripción se escribe como texto: es la vía de un XSS almacenado (RS-34). *@
+   La descripción se escribe como texto: es la vía de un XSS almacenado (RS-34).
+   Montos con signo y color, alineados a la derecha (T18d). *@
 @attribute [Authorize]
 @inject BankApiClient Bank
 
 <PageTitle>Historial</PageTitle>
 
+<a class="back-link" href="/accounts"><Icon Name="back" />Volver a mis cuentas</a>
 <h1>Historial</h1>
-<p><a href="/accounts">Volver a mis cuentas</a></p>
 
 @if (Error is not null)
 {
-    <p role="alert">@Error</p>
+    <Notice Kind="error">@Error</Notice>
 }
 else if (PageBody is null || PageBody.Items.Count == 0)
 {
-    <p>Esta cuenta no tiene movimientos.</p>
+    <Notice Kind="info">Esta cuenta no tiene movimientos.</Notice>
 }
 else
 {
-    <table>
-        <thead>
-            <tr>
-                <th>Fecha y hora</th>
-                <th>Tipo</th>
-                <th>Monto</th>
-                <th>Contraparte</th>
-                <th>Saldo</th>
-                <th>Descripción</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var movement in PageBody.Items)
-            {
+    <div class="table-panel">
+        <table class="data-table">
+            <thead>
                 <tr>
-                    <td><time datetime="@MoneyText.IsoUtc(movement.OccurredAt)">@MoneyText.UtcLabel(movement.OccurredAt)</time></td>
-                    <td>@BankText.Movement(movement.Kind)</td>
-                    <td>@MoneyText.Format(movement.AmountCents)</td>
-                    <td>@movement.Counterparty.MaskedHolder ···@Last4(movement.Counterparty.AccountLast4)</td>
-                    <td>@MoneyText.Format(movement.BalanceAfterCents)</td>
-                    <td>@movement.Description</td>
+                    <th scope="col">Fecha y hora</th>
+                    <th scope="col">Descripción</th>
+                    <th scope="col" class="num">Monto</th>
+                    <th scope="col" class="num">Saldo</th>
                 </tr>
-            }
-        </tbody>
-    </table>
-    @if (PageNumber > 1)
-    {
-        <p><a href="@($"/accounts/{AccountId:D}?page={PageNumber - 1}")">Más recientes</a></p>
-    }
-    @if (PageBody.HasMore)
-    {
-        <p><a href="@($"/accounts/{AccountId:D}?page={PageNumber + 1}")">Más antiguos</a></p>
-    }
+            </thead>
+            <tbody>
+                @foreach (var movement in PageBody.Items)
+                {
+                    <tr>
+                        <td><time datetime="@MoneyText.IsoUtc(movement.OccurredAt)">@MoneyText.UtcLabel(movement.OccurredAt)</time></td>
+                        <td>
+                            <span class="movement-kind">@BankText.Movement(movement.Kind)</span>
+                            · @movement.Counterparty.MaskedHolder ···@Last4(movement.Counterparty.AccountLast4)
+                            @if (!string.IsNullOrEmpty(movement.Description))
+                            {
+                                @* Texto, no MarkupString: la descripción la escribió otra persona (RS-34). *@
+                                <span class="movement-detail">@movement.Description</span>
+                            }
+                        </td>
+                        <td class="num @AmountCss(movement.Kind)">@BankText.SignedAmount(movement.Kind, movement.AmountCents)</td>
+                        <td class="num">@MoneyText.Format(movement.BalanceAfterCents)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="Páginas del historial">
+        @if (PageNumber > 1)
+        {
+            <a href="@($"/accounts/{AccountId:D}?page={PageNumber - 1}")">Más recientes</a>
+        }
+        else
+        {
+            <span></span>
+        }
+        @if (PageBody.HasMore)
+        {
+            <a href="@($"/accounts/{AccountId:D}?page={PageNumber + 1}")">Más antiguos</a>
+        }
+    </nav>
 }
 
 @code {
@@ -106,6 +119,14 @@ else
 
         PageBody = result.Body;
     }
+
+    // El color repite lo que ya dicen el signo y la palabra Cargo o Abono: no es la única pista.
+    private static string AmountCss(string? kind) => kind switch
+    {
+        "debit" => "amount-debit",
+        "credit" => "amount-credit",
+        _ => "",
+    };
 
     private static string Last4(string? value) =>
         value is { Length: 4 } && value.All(char.IsAsciiDigit) ? value : "····";

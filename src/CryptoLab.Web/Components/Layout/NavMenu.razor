@@ -1,34 +1,33 @@
-@* Menú lateral fijo de la web con sesión (T18c). Sin sesión el marco no lo incluye.
-   Transferir apunta a /transfers/new: /transfers es el POST de confirmación. *@
+@* Menú lateral fijo de la web con sesión (T18c), con íconos y el elemento activo resaltado (T18d).
+   Sin sesión el marco no lo incluye. Transferir apunta a /transfers/new: /transfers es el POST
+   de confirmación. El historial de una cuenta (/accounts/{id}) cuenta como Movimientos. *@
 @inject NavigationManager Navigation
 
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">CryptoLab</a>
-    </div>
-</div>
+<a class="app-brand" href="/"><Icon Name="shield" />CryptoLab</a>
 
-<nav class="nav flex-column" aria-label="Secciones">
-    <div class="nav-item px-3">
-        <NavLink class="nav-link" href="accounts">Mis cuentas</NavLink>
-    </div>
-    <div class="nav-item px-3">
-        <a class="nav-link @Active("transfers")" href="transfers/new">Transferir</a>
-    </div>
-    <div class="nav-item px-3">
-        <NavLink class="nav-link" href="movements">Movimientos</NavLink>
-    </div>
-    <div class="nav-item px-3">
-        <NavLink class="nav-link" href="security">Seguridad</NavLink>
-    </div>
+<nav class="app-nav" aria-label="Secciones">
+    <a class="app-nav-link @Css(IsAccounts)" href="accounts" aria-current="@Current(IsAccounts)"><Icon Name="accounts" />Mis cuentas</a>
+    <a class="app-nav-link @Css(IsTransfers)" href="transfers/new" aria-current="@Current(IsTransfers)"><Icon Name="transfer" />Transferir</a>
+    <a class="app-nav-link @Css(IsMovements)" href="movements" aria-current="@Current(IsMovements)"><Icon Name="movements" />Movimientos</a>
+    <a class="app-nav-link @Css(IsSecurity)" href="security" aria-current="@Current(IsSecurity)"><Icon Name="lock" />Seguridad</a>
 </nav>
 
 @code {
-    private string Active(string segment)
-    {
-        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
-        return path == segment || path.StartsWith(segment + "/", StringComparison.Ordinal)
-            ? "active"
-            : "";
-    }
+    private string Path => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+
+    private bool IsAccounts => Path == "accounts";
+
+    private bool IsTransfers => Under("transfers");
+
+    private bool IsMovements => Under("movements") || Path.StartsWith("accounts/", StringComparison.Ordinal);
+
+    private bool IsSecurity => Under("security");
+
+    private bool Under(string segment) =>
+        Path == segment || Path.StartsWith(segment + "/", StringComparison.Ordinal);
+
+    private static string Css(bool active) => active ? "active" : "";
+
+    // Sin valor, Blazor no escribe el atributo: solo el enlace activo lleva aria-current.
+    private static string? Current(bool active) => active ? "page" : null;
 }

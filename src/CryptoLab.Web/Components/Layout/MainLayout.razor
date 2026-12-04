@@ -1,41 +1,36 @@
 ﻿@* Marco de la web. Sin sesión no hay menú: la portada solo ofrece entrar o crear cuenta (T18c).
+   Con sesión, barra lateral oscura y barra superior con el usuario y el cierre (T18d).
    El cierre es un formulario: el token antiforgery no viaja con una página de otro puerto (RS-53). *@
 @inherits LayoutComponentBase
 
+<DemoStrip Label="Banco · 7102" />
+
 <AuthorizeView>
     <Authorized>
-        <div class="page page-session">
-            <div class="sidebar">
+        <div class="app-shell">
+            <aside class="app-sidebar">
                 <NavMenu />
-            </div>
-            <div class="session-main">
-                <header class="top-row">
-                    <span class="session-name">@SessionDisplay.Name(context.User)</span>
+            </aside>
+            <div class="app-main">
+                <header class="app-topbar">
+                    <span class="app-user"><Icon Name="user" />@SessionDisplay.Name(context.User)</span>
                     <form method="post" action="/logout" data-enhance="false">
                         <AntiforgeryToken />
-                        <button type="submit" class="btn btn-link">Cerrar sesión</button>
+                        <button type="submit" class="btn btn-outline-primary btn-sm"><Icon Name="logout" />Cerrar sesión</button>
                     </form>
                 </header>
-                <main>
-                    <article class="content px-4">
-                        @Body
-                    </article>
+                <main class="app-content">
+                    @Body
                 </main>
             </div>
         </div>
     </Authorized>
     <NotAuthorized>
-        <div class="page">
-            <main>
-                <article class="content px-4">
-                    @Body
-                </article>
-            </main>
-        </div>
+        <main class="public-content">
+            @Body
+        </main>
     </NotAuthorized>
 </AuthorizeView>
-
-<DemoStrip Label="Banco · 7102" />
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error.

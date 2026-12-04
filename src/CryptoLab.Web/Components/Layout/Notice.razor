@@ -1,0 +1,26 @@
+@* Mensaje de error, éxito, aviso o información: ícono más texto, el mismo en todas las
+   páginas (T18d). Es el mismo archivo en la web y en el servidor de identidad.
+   El texto llega ya acotado y en español: este componente no agrega detalles técnicos (RS-56).
+   El rol hace que un lector de pantalla anuncie el error (alert) o el resultado (status). *@
+
+<div class="notice notice-@Kind" role="@Role">
+    <Icon Name="@Kind" />
+    <div class="notice-body">@ChildContent</div>
+</div>
+
+@code {
+    /// <summary>error, success, warning o info. Decide el color, el ícono y el rol.</summary>
+    [Parameter]
+    public string Kind { get; set; } = "info";
+
+    /// <summary>Texto del mensaje.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string Role => Kind switch
+    {
+        "error" => "alert",
+        "warning" => "note",
+        _ => "status",
+    };
+}

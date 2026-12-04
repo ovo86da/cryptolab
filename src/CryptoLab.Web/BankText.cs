@@ -24,6 +24,26 @@ public static class BankText
     public static string Number(string? number) =>
         IsAccountNumber(number) ? number! : "—";
 
+    /// <summary>
+    /// Número con solo los últimos cuatro dígitos, como <c>•••• 3746</c>, o un guion.
+    /// </summary>
+    /// <remarks>
+    /// En las tarjetas de Mis cuentas (T18d). La pantalla se proyecta en clase y el número
+    /// completo no hace falta para reconocer la cuenta: con cuatro dígitos basta, como en
+    /// el titular enmascarado de la confirmación (RF-27).
+    /// </remarks>
+    public static string MaskedNumber(string? number) =>
+        IsAccountNumber(number) ? "•••• " + number![^4..] : "—";
+
+    /// <summary>Monto de un movimiento con signo: un cargo resta y un abono suma.</summary>
+    /// <remarks>El contrato da el monto en positivo y el tipo aparte (openapi.yaml, Movement).</remarks>
+    public static string SignedAmount(string? kind, long amountCents) => kind switch
+    {
+        "debit" => "− " + MoneyText.Format(amountCents),
+        "credit" => "+ " + MoneyText.Format(amountCents),
+        _ => MoneyText.Format(amountCents),
+    };
+
     /// <summary>Etiqueta de una cuenta propia en un desplegable o en el resumen.</summary>
     public static string AccountLabel(string? kind, string? number)
     {

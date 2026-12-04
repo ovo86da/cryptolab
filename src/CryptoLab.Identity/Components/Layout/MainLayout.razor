@@ -1,23 +1,27 @@
-﻿@* Marco del servidor de identidad. Sin enlaces externos: la app tiene que funcionar sin red (RNF-11).
-   El inicio y el TOTP usan AuthLayout; las passkeys, las sesiones y la reautenticación, AccountLayout. Ninguno lleva este menú (T18c). *@
+﻿@* Marco del servidor de identidad para lo que no usa AuthLayout ni AccountLayout: la página
+   de error, el bloqueo y las páginas de la plantilla de Identity. Sin enlaces externos: la
+   app tiene que funcionar sin red (RNF-11). Una tarjeta ancha con el nombre arriba (T18d);
+   el menú lateral de la plantilla, en inglés, ya no está. Con sesión lleva la misma barra
+   que la gestión de passkeys. *@
 @inherits LayoutComponentBase
-
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-
-    <main>
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
 
 <DemoStrip Label="Servidor de identidad · 7101" />
 
+<AuthorizeView>
+    <Authorized>
+        <AccountBar />
+    </Authorized>
+</AuthorizeView>
+
+<div class="auth-shell">
+    <div class="auth-brand"><Icon Name="shield" />CryptoLab</div>
+    <main class="auth-card auth-card-wide">
+        @Body
+    </main>
+</div>
+
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Ocurrió un error.
+    <a href="." class="reload">Reintentar</a>
     <span class="dismiss">🗙</span>
 </div>

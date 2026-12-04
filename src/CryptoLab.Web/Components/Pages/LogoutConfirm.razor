@@ -9,15 +9,17 @@
 <AuthorizeView>
     <Authorized>
         <h1>¿Cerrar la sesión?</h1>
-        <p>Se cierra en el banco y en el servidor de identidad de este dispositivo.</p>
-        <form method="post" action="/logout" data-enhance="false">
-            <AntiforgeryToken />
-            <button type="submit" class="btn btn-primary">Sí, cerrar sesión</button>
-            <a class="btn btn-link" href="/">Volver al banco</a>
-        </form>
+        <div class="panel panel-narrow">
+            <p>Se cierra en el banco y en el servidor de identidad de este dispositivo.</p>
+            <form method="post" action="/logout" data-enhance="false" class="form-actions">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-primary btn-lg"><Icon Name="logout" />Sí, cerrar sesión</button>
+                <a class="btn btn-link" href="/">Volver al banco</a>
+            </form>
+        </div>
     </Authorized>
     <NotAuthorized>
         <h1>No hay una sesión abierta</h1>
-        <p><a href="/">Ir a la portada</a></p>
+        <p><a class="btn btn-primary" href="/">Ir a la portada</a></p>
     </NotAuthorized>
 </AuthorizeView>

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CryptoLab.Common;
 using CryptoLab.Identity;
+using CryptoLab.Tests.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -233,6 +234,41 @@ public class OpenIddictTokenTests
             .Protect(payload, DateTimeOffset.UtcNow.AddMinutes(-1));
         var response = await client.GetAsync(WithMark(authorize, expired));
         AssertShowsLogin(response);
+    }
+
+    [Fact]
+    public async Task Token_CodeExchangeWithShippedLogLevels_LogOmitsCodeVerifier()
+    {
+        // RS-39 (T18d): quien lee la consola del servidor de identidad en la demostración
+        // no puede sacar de ahí el code_verifier de PKCE, ni el código, el secreto del
+        // cliente o los tokens del canje. Con el verificador y un código robado, otro
+        // canjearía el código. OpenIddict 7.10 escribe la petición de token completa,
+        // con el code_verifier, en Information, y el código en Debug: lo que lo impide
+        // es "OpenIddict": "Warning" en los appsettings, y esta prueba usa esos niveles.
+        var logs = new CollectingLoggerProvider();
+        var clock = new MutableTimeProvider(Start);
+        await using var host = await SessionHost.StartAsync(clock, useRealPasskeyHandler: false, configureApp: null, logs);
+        using var client = host.CreateClient(allowAutoRedirect: false);
+        await client.SignInWithPasskeyAsync(host.BaseUri);
+        var verifier = Pkce.Verifier();
+        var authorize = await client.GetAsync(AuthorizeUri(host, Pkce.Challenge(verifier), prompt: null, maxAge: null));
+        Assert.Equal(HttpStatusCode.Found, authorize.StatusCode);
+        var code = QueryHelpers.ParseQuery(authorize.Headers.Location!.Query)["code"].ToString();
+        Assert.False(string.IsNullOrEmpty(code));
+
+        var tokens = await ExchangeAsync(host, client, code, verifier);
+
+        // El log de la prueba sí recibe las líneas de Information: la ausencia no es un log vacío.
+        Assert.Contains(logs.Messages, message => message.Contains("Now listening on", StringComparison.Ordinal));
+        foreach (var message in logs.Messages)
+        {
+            Assert.DoesNotContain(verifier, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(code, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(host.WebClientSecret, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(tokens.AccessToken, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(tokens.RefreshToken, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(tokens.IdToken, message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

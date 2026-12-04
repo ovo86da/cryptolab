@@ -1,5 +1,5 @@
 ﻿@page "/"
-@* Portada sin sesión, y el inicio con las cuentas cuando ya hay sesión (T18c).
+@* Portada sin sesión, y el inicio con las cuentas cuando ya hay sesión (T18c, T18d).
    Entrar y crear cuenta son enlaces de carga completa: redirigen a otro origen y
    la navegación mejorada de Blazor no sigue ese 302. *@
 @inject BankApiClient Bank
@@ -11,44 +11,33 @@
 
         @if (Error is not null)
         {
-            <p role="alert">@Error</p>
+            <Notice Kind="error">@Error</Notice>
         }
         else if (Accounts.Count == 0)
         {
-            <p>No hay cuentas.</p>
+            <Notice Kind="info">No hay cuentas.</Notice>
         }
         else
         {
-            <div class="row g-3">
-                @foreach (var account in Accounts)
-                {
-                    <div class="col-md-6">
-                        <div class="card">
-                            <div class="card-body">
-                                <h2 class="h5 card-title">@BankText.Kind(account.Kind)</h2>
-                                <p class="card-text mb-1">@BankText.Number(account.Number)</p>
-                                <p class="fs-4 mb-2">@MoneyText.Format(account.BalanceCents)</p>
-                                <a href="@($"/accounts/{account.Id:D}")">Historial</a>
-                            </div>
-                        </div>
-                    </div>
-                }
-            </div>
+            <AccountCards Accounts="Accounts" />
         }
 
-        <p class="mt-4">
-            <a class="btn btn-primary" href="/transfers/new">Transferir</a>
-            <a class="btn btn-outline-primary" href="/movements">Movimientos</a>
-        </p>
+        <div class="page-actions">
+            <a class="btn btn-primary btn-lg" href="/transfers/new"><Icon Name="transfer" />Transferir</a>
+            <a class="btn btn-outline-primary btn-lg" href="/movements"><Icon Name="movements" />Movimientos</a>
+        </div>
     </Authorized>
     <NotAuthorized>
         <PageTitle>CryptoLab</PageTitle>
-        <h1>CryptoLab</h1>
-        <p>Laboratorio de un banco ficticio, con passkeys y transferencias.</p>
-        <p>
-            <a class="btn btn-primary btn-lg" href="/login" data-enhance="false">Iniciar sesión</a>
-            <a class="btn btn-outline-primary btn-lg" href="/register" data-enhance="false">Crear cuenta</a>
-        </p>
+        <section class="landing">
+            <Icon Name="shield" Class="landing-mark" />
+            <h1>CryptoLab</h1>
+            <p class="landing-lead">Laboratorio de un banco ficticio, con passkeys y transferencias.</p>
+            <div class="landing-actions">
+                <a class="btn btn-primary btn-lg" href="/login" data-enhance="false"><Icon Name="key" />Iniciar sesión</a>
+                <a class="btn btn-outline-primary btn-lg" href="/register" data-enhance="false">Crear cuenta</a>
+            </div>
+        </section>
     </NotAuthorized>
 </AuthorizeView>
 

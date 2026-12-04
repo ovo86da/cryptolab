@@ -1,11 +1,13 @@
-@* Columna única del inicio, el alta y el TOTP, todavía sin sesión (T18c). Las páginas de gestión usan AccountLayout.
-   No usa el menú de la plantilla: esas pantallas no son el resto de la cuenta. *@
+@* Tarjeta única del inicio, el alta y el TOTP, todavía sin sesión (T18c): ancho fijo,
+   centrada sobre el fondo gris y con el nombre arriba, como el resto de CryptoLab (T18d).
+   Las páginas de gestión usan AccountLayout. *@
 @inherits LayoutComponentBase
 
-<div class="auth-page">
-    <main class="auth-main">
+<DemoStrip Label="Servidor de identidad · 7101" />
+
+<div class="auth-shell">
+    <div class="auth-brand"><Icon Name="shield" />CryptoLab</div>
+    <main class="auth-card">
         @Body
     </main>
 </div>
-
-<DemoStrip Label="Servidor de identidad · 7101" />

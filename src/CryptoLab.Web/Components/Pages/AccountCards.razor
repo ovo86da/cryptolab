@@ -1,0 +1,26 @@
+@* Tarjetas de las cuentas propias: tipo, número enmascarado y saldo grande a la derecha (T18d).
+   Las usan el inicio y Mis cuentas (RF-25). Una lista: el lector de pantalla dice cuántas hay. *@
+
+<ul class="account-grid">
+    @foreach (var account in Accounts)
+    {
+        <li class="account-card">
+            <div class="account-head">
+                <h2 class="account-kind">@BankText.Kind(account.Kind)</h2>
+                <span class="account-number">@BankText.MaskedNumber(account.Number)</span>
+            </div>
+            <p class="account-balance-label">Saldo disponible</p>
+            <p class="account-balance">@MoneyText.Format(account.BalanceCents)</p>
+            <div class="account-actions">
+                <a href="@($"/accounts/{account.Id:D}")">Historial</a>
+            </div>
+        </li>
+    }
+</ul>
+
+@code {
+    /// <summary>Cuentas que devolvió la API para la sesión.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<BankAccount> Accounts { get; set; } = [];
+}

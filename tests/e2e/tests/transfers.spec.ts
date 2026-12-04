@@ -2,7 +2,7 @@
 // US-19 ❌10 y US-20 ❌3. El E2E de US-18 ❌12 pasa a T19: hace falta
 // https://localhost:7199 para que sea el mismo sitio que la web.
 // El laboratorio lo levanta globalSetup (support/global-setup.ts); las pruebas comparten esa base.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
 
 const ana = {
@@ -97,7 +97,7 @@ test.describe('cuentas y transferencias', () => {
     await expect(page.getByRole('heading', { name: 'Confirmar transferencia' })).toBeVisible();
 
     await page.goto('https://localhost:7102/accounts');
-    await expect(page.getByRole('row', { name: carla.checking })).toContainText('USD 50,00');
+    await expect(accountCard(page, carla.checking)).toContainText('USD 50,00');
     await openHistory(page, carla.checking);
     const debit = page.getByRole('row', { name: /Cargo/ });
     await expect(debit).toHaveCount(1);
@@ -106,7 +106,12 @@ test.describe('cuentas y transferencias', () => {
 });
 
 async function openHistory(page: Page, accountNumber: string): Promise<void> {
-  await page.getByRole('row', { name: accountNumber }).getByRole('link', { name: 'Historial' }).click();
+  await accountCard(page, accountNumber).getByRole('link', { name: 'Historial' }).click();
+}
+
+// Mis cuentas muestra cada cuenta en una tarjeta con el número enmascarado, "•••• 3746" (T18d).
+function accountCard(page: Page, accountNumber: string): Locator {
+  return page.getByRole('listitem').filter({ hasText: `•••• ${accountNumber.slice(-4)}` });
 }
 
 async function login(page: Page, person: typeof ana): Promise<void> {
