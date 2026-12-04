@@ -152,9 +152,9 @@ async function signIn(page: Page, person: typeof ana): Promise<void> {
   await page.locator('#Input\\.Email').waitFor();
   await page.locator('#Input\\.Email').fill(person.email);
   await page.locator('#Input\\.Password').fill(person.password);
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.locator('#Input\\.TwoFactorCode').fill(code(person.totp));
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 }
 
 async function reviewThirdParty(page: Page, amount: string): Promise<void> {

@@ -1,0 +1,13 @@
+@page "/transfers/new"
+@* Elige el tipo de transferencia. El envío sigue en el formulario de cada una (RS-53, T18c).
+   La ruta no es /transfers: ese POST confirma y, si coincidiera, la petición sería ambigua. *@
+@attribute [Authorize]
+
+<PageTitle>Transferir</PageTitle>
+
+<h1>Transferir</h1>
+<p>Elige si el destino es tuyo o de otra persona.</p>
+<p>
+    <a class="btn btn-primary" href="/transfers/own">Entre mis cuentas</a>
+    <a class="btn btn-outline-primary" href="/transfers/third-party">A un tercero</a>
+</p>

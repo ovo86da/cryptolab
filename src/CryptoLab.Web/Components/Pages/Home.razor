@@ -1,21 +1,72 @@
 ﻿@page "/"
-@* Página de inicio de la web. El cierre es un formulario: el token antiforgery no viaja
-   con una página de otro puerto (T17, RS-53). *@
-
-<PageTitle>CryptoLab</PageTitle>
-
-<h1>CryptoLab</h1>
+@* Portada sin sesión, y el inicio con las cuentas cuando ya hay sesión (T18c).
+   Entrar y crear cuenta son enlaces de carga completa: redirigen a otro origen y
+   la navegación mejorada de Blazor no sigue ese 302. *@
+@inject BankApiClient Bank
 
 <AuthorizeView>
     <Authorized>
-        <p>Sesión iniciada.</p>
-        <p><a href="/accounts">Mis cuentas</a></p>
-        <form method="post" action="/logout" data-enhance="false">
-            <AntiforgeryToken />
-            <button type="submit">Cerrar sesión</button>
-        </form>
+        <PageTitle>Inicio</PageTitle>
+        <h1>Inicio</h1>
+
+        @if (Error is not null)
+        {
+            <p role="alert">@Error</p>
+        }
+        else if (Accounts.Count == 0)
+        {
+            <p>No hay cuentas.</p>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var account in Accounts)
+                {
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-body">
+                                <h2 class="h5 card-title">@BankText.Kind(account.Kind)</h2>
+                                <p class="card-text mb-1">@BankText.Number(account.Number)</p>
+                                <p class="fs-4 mb-2">@MoneyText.Format(account.BalanceCents)</p>
+                                <a href="@($"/accounts/{account.Id:D}")">Historial</a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        <p class="mt-4">
+            <a class="btn btn-primary" href="/transfers/new">Transferir</a>
+            <a class="btn btn-outline-primary" href="/movements">Movimientos</a>
+        </p>
     </Authorized>
     <NotAuthorized>
-        <p><a href="/login">Iniciar sesión</a></p>
+        <PageTitle>CryptoLab</PageTitle>
+        <h1>CryptoLab</h1>
+        <p>Laboratorio de un banco ficticio, con passkeys y transferencias.</p>
+        <p>
+            <a class="btn btn-primary btn-lg" href="/login" data-enhance="false">Iniciar sesión</a>
+            <a class="btn btn-outline-primary btn-lg" href="/register" data-enhance="false">Crear cuenta</a>
+        </p>
     </NotAuthorized>
 </AuthorizeView>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private IReadOnlyList<BankAccount> Accounts { get; set; } = [];
+
+    private string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpContext.User.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        (Accounts, Error) = await AccountList.ReadAsync(HttpContext, Bank);
+    }
+}

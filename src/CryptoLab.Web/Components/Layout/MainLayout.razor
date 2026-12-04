@@ -1,17 +1,41 @@
-﻿@* Marco de la web. Sin enlaces externos: la app tiene que funcionar sin red (RNF-11). *@
+﻿@* Marco de la web. Sin sesión no hay menú: la portada solo ofrece entrar o crear cuenta (T18c).
+   El cierre es un formulario: el token antiforgery no viaja con una página de otro puerto (RS-53). *@
 @inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<AuthorizeView>
+    <Authorized>
+        <div class="page page-session">
+            <div class="sidebar">
+                <NavMenu />
+            </div>
+            <div class="session-main">
+                <header class="top-row">
+                    <span class="session-name">@SessionDisplay.Name(context.User)</span>
+                    <form method="post" action="/logout" data-enhance="false">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn btn-link">Cerrar sesión</button>
+                    </form>
+                </header>
+                <main>
+                    <article class="content px-4">
+                        @Body
+                    </article>
+                </main>
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div class="page">
+            <main>
+                <article class="content px-4">
+                    @Body
+                </article>
+            </main>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
 
-    <main>
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+<DemoStrip Label="Banco · 7102" />
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error.

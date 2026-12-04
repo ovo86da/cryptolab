@@ -1,6 +1,8 @@
 @* Reautenticación del servidor de identidad. La passkey va primero si hay alguna,
-   sin obligar; si no, contraseña con TOTP o con un código (T09, RF-20, RS-15). *@
+   sin obligar; si no, contraseña con TOTP o con un código (T09, RF-20, RS-15).
+   La misma columna que el inicio: passkey arriba y los otros factores debajo (T18c). *@
 @page "/Account/Manage/Reauthenticate"
+@layout AuthLayout
 
 @using System.ComponentModel.DataAnnotations
 @using CryptoLab.Identity.Data
@@ -27,7 +29,7 @@
     <input type="hidden" name="ReturnUrl" value="@SafeReturn" />
     @if (hasPasskey)
     {
-        <PasskeySubmit Operation="PasskeyOperation.Request" Name="PasskeyInput" EmailName="Email" class="btn btn-primary">
+        <PasskeySubmit Operation="PasskeyOperation.Request" Name="PasskeyInput" EmailName="Email" class="w-100 btn btn-lg btn-primary">
             Reautenticarme con passkey
         </PasskeySubmit>
         <hr />
@@ -49,7 +51,7 @@
         <InputText @bind-Value="Input.RecoveryCode" id="Input.RecoveryCode" class="form-control" autocomplete="off" />
         <label for="Input.RecoveryCode" class="form-label">O un código de recuperación</label>
     </div>
-    <button type="submit" class="btn btn-primary">Reautenticarme</button>
+    <button type="submit" class="w-100 btn btn-lg btn-outline-primary">Reautenticarme</button>
 </EditForm>
 
 @code {

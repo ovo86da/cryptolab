@@ -1,0 +1,15 @@
+/* Fija y baja, para no tapar el título. El aviso de error de Blazor queda por encima. */
+.lab-strip {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    margin: 0;
+    padding: 0.15rem 0.75rem;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #4a5560;
+    background-color: #f3f4f6;
+    border-top: 1px solid #d9dde3;
+}
