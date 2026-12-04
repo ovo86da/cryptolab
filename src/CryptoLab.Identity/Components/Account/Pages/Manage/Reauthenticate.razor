@@ -36,21 +36,28 @@
     }
 </form>
 
+@* Sin <AntiforgeryToken /> aquí: en SSR el EditForm ya pinta el suyo. Un segundo campo
+   hace que el POST lleve dos valores de __RequestVerificationToken y el servidor rechaza
+   el envío como si no trajera token (RS-53, T18c). *@
 <EditForm Model="Input" FormName="reauth-factors" OnSubmit="ReauthenticateWithFactors" method="post">
-    <AntiforgeryToken />
     <input type="hidden" name="ReturnUrl" value="@SafeReturn" />
+    <p>@(hasPasskey ? "Sin passkey, escribe" : "Escribe") tu contraseña y además <strong>uno</strong> de estos dos códigos: el de la app autenticadora o un código de recuperación. No hace falta llenar los tres.</p>
     <div class="form-floating mb-3">
         <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" />
         <label for="Input.Password" class="form-label">Contraseña</label>
     </div>
-    <div class="form-floating mb-3">
-        <InputText @bind-Value="Input.Totp" id="Input.Totp" class="form-control" autocomplete="one-time-code" />
-        <label for="Input.Totp" class="form-label">Código de la app autenticadora</label>
-    </div>
-    <div class="form-floating mb-3">
-        <InputText @bind-Value="Input.RecoveryCode" id="Input.RecoveryCode" class="form-control" autocomplete="off" />
-        <label for="Input.RecoveryCode" class="form-label">O un código de recuperación</label>
-    </div>
+    <fieldset class="mb-3">
+        <legend class="fs-6">Y uno de estos dos</legend>
+        <div class="form-floating mb-2">
+            <InputText @bind-Value="Input.Totp" id="Input.Totp" class="form-control" autocomplete="one-time-code" />
+            <label for="Input.Totp" class="form-label">Código de la app autenticadora</label>
+        </div>
+        <p class="text-center text-muted mb-2">o</p>
+        <div class="form-floating">
+            <InputText @bind-Value="Input.RecoveryCode" id="Input.RecoveryCode" class="form-control" autocomplete="off" />
+            <label for="Input.RecoveryCode" class="form-label">Código de recuperación</label>
+        </div>
+    </fieldset>
     <button type="submit" class="w-100 btn btn-lg btn-outline-primary">Reautenticarme</button>
 </EditForm>
 
