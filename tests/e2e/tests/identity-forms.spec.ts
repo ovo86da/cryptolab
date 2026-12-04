@@ -115,6 +115,32 @@ test.describe('formularios del servidor de identidad', () => {
         await expect(other).not.toHaveURL(/\/Account\/(Login|LoginWith2fa|LoginWithRecoveryCode)/);
       });
     });
+
+    await test.step('desde passkeys, volver al banco y cerrar sesión hasta la portada', async () => {
+      // La barra de gestión lleva al origen configurado de la web (CryptoLab:WebOrigin).
+      await page.waitForURL(/localhost:7101\/Account\/Manage\/Passkeys/);
+      await page.getByRole('link', { name: 'Volver al banco' }).click();
+      await page.waitForURL('https://localhost:7102/');
+      await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
+      await expect(page.getByText('Dora Vargas')).toBeVisible();
+
+      // "Cerrar sesión" del servidor de identidad no cierra allí: lleva al cierre de la
+      // web (T17), que revoca los tokens y pasa por /connect/endsession.
+      await page.goto('https://localhost:7102/security');
+      await page.getByRole('link', { name: 'Passkeys' }).click();
+      await page.waitForURL(/localhost:7101\/Account\/Manage\/Passkeys/);
+      await page.getByRole('link', { name: 'Cerrar sesión' }).click();
+      await page.waitForURL('https://localhost:7102/logout/confirm');
+      await page.getByRole('button', { name: 'Sí, cerrar sesión' }).click();
+      await expectNoAntiforgeryError(page);
+      await page.waitForURL('https://localhost:7102/');
+      await expect(page.getByRole('heading', { name: 'CryptoLab' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible();
+
+      // Las dos sesiones quedaron cerradas: el servidor de identidad pide entrar otra vez.
+      await page.goto('https://localhost:7101/Account/Manage/Passkeys');
+      await page.waitForURL(/localhost:7101\/Account\/Login/);
+    });
   });
 });
 

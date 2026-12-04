@@ -1,0 +1,23 @@
+@page "/logout/confirm"
+@* Confirmación del cierre que pide la barra del servidor de identidad (T18c).
+   Mostrarla no cambia nada: un GET que cerrara la sesión se podría disparar desde
+   cualquier página (logout CSRF). El cambio es el POST /logout de T17, con el token
+   antiforgery de esta web (RS-53): revoca los tokens y llama a /connect/endsession (RF-21). *@
+
+<PageTitle>Cerrar sesión</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <h1>¿Cerrar la sesión?</h1>
+        <p>Se cierra en el banco y en el servidor de identidad de este dispositivo.</p>
+        <form method="post" action="/logout" data-enhance="false">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-primary">Sí, cerrar sesión</button>
+            <a class="btn btn-link" href="/">Volver al banco</a>
+        </form>
+    </Authorized>
+    <NotAuthorized>
+        <h1>No hay una sesión abierta</h1>
+        <p><a href="/">Ir a la portada</a></p>
+    </NotAuthorized>
+</AuthorizeView>

@@ -409,6 +409,22 @@ public class CryptoLabStartupTests
         Assert.DoesNotContain(keys.WebClientSecret, log, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://localhost:7102")]
+    [InlineData("https://localhost:7102/accounts")]
+    [InlineData("https://atacante.test:7102?x=1")]
+    public void Ensure_IdentityWebOriginNotHttpsOrigin_RefusesAndLogsTheValue(string origin)
+    {
+        // T18c: "Volver al banco" y "Cerrar sesión" del servidor de identidad salen de
+        // CryptoLab:WebOrigin. Un valor vacío, en http o con ruta o consulta mandaría la
+        // barra fuera del canal cifrado o a otra página. No arranca y el log dice el valor.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:WebOrigin"] = origin,
+            $"Llegó \"{origin}\".",
+            replaceConfiguration: true);
+    }
+
     private static void AssertIdentityPasswordRefuses(
         Action<Dictionary<string, string?>> change,
         string expected,

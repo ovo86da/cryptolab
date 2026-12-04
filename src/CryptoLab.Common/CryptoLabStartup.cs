@@ -56,6 +56,7 @@ public static class CryptoLabStartup
         {
             CollectIdentitySessionErrors(options, errors);
             CollectIdentityPasswordErrors(options, errors);
+            CollectWebOriginErrors(options, errors);
             keys = ReadKeys(options, errors);
         }
 
@@ -97,6 +98,21 @@ public static class CryptoLabStartup
         {
             errors.Add(
                 $"La sesión del servidor de identidad debe ser {CryptoLabOptions.DesignSessionIdleMinutes} minutos de inactividad y {CryptoLabOptions.DesignSessionAbsoluteHours} horas de tope. Llegó {options.SessionIdleMinutes} minutos y {options.SessionAbsoluteHours} horas.");
+        }
+    }
+
+    private static void CollectWebOriginErrors(CryptoLabOptions options, List<string> errors)
+    {
+        // Solo un origen https, sin ruta ni consulta: la barra le agrega la ruta. Un valor
+        // http o con otra forma llevaría la sesión fuera del canal cifrado (RS-21, T18c).
+        if (!Uri.TryCreate(options.WebOrigin, UriKind.Absolute, out var origin)
+            || origin.Scheme != Uri.UriSchemeHttps
+            || origin.AbsolutePath != "/"
+            || origin.Query.Length > 0
+            || origin.Fragment.Length > 0
+            || !string.IsNullOrEmpty(origin.UserInfo))
+        {
+            errors.Add($"CryptoLab:WebOrigin debe ser un origen https sin ruta, por ejemplo https://localhost:7102. Llegó \"{options.WebOrigin}\".");
         }
     }
 

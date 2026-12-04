@@ -73,6 +73,7 @@ internal static class CryptoLabConfiguration
             ["CryptoLab:ReauthenticationThresholdCents"] = "100000",
             ["CryptoLab:RecipientLookupsPerMinute"] = "10",
             ["CryptoLab:ReauthenticationLifetimeMinutes"] = "2",
+            ["CryptoLab:WebOrigin"] = "https://localhost:7102",
             ["CryptoLab:Balances:AnaCheckingCents"] = "1500000",
             ["CryptoLab:Balances:AnaSavingsCents"] = "500000",
             ["CryptoLab:Balances:BrunoCheckingCents"] = "80000",
