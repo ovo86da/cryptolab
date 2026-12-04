@@ -1,7 +1,9 @@
 ﻿@* Segundo paso del inicio: el código TOTP. La contraseña sola no abre sesión (RF-07, T07).
    La cookie de este esquema también guarda la ceremonia de passkey. Sin el id del
-   usuario, la plantilla lanzaba y la respuesta era 500 (hallazgo N4, T09). *@
+   usuario, la plantilla lanzaba y la respuesta era 500 (hallazgo N4, T09).
+   Misma columna que el inicio: el código arriba y la alternativa debajo (T18c). *@
 @page "/Account/LoginWith2fa"
+@layout AuthLayout
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
@@ -13,33 +15,27 @@
 @inject ILogger<LoginWith2fa> Logger
 @inject NavigationManager NavigationManager
 
-<PageTitle>Two-factor authentication</PageTitle>
+<PageTitle>Código de la app</PageTitle>
 
-<h1>Two-factor authentication</h1>
-<hr />
+<h1>Código de la app autenticadora</h1>
 <StatusMessage Message="@message" />
-<p>Your login is protected with an authenticator app. Enter your authenticator code below.</p>
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <input type="hidden" name="ReturnUrl" value="@SafeReturnUrl" />
-            <input type="hidden" name="RememberMe" value="@RememberMe" />
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="form-control" autocomplete="off" />
-                <label for="Input.TwoFactorCode" class="form-label">Authenticator code</label>
-                <ValidationMessage For="() => Input.TwoFactorCode" class="text-danger" />
-            </div>
-            <div>
-                <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
-            </div>
-        </EditForm>
+<p>La contraseña ya se aceptó. Falta el código de ahora.</p>
+<EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
+    <input type="hidden" name="ReturnUrl" value="@SafeReturnUrl" />
+    <input type="hidden" name="RememberMe" value="@RememberMe" />
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" role="alert" />
+    <div class="form-floating mb-3">
+        <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="form-control" autocomplete="one-time-code" />
+        <label for="Input.TwoFactorCode" class="form-label">Código</label>
+        <ValidationMessage For="() => Input.TwoFactorCode" class="text-danger" />
     </div>
-</div>
-<p>
-    Don't have access to your authenticator device? You can
-    <a href="@RecoveryCodeLink">log in with a recovery code</a>.
+    <div>
+        <button type="submit" class="w-100 btn btn-lg btn-primary">Entrar</button>
+    </div>
+</EditForm>
+<p class="mt-3">
+    <a href="@RecoveryCodeLink">Entrar con un código de recuperación</a>
 </p>
 
 @code {

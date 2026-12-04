@@ -1,6 +1,7 @@
 @* Confirmación del borrado. Muestra el nombre y, al confirmar, consume la reautenticación
    en la misma operación que quita la passkey (T09, RS-14, RS-16). *@
 @page "/Account/Manage/DeletePasskey/{Id}"
+@layout AccountLayout
 
 @using CryptoLab.Identity.Data
 @using Microsoft.AspNetCore.Identity
@@ -31,9 +32,10 @@ else
 }
 
 @* El formulario va siempre: si no se renderiza, un POST con el id ajeno no llega al
-   comprobador y muere en 400 (US-04 ❌5). El botón solo se ve con la prueba vigente. *@
+   comprobador y muere en 400 (US-04 ❌5). El botón solo se ve con la prueba vigente.
+   Sin <AntiforgeryToken />: el EditForm ya pinta el suyo, y dos campos con el mismo
+   nombre hacen que el servidor rechace el token (RS-53, T18c). *@
 <EditForm Model="Model" FormName="confirm-delete" OnSubmit="Confirm" method="post">
-    <AntiforgeryToken />
     @if (passkey is not null && fresh)
     {
         <button type="submit" class="btn btn-danger">Eliminar</button>

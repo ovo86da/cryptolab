@@ -131,6 +131,17 @@ public sealed class CryptoLabOptions
     /// </summary>
     public int ReauthenticationLifetimeMinutes { get; set; }
 
+    /// <summary>
+    /// Origen de la web (BFF), sin ruta. "Valores de diseño" del plan: <c>https://localhost:7102</c>.
+    /// Lo usa la barra de las páginas de gestión del servidor de identidad para volver al
+    /// banco y para ir al cierre de sesión de la web (T18c).
+    /// </summary>
+    /// <remarks>
+    /// Sale de la configuración y no del Host de la petición: un Host falso mandaría
+    /// "Volver al banco" a otro sitio (OWASP Unvalidated Redirects and Forwards).
+    /// </remarks>
+    public string WebOrigin { get; set; } = "";
+
     /// <summary>Saldos iniciales de la demostración, en centavos (RF-24).</summary>
     public DemoBalancesOptions Balances { get; set; } = new();
 }

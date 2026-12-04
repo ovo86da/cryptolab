@@ -1,4 +1,4 @@
-// Entradas de la BFF: inicio de sesión, cierre y los POST de transferencia (T17, T18).
+// Entradas de la BFF: inicio, alta, cierre, accesos al servidor de identidad y los POST de transferencia (T17, T18, T18c).
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -8,10 +8,18 @@ namespace CryptoLab.Web;
 /// <summary>Rutas de sesión de la web, fuera de las páginas de Blazor.</summary>
 public static class WebEndpoints
 {
-    /// <summary>Publica el inicio, el cierre y el POST de transferencia protegido.</summary>
+    /// <summary>Publica el inicio, el alta, el cierre, los accesos de seguridad y el POST de transferencia.</summary>
     public static void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        // El HTML sigue en este origen (RNF-11). El destino es el origen fijo del contrato,
+        // no un valor de la petición: no hay open redirect.
+        app.MapGet("/register", () => Results.Redirect(IdentityLinks.Register));
+        app.MapGet("/security/passkeys", () => Results.Redirect(IdentityLinks.Passkeys))
+            .RequireAuthorization();
+        app.MapGet("/security/sessions", () => Results.Redirect(IdentityLinks.Sessions))
+            .RequireAuthorization();
 
         app.MapGet("/login", (HttpContext http) =>
         {

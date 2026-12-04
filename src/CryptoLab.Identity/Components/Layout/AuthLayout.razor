@@ -1,0 +1,11 @@
+@* Columna única del inicio, el alta y el TOTP, todavía sin sesión (T18c). Las páginas de gestión usan AccountLayout.
+   No usa el menú de la plantilla: esas pantallas no son el resto de la cuenta. *@
+@inherits LayoutComponentBase
+
+<div class="auth-page">
+    <main class="auth-main">
+        @Body
+    </main>
+</div>
+
+<DemoStrip Label="Servidor de identidad · 7101" />

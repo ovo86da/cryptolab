@@ -5,6 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  // Un solo laboratorio para todos los archivos: identidad, API y web en sus puertos fijos.
+  globalSetup: './support/global-setup.ts',
   // Cada prueba crea su propio usuario (RNF-06), así que pueden correr en paralelo.
   fullyParallel: true,
   forbidOnly: true,

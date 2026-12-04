@@ -1,0 +1,17 @@
+@* Franja del perfil Demo. En Normal no se muestra: no es un aviso de producción (T18c). *@
+@using CryptoLab.Common
+@using Microsoft.Extensions.Options
+
+@inject IOptions<CryptoLabOptions> Options
+
+@if (Options.Value.Profile == "Demo")
+{
+    <p class="lab-strip">@Label</p>
+}
+
+@code {
+    /// <summary>Texto de la franja: componente y puerto.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+}
