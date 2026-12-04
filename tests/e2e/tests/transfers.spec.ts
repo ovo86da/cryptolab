@@ -102,6 +102,17 @@ test.describe('cuentas y transferencias', () => {
     const debit = page.getByRole('row', { name: /Cargo/ });
     await expect(debit).toHaveCount(1);
     await expect(debit).toContainText('USD 50,00');
+
+    // T18d: desde el menú lateral, Blazor navega sin recargar (navegación mejorada). La
+    // hora del historial tiene que pasar igual a la del navegador (RNF-01) y no quedarse
+    // en el texto de reserva en UTC que pinta el servidor.
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Movimientos' }).click();
+    await page.getByRole('row').filter({ hasText: `•••• ${carla.checking.slice(-4)}` }).getByRole('link', { name: 'Historial' }).click();
+    const time = page.getByRole('row', { name: /Cargo/ }).locator('time');
+    await expect(time).not.toContainText('UTC');
+    expect(await time.evaluate((element: HTMLTimeElement) =>
+      element.textContent === new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'medium' })
+        .format(new Date(element.dateTime)))).toBe(true);
   });
 });
 
@@ -117,7 +128,7 @@ function accountCard(page: Page, accountNumber: string): Locator {
 async function login(page: Page, person: typeof ana): Promise<void> {
   await page.goto('https://localhost:7102/login');
   await signIn(page, person);
-  if (await page.getByText('Invalid authenticator code.').isVisible()) {
+  if (await page.getByText('el código de la app autenticadora no es válido.').isVisible()) {
     throw new Error('El código TOTP no sirvió. Cada paso solo vale una vez (RS-06).');
   }
 

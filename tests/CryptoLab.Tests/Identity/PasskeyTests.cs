@@ -115,7 +115,7 @@ public class PasskeyTests
         var replay = await lab.PostLoginAsync(credential);
         var html = await replay.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        Assert.Contains("Error: Invalid login attempt.", html, StringComparison.Ordinal);
+        Assert.Contains("Error: no se pudo iniciar sesión.", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         Assert.False(await lab.IsAuthenticatedAsync());
     }
 
@@ -139,7 +139,7 @@ public class PasskeyTests
         var html = await login.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        Assert.Contains("Error: Invalid login attempt.", html, StringComparison.Ordinal);
+        Assert.Contains("Error: no se pudo iniciar sesión.", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         Assert.False(await lab.IsAuthenticatedAsync());
     }
 

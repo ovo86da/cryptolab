@@ -77,6 +77,8 @@ public static class CryptoLabIdentityHost
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddUserManager<CryptoLabUserManager>()
             .AddSignInManager<CryptoLabSignInManager>()
+            // El alta muestra estos mensajes a la persona: en español (T18d).
+            .AddErrorDescriber<SpanishIdentityErrorDescriber>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<ReplayResistantTotpProvider>(ReplayResistantTotpProvider.ProviderName);
 

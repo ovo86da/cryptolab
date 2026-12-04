@@ -78,7 +78,9 @@ else
 
     // Solo anticipa: quien decide es la API (RF-29). Con el monto solo, la web sabe que un
     // tercero por encima del umbral pide reautenticación; el acumulado de 24 horas no lo
-    // conoce, y ahí la petición llega sin aviso. Al volver del step-up ya no se muestra.
+    // conoce, y ahí la petición llega sin aviso. Aceptado por el instructor al revisar T18d:
+    // la web no repite la regla de la API, solo avisa el caso seguro. Al volver del step-up
+    // ya no se muestra.
     private bool AnticipatesStepUp =>
         Draft is { OwnAccounts: false }
         && !AutoResume

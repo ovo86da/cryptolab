@@ -40,7 +40,7 @@ public class PasswordLockoutTests
         {
             var rejected = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
-            Assert.Contains("Invalid login attempt.", await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains("no se pudo iniciar sesión.", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()), StringComparison.Ordinal);
         }
 
         var locked = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
@@ -102,7 +102,7 @@ public class PasswordLockoutTests
         {
             var wrong = await client.PostTotpAsync(host.BaseUri, WrongCode(attempt));
             Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
-            Assert.Contains("Invalid authenticator code.", await wrong.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains("el código de la app autenticadora no es válido.", WebUtility.HtmlDecode(await wrong.Content.ReadAsStringAsync()), StringComparison.Ordinal);
         }
 
         AssertLockedOut(await client.PostTotpAsync(host.BaseUri, WrongCode(4)));
@@ -150,7 +150,7 @@ public class PasswordLockoutTests
         {
             var rejected = await client.PostLoginAsync(host.BaseUri, email, WrongPassword);
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
-            Assert.Contains("Invalid login attempt.", await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains("no se pudo iniciar sesión.", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()), StringComparison.Ordinal);
         }
 
         Assert.Equal(3, (await host.ReloadAsync(email)).AccessFailedCount);
@@ -162,7 +162,7 @@ public class PasswordLockoutTests
 
         var fourth = await client.PostLoginAsync(login, email, WrongPassword);
         Assert.Equal(HttpStatusCode.OK, fourth.StatusCode);
-        Assert.Contains("Invalid login attempt.", await fourth.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("no se pudo iniciar sesión.", WebUtility.HtmlDecode(await fourth.Content.ReadAsStringAsync()), StringComparison.Ordinal);
 
         AssertLockedOut(await client.PostLoginAsync(login, email, WrongPassword));
         var locked = await host.ReloadAsync(email);
@@ -322,10 +322,10 @@ public class PasswordLockoutTests
         var unknownBody = await unknown.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, wrong.StatusCode);
         Assert.Equal(unknown.StatusCode, wrong.StatusCode);
-        Assert.Contains("Invalid login attempt.", wrongBody, StringComparison.Ordinal);
-        Assert.Contains("Invalid login attempt.", unknownBody, StringComparison.Ordinal);
+        Assert.Contains("no se pudo iniciar sesión.", WebUtility.HtmlDecode(wrongBody), StringComparison.Ordinal);
+        Assert.Contains("no se pudo iniciar sesión.", WebUtility.HtmlDecode(unknownBody), StringComparison.Ordinal);
         // El token de antiforgery puede contener "99" por azar. El mensaje visible no.
-        var message = MessageAround(unknownBody, "Invalid login attempt.");
+        var message = MessageAround(WebUtility.HtmlDecode(unknownBody), "no se pudo iniciar sesión.");
         Assert.DoesNotContain("pep1", message, StringComparison.Ordinal);
         Assert.DoesNotContain("99", message, StringComparison.Ordinal);
         Assert.DoesNotContain("versión", message, StringComparison.OrdinalIgnoreCase);

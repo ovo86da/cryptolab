@@ -1,13 +1,11 @@
-﻿<StatusMessage Message="@StatusMessage" />
-<h3>Recovery codes</h3>
-<div class="alert alert-warning" role="alert">
-    <p>
-        <strong>Put these codes in a safe place.</strong>
-    </p>
-    <p>
-        If you lose your device and don't have the recovery codes you will lose access to your account.
-    </p>
-</div>
+﻿@* Códigos de recuperación recién generados. Se muestran una sola vez (RF-12, T07); el aviso
+   usa el componente común de mensajes (T18d). *@
+<StatusMessage Message="@StatusMessage" />
+<h2>Códigos de recuperación</h2>
+<Notice Kind="warning">
+    <p><strong>Guarda estos códigos en un lugar seguro.</strong></p>
+    <p>Si pierdes el dispositivo y no tienes los códigos, pierdes el acceso a la cuenta.</p>
+</Notice>
 <div class="row">
     <div class="col-md-12">
         @foreach (var recoveryCode in RecoveryCodes)

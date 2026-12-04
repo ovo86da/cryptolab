@@ -33,4 +33,10 @@ function cryptolabEnhance() {
 }
 
 cryptolabEnhance();
-document.addEventListener('enhancedload', cryptolabEnhance);
+
+// Blazor emite enhancedload en su propio objeto, no en document: escuchado en document
+// nunca llegaba, y el historial abierto desde el menú (navegación mejorada) se quedaba
+// en UTC (T18d). Este script va después de blazor.web.js, así que Blazor ya existe.
+if (window.Blazor && typeof window.Blazor.addEventListener === 'function') {
+    window.Blazor.addEventListener('enhancedload', cryptolabEnhance);
+}

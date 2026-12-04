@@ -95,6 +95,8 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
     public void RedirectToCurrentPageWithStatus(string message, HttpContext context)
         => RedirectToWithStatus(CurrentPath, message, context);
 
+    // La plantilla escribía el id del usuario en el mensaje. Es un detalle interno que la
+    // persona no necesita (RS-56); userManager se queda para no cambiar a quien llama (T18d).
     public void RedirectToInvalidUser(UserManager<ApplicationUser> userManager, HttpContext context)
-        => RedirectToWithStatus("Account/InvalidUser", $"Error: Unable to load user with ID '{userManager.GetUserId(context.User)}'.", context);
+        => RedirectToWithStatus("Account/InvalidUser", "Error: no se pudo cargar la cuenta.", context);
 }
