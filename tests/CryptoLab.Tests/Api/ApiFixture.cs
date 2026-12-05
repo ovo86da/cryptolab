@@ -79,6 +79,7 @@ internal sealed class ApiFixture : IAsyncDisposable
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
+            builder.UseComponentSettings(CryptoLabComponent.Api);
             builder.Logging.AddProvider(logs);
             CryptoLabConfiguration.Apply(builder, values);
             if (clock is not null)

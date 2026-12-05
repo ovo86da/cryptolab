@@ -402,6 +402,7 @@ internal sealed class WebLab : IAsyncDisposable
         {
             builder.WebHost.UseUrls("https://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
+            builder.UseComponentSettings(CryptoLabComponent.Web);
             builder.Logging.AddProvider(logs);
             builder.Services.AddSingleton<TimeProvider>(clock);
             CryptoLabConfiguration.Apply(builder, values);

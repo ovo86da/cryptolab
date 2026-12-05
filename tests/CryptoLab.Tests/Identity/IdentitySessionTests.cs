@@ -386,13 +386,13 @@ internal sealed class SessionHost : IAsyncDisposable
             // SecurePolicy = Always rechaza el antiforgery si la petición no es HTTPS (RS-21).
             builder.WebHost.UseUrls("https://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
+            // Los niveles de log son los que trae el servidor de identidad, no unos de la
+            // prueba: así se ve lo que la consola de la demostración mostraría (RS-39).
+            builder.UseComponentSettings(CryptoLabComponent.Identity);
             builder.Services.AddSingleton<TimeProvider>(clock);
             CryptoLabConfiguration.Apply(builder, values);
             if (logs is not null)
             {
-                // Los niveles son los que trae el servidor de identidad, no unos de la
-                // prueba: así se ve lo que la consola de la demostración mostraría (RS-39).
-                builder.Configuration.AddInMemoryCollection(ShippedLogLevels());
                 builder.Logging.AddProvider(logs);
             }
         }, services =>
@@ -413,25 +413,6 @@ internal sealed class SessionHost : IAsyncDisposable
         await app.StartAsync();
         var address = app.Urls.Single();
         return new SessionHost(app, data, new Uri(address), webClientSecret);
-    }
-
-    /// <summary>
-    /// Sección <c>Logging</c> de <c>appsettings.json</c> y <c>appsettings.Development.json</c>
-    /// del servidor de identidad, en ese orden: la demostración corre en Development.
-    /// Solo esa sección: el resto (la semilla, la base) lo fija la prueba.
-    /// </summary>
-    private static Dictionary<string, string?> ShippedLogLevels()
-    {
-        var root = RepositoryLayout.Find(AppContext.BaseDirectory)?.Root
-            ?? throw new InvalidOperationException("La prueba debe correr dentro del repositorio.");
-        var project = Path.Combine(root, "src", "CryptoLab.Identity");
-        var shipped = new ConfigurationBuilder()
-            .AddJsonFile(Path.Combine(project, "appsettings.json"), optional: false)
-            .AddJsonFile(Path.Combine(project, "appsettings.Development.json"), optional: false)
-            .Build();
-        return shipped.GetSection("Logging").AsEnumerable()
-            .Where(pair => pair.Value is not null)
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
     }
 
     public async ValueTask DisposeAsync()

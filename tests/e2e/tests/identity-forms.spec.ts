@@ -4,10 +4,10 @@
 // reautenticación: el EditForm ya trae su token y la página agregaba otro, y el
 // servidor recibía dos valores en __RequestVerificationToken (RS-53).
 //
-// La persona es dora: es la única sembrada sin TOTP y ninguna otra prueba la usa
-// (RNF-06). Ana, Bruno y Carla son de transfers.spec.ts, que corre en paralelo, y
-// un código TOTP solo vale una vez por persona (RS-06).
-import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
+// La persona es dora: es la única sembrada sin TOTP. La prueba tiene su propio
+// laboratorio con bases nuevas (support/fixtures.ts, RNF-06).
+import { type Browser, type CDPSession, type Page } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { Secret, TOTP } from 'otpauth';
 
 const dora = {
