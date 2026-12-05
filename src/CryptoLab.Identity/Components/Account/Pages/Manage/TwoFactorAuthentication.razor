@@ -1,4 +1,6 @@
-﻿@* Gestión del TOTP de la plantilla. No ofrece desactivarlo: RF-16, T04. *@
+﻿@* Gestión del TOTP de la plantilla. No ofrece desactivarlo: RF-16, T04.
+   Tampoco enlaza a EnableAuthenticator: con el TOTP activo volvía a mostrar la semilla
+   (H-01, RS-08). La activación es ActivateTotp (RF-12); reconfigurar es RF-15 (T23). *@
 @page "/Account/Manage/TwoFactorAuthentication"
 
 @using Microsoft.AspNetCore.Http.Features
@@ -52,15 +54,6 @@
         <a href="Account/Manage/GenerateRecoveryCodes" class="btn btn-primary">Reset recovery codes</a>
     }
 
-    <h4>Authenticator app</h4>
-    @if (!hasAuthenticator)
-    {
-        <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Add authenticator app</a>
-    }
-    else
-    {
-        <a href="Account/Manage/EnableAuthenticator" class="btn btn-primary">Set up authenticator app</a>
-    }
 }
 else
 {
@@ -72,7 +65,6 @@ else
 
 @code {
     private bool canTrack;
-    private bool hasAuthenticator;
     private int recoveryCodesLeft;
     private bool is2faEnabled;
     private bool isMachineRemembered;
@@ -90,7 +82,6 @@ else
         }
 
         canTrack = HttpContext.Features.Get<ITrackingConsentFeature>()?.CanTrack ?? true;
-        hasAuthenticator = await UserManager.GetAuthenticatorKeyAsync(user) is not null;
         is2faEnabled = await UserManager.GetTwoFactorEnabledAsync(user);
         isMachineRemembered = await SignInManager.IsTwoFactorClientRememberedAsync(user);
         recoveryCodesLeft = await UserManager.CountRecoveryCodesAsync(user);

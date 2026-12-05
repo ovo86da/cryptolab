@@ -2,7 +2,6 @@
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
@@ -67,6 +66,8 @@ public class SessionRevocationTests
             var added = await users.AddPasswordAsync(user, Password);
             Assert.True(added.Succeeded, string.Join(' ', added.Errors.Select(error => error.Code)));
         });
+        // Cambiar la contraseña exige la reautenticación de un solo uso (RS-14, S01).
+        await pair.Lab.GrantReauthenticationAsync();
 
         var changed = await pair.Lab.ChangePasswordAsync(Password, NextPassword);
         var body = await changed.Content.ReadAsStringAsync();
@@ -82,6 +83,8 @@ public class SessionRevocationTests
         // Regenerar los códigos es un evento de RS-22. Identity no rota el sello en ese
         // camino: sin UpdateSecurityStampAsync la otra sesión seguiría viva.
         await using var pair = await Pair.OpenAsync();
+        // Regenerar los códigos exige la reautenticación de un solo uso (RS-14, S01).
+        await pair.Lab.GrantReauthenticationAsync();
 
         var generated = await pair.Lab.GenerateRecoveryCodesAsync();
         var html = await generated.Content.ReadAsStringAsync();
@@ -109,36 +112,20 @@ public class SessionRevocationTests
     }
 
     [Fact]
-    public async Task ResetPassword_RejectsTheCurrentSessionToo()
+    public async Task RevokeAllSessions_RejectsTheCurrentSessionToo()
     {
-        // El restablecimiento cierra todas las sesiones, también la que envía el formulario,
-        // y no renueva la cookie (RS-22). Los refresh tokens de las dos dejan de servir.
+        // El restablecimiento de la contraseña (T22) y el comando del instructor (T24) cierran
+        // todas las sesiones, también la que pidió el cambio, y no renuevan la cookie (RS-22).
+        // La página ResetPassword de la plantilla se quitó en S01 (H-08), así que se llama al
+        // servicio que esas tareas tienen que usar. Los refresh tokens de las dos dejan de servir.
         await using var pair = await Pair.OpenAsync();
-        string code;
         using (var scope = pair.Lab.Host.App.Services.CreateScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var user = await users.FindByEmailAsync(Email);
             Assert.NotNull(user);
-            code = await users.GeneratePasswordResetTokenAsync(user);
+            await scope.ServiceProvider.GetRequiredService<SessionRevocation>().RevokeAllSessionsAsync(user);
         }
-
-        var encoded = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-        var page = new Uri(pair.Lab.Host.BaseUri, "/Account/ResetPassword?code=" + Uri.EscapeDataString(encoded));
-        var token = await pair.Lab.Client.AntiforgeryTokenAsync(page);
-        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["_handler"] = "reset-password",
-            ["__RequestVerificationToken"] = token,
-            ["Input.Email"] = Email,
-            ["Input.Password"] = Password,
-            ["Input.ConfirmPassword"] = Password,
-            ["Input.Code"] = code,
-        });
-        var reset = await pair.Lab.Client.PostAsync(page, body);
-        var html = await reset.Content.ReadAsStringAsync();
-        Assert.True(reset.StatusCode == HttpStatusCode.Redirect, html);
-        Assert.Contains("ResetPasswordConfirmation", reset.Headers.Location?.OriginalString, StringComparison.Ordinal);
 
         pair.Lab.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.False((await pair.Lab.SessionAsync()).Authenticated);

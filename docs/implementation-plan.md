@@ -334,7 +334,10 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
   - Los estados comprobados en la revisión: T-93 deja de ser Hueco; T-30, T-76, T-77, T-79 y T-94 ya tienen prueba; el bloqueo también frena la passkey (T-40, AC-46).
   - Las amenazas nuevas de H-01 a H-06, con lo que dejaron S01 y S02.
   - H-05 (pendiente de T21), H-09 (aceptado) y H-11 (limitación de la herramienta), como quedaron en la revisión.
-- **Notas:** los cambios que la skill proponga a requisitos o historias los decide el instructor; esta tarea no los aplica sola.
+- **Notas:**
+  - Los cambios que la skill proponga a requisitos o historias los decide el instructor; esta tarea no los aplica sola.
+  - Registrar en el threat model 0.5: la reautenticación de T09 no está ligada a una acción; una reautenticación pedida para una passkey sirve también para cambiar la contraseña o regenerar los códigos (un solo uso y 2 minutos, como pide RS-14). Observación de la revisión de S01.
+  - Actualizar en `docs/security-review.md` el estado de H-01, H-02, H-03, H-06 y H-08 a cerrados por S01, y de H-04, H-07 y H-10 cuando cierre S02.
 
 ## Fase 6 · Si da el tiempo
 

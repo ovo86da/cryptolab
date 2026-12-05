@@ -186,6 +186,33 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         return result;
     }
 
+    /// <summary>
+    /// Comprueba la contraseña actual en una página de la cuenta (cambiar la contraseña) y
+    /// cuenta el fallo para el bloqueo.
+    /// </summary>
+    /// <remarks>
+    /// <c>ChangePasswordAsync</c> y <c>CheckPasswordAsync</c> de Identity no llaman a
+    /// <c>AccessFailedAsync</c>: con una sesión robada se podían probar contraseñas sin
+    /// límite desde la página de cambio (H-03, RS-04). Con la cuenta bloqueada ni siquiera
+    /// se compara: tampoco vale la correcta, igual que en el inicio de sesión.
+    /// </remarks>
+    public async Task<SignInResult> CheckCurrentPasswordAsync(ApplicationUser user, string? password)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (await IsLockedOut(user))
+        {
+            return await LockedOut(user);
+        }
+
+        if (string.IsNullOrEmpty(password) || !await UserManager.CheckPasswordAsync(user, password))
+        {
+            Logger.LogWarning("Cambio de contraseña rechazado: la contraseña actual no coincide.");
+            return await CountFailureAsync(user, lockoutOnFailure: true);
+        }
+
+        return SignInResult.Success;
+    }
+
     /// <summary>Valida el TOTP sin dejar la cookie que se salta el segundo factor.</summary>
     /// <remarks>
     /// El parámetro <paramref name="rememberClient"/> se ignora: la página ya no lo ofrece (RF-07).

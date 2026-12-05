@@ -1,12 +1,15 @@
 ﻿@* Códigos de recuperación de la plantilla. No enlaza a ResetAuthenticator: esa página
    desactivaba el TOTP (RF-16). El restablecimiento correcto llega en T23 (RF-15).
-   Regenerarlos cierra las demás sesiones: Identity no rota el sello en este camino (T10, RS-22). *@
+   Regenerarlos cierra las demás sesiones: Identity no rota el sello en este camino (T10, RS-22).
+   Exige la reautenticación de un solo uso de T09 y la consume con la regeneración (RF-14,
+   RS-14, H-02): con una sesión robada no se obtienen códigos para entrar sin TOTP. *@
 @page "/Account/Manage/GenerateRecoveryCodes"
 
 @using Microsoft.AspNetCore.Identity
 @using CryptoLab.Identity.Data
 
 @inject UserManager<ApplicationUser> UserManager
+@inject ReauthenticationGrantStore Reauthentication
 @inject SessionRevocation Sessions
 @inject SecurityAudit Audit
 @inject IdentityRedirectManager RedirectManager
@@ -33,18 +36,33 @@ else
             Generating new recovery codes does not change the keys used in authenticator apps.
         </p>
     </div>
+    @* El formulario se pinta siempre: en SSR, un POST cuyo formulario no está en la página
+       no llega al manejador, y el rechazo sin reautenticación tiene que ocurrir ahí (RS-14). *@
     <div>
         <form @formname="generate-recovery-codes" @onsubmit="OnSubmitAsync" method="post">
             <AntiforgeryToken />
-            <button class="btn btn-danger" type="submit">Generate Recovery Codes</button>
+            @if (canGenerate)
+            {
+                <button class="btn btn-danger" type="submit">Generate Recovery Codes</button>
+            }
+            else
+            {
+                <a class="btn btn-primary" href="@ReauthenticationLink">Reautenticarme para regenerar los códigos</a>
+            }
         </form>
     </div>
 }
 
 @code {
+    private const string ReturnPath = "/Account/Manage/GenerateRecoveryCodes";
+
     private string? message;
     private ApplicationUser? user;
     private IEnumerable<string>? recoveryCodes;
+    private bool canGenerate;
+
+    private static string ReauthenticationLink =>
+        "Account/Manage/Reauthenticate?returnUrl=" + Uri.EscapeDataString(ReturnPath);
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -63,6 +81,8 @@ else
         {
             throw new InvalidOperationException("Cannot generate recovery codes for user because they do not have 2FA enabled.");
         }
+
+        canGenerate = await Reauthentication.HasFreshAsync(user);
     }
 
     private async Task OnSubmitAsync()
@@ -74,9 +94,25 @@ else
         }
 
         var userId = await UserManager.GetUserIdAsync(user);
-        recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
-        if (recoveryCodes is null)
+        var attempted = false;
+        // Se consume en la misma transacción que guarda los códigos: si no se guardan, la
+        // prueba sigue disponible; si ya se usó, no hay códigos nuevos (RS-14, H-02).
+        var generated = await Reauthentication.ConsumeAndAsync(user, async () =>
         {
+            attempted = true;
+            recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TotpEnrollment.RecoveryCodeCount);
+            return recoveryCodes is not null;
+        });
+        if (!attempted)
+        {
+            // Sin una reautenticación vigente, o ya usada en otra petición (RS-14).
+            RedirectManager.RedirectTo("Account/Manage/Reauthenticate", new() { ["returnUrl"] = ReturnPath });
+            return;
+        }
+
+        if (!generated)
+        {
+            recoveryCodes = null;
             message = "Error: no se pudieron generar los códigos.";
             return;
         }

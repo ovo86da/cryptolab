@@ -11,10 +11,11 @@ namespace CryptoLab.Identity;
 /// </summary>
 /// <remarks>
 /// Agregar o quitar una passkey, cambiar la contraseña, regenerar los códigos y
-/// "cerrar las demás" llaman a <see cref="RevokeOtherSessionsAsync"/>. El restablecimiento
-/// llama a <see cref="RevokeAllSessionsAsync"/>. Reconfigurar el TOTP (T23) tiene que usar
-/// la primera; el comando del instructor (T24), la segunda. Esas dos acciones todavía no
-/// existen: si se implementan sin esta clase, la otra sesión seguiría viva.
+/// "cerrar las demás" llaman a <see cref="RevokeOtherSessionsAsync"/>. Reconfigurar el TOTP
+/// (T23) tiene que usar la primera; el restablecimiento de la contraseña (T22) y el comando
+/// del instructor (T24), <see cref="RevokeAllSessionsAsync"/>. Esas acciones todavía no
+/// existen (el restablecimiento de la plantilla se quitó en S01, H-08): si se implementan
+/// sin esta clase, la otra sesión seguiría viva.
 /// </remarks>
 public sealed class SessionRevocation
 {
