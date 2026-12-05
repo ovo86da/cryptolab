@@ -154,7 +154,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-20 ❌7 | `Api/TransfersApiTests.cs` · `CreateTransfer_ParallelRequests_StopAtTheDailyLimit` | Cubierto |
 | US-20 ❌8 | `Api/TransfersApiTests.cs` · `CreateTransfer_ParallelRequests_LetAtMostOneThroughWithoutStepUp` | Cubierto |
 | US-21 ❌4 | `Hosting/CryptoLabStartupTests.cs` · `Ensure_DailyLimitNotAboveThreshold_RefusesAndLogsTheReason`, `Ensure_AnaCheckingBelowDemoTransfer_RefusesAndLogsTheReason` | Cubierto |
-| US-21 ❌5 | `Tool/MailpitTests.cs` · `RunArguments_PublishedPorts_OnlyOnLoopback`, `RunArguments_NoRelayConfigured_MailStaysInMailpit`. El envío de un correo real se prueba en T21, la primera tarea que envía uno | Cubierto (configuración; el envío real, T21) |
+| US-21 ❌5 | `Tool/MailpitTests.cs` · `RunArguments_PublishedPorts_OnlyOnLoopback`, `RunArguments_NoRelayConfigured_MailStaysInMailpit`, que cubren la configuración de Mailpit (T02). La app todavía no envía correos: el envío real se prueba en T21, la primera tarea que envía uno | Si da el tiempo (T21) |
 | US-21 ❌6 | `Seed/DevelopmentSeedTests.cs` · `Start_EnvironmentOtherThanDevelopment_DoesNotCreateLabUsers` | Cubierto |
 | US-21 ❌7 | `Hosting/CryptoLabPipelineTests.cs` · `Throw_Development_ReturnsGenericPageWithServerCorrelationId`, `Throw_ApiInDevelopment_ReturnsProblemWithoutTheTrace` | Cubierto |
 | US-22 ❌2 | `Identity/PepperedPasswordHasherTests.cs` · `Hash_WithoutThePepperKey_IsNotAPbkdf2Hash`; `Identity/PasswordLockoutTests.cs` · `StoredHash_WithoutThePepper_IsNotAPbkdf2Hash`; E2E `demo.spec.ts` · "mostrar la base de datos: la semilla está cifrada y el hash no sirve sin el pepper" | Cubierto |
@@ -176,16 +176,16 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 
 | Estado | Casos |
 |---|---|
-| Cubierto | 84 |
+| Cubierto | 83 |
 | Manual | 0 |
-| Si da el tiempo (T21 a T26) | 21 |
+| Si da el tiempo (T21 a T26) | 22 |
 | Sin prueba | 0 |
 | No aplica (ADR 0002) | 1 |
 | **Total de casos ❌ en las historias 1.1** | **106** |
 
 - Ningún caso Imprescindible quedó sin prueba. Los cuatro casos *(Si)* dentro de tareas Imprescindibles que ya se hicieron (US-01 ❌11, US-03 ❌10, US-18 ❌9, US-19 ❌11) están cubiertos, igual que US-22 ❌8; US-22 ❌9 no se hizo en T03 y queda para T24.
 - Ningún caso ❌ depende solo de una prueba manual. Las pruebas manuales de arriba complementan casos ya cubiertos (US-02 ❌6 en Safari) o puntos que no son ❌.
-- US-21 ❌5 cuenta como cubierto por la configuración de Mailpit (T02); el envío de un correo real se comprueba en T21.
+- US-21 ❌5 cuenta como pendiente de T21: la configuración de Mailpit está cubierta (T02), pero la app todavía no envía correos, así que el caso completo se comprueba cuando T21 envíe el primero.
 
 ## Última corrida completa
 
