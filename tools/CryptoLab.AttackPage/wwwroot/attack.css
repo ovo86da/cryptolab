@@ -340,6 +340,24 @@ body[data-site="cross"] [data-when="same"] {
     font-variant-numeric: tabular-nums;
 }
 
+.bait-control {
+    display: flex;
+    align-items: center;
+    gap: var(--at-space-2);
+    margin-top: var(--at-space-2);
+}
+
+.bait-control input {
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--at-accent);
+}
+
+/* .btn pone display: inline-flex, que ganaría al atributo hidden sin esta regla. */
+.decoy-bait[hidden] {
+    display: none;
+}
+
 .hidden-target {
     display: none;
 }
