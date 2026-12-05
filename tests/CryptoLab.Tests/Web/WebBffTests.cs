@@ -1,4 +1,5 @@
-// Sesión de la BFF: cookie robada, tope de 8 horas, renovación revocada, step-up ajeno y CSRF (T17).
+// Sesión de la BFF: cookie robada, inactividad de 15 minutos, tope de 8 horas, renovación
+// revocada, ReturnUrl de /login, step-up ajeno y CSRF (T17, S02).
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -218,6 +219,77 @@ public class WebBffTests
         using var local = host.CreateClient();
         var kept = await LoginReturnLocationAsync(local, host, "/cuenta");
         Assert.True(kept == "/cuenta" || kept.EndsWith("/cuenta", StringComparison.Ordinal), kept);
+    }
+
+    [Fact]
+    public async Task Login_ReturnUrlWithControlCharacter_StaysOnThisHost()
+    {
+        // US-01 ❌10 en la web, R4 de la revisión de seguridad (H-04): /%09/evil.example
+        // empieza con "/" y su segundo carácter es un tabulador, así que pasaba un filtro
+        // que solo mira "//" y "/\". El parser de URL del navegador quita tabuladores y
+        // saltos de línea (WHATWG URL) y navega a //evil.example después del código. Con
+        // \n o \r\n Kestrel rechazaba la cabecera Location y respondía 500. Debe volver a
+        // una ruta de este sitio, con 302, en los tres casos.
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        await using var authority = await FakeAuthority.StartAsync();
+        await using var host = await WebLab.StartAsync(clock, authority);
+        host.UseTestCallback();
+
+        foreach (var evil in new[] { "/\t/evil.example/rob", "/\n/evil.example/rob", "/\r\n/evil.example/rob" })
+        {
+            using var client = host.CreateClient();
+            var location = await LoginReturnLocationAsync(client, host, evil);
+            var resolved = new Uri(host.BaseUri, location);
+            Assert.Equal(host.BaseUri.Authority, resolved.Authority);
+            Assert.DoesNotContain("evil", location, StringComparison.OrdinalIgnoreCase);
+            Assert.False(location.Any(char.IsControl), Uri.EscapeDataString(location));
+        }
+    }
+
+    [Fact]
+    public async Task Session_WithoutRequestsForMoreThan15Minutes_Expires()
+    {
+        // US-13 punto 1 y H-07: una cookie olvidada en un equipo compartido. Sin
+        // peticiones durante más de 15 minutos la sesión de la web vence, aunque el
+        // access token siga vigente y falten horas para el tope de 8 (RS-19).
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
+        await using var authority = await FakeAuthority.StartAsync();
+        authority.RefreshReturnsInvalidGrant = false;
+        await using var host = await WebLab.StartAsync(clock, authority);
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 9 * 60 * 60);
+
+        clock.Advance(TimeSpan.FromMinutes(14));
+        Assert.True((await client.ReadMeAsync(host)).Authenticated);
+
+        clock.Advance(TimeSpan.FromMinutes(16));
+        var idle = await client.ReadMeAsync(host);
+        Assert.False(idle.Authenticated);
+    }
+
+    [Fact]
+    public async Task Session_WithARequestEvery10Minutes_StaysUntilTheAbsoluteLimit()
+    {
+        // US-13 puntos 1 y 2 y H-07: la inactividad se mide desde la última petición,
+        // no desde el inicio. Con una petición cada 10 minutos la sesión sigue, pero la
+        // actividad no la lleva más allá de las 8 horas desde auth_time (RS-19).
+        var start = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTimeProvider(start);
+        await using var authority = await FakeAuthority.StartAsync();
+        authority.RefreshReturnsInvalidGrant = false;
+        await using var host = await WebLab.StartAsync(clock, authority);
+        using var client = host.CreateClient();
+        await client.EstablishAsync(host, expiresInSeconds: 9 * 60 * 60);
+
+        var limit = start.AddHours(8);
+        while (clock.GetUtcNow().AddMinutes(10) < limit)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            Assert.True((await client.ReadMeAsync(host)).Authenticated, clock.GetUtcNow().ToString("o"));
+        }
+
+        clock.Advance(limit - clock.GetUtcNow());
+        Assert.False((await client.ReadMeAsync(host)).Authenticated);
     }
 
     private static async Task<string> LoginReturnLocationAsync(SessionClient client, WebLab host, string returnUrl)

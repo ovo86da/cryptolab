@@ -2,6 +2,7 @@
 // La tabla solo recibe inserciones. El log no lleva secretos ni el texto de un usuario que no existe.
 using System.Buffers.Text;
 using System.Text.Json;
+using CryptoLab.Common;
 using CryptoLab.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 

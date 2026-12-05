@@ -56,7 +56,7 @@ dotnet test --filter "FullyQualifiedName~PasskeyTests"    # una clase
 No se automatizan porque dependen del hardware o de un navegador que Playwright no controla con el autenticador virtual. Se hacen a mano antes de la clase, con la app levantada con `up`:
 
 1. **Touch ID real.** Registrar una passkey de `ana` con Touch ID en Chrome y en Safari, cerrar sesión y entrar con ella sin TOTP. Confirma que el autenticador de la plataforma hace lo mismo que el virtual de las E2E.
-2. **Safari desde `127.0.0.1`.** Abrir la página de ataque en `https://127.0.0.1:7198` en Safari y comprobar que no ofrece la passkey de `localhost` (US-02 ❌6; la E2E lo prueba en Chromium).
+2. **Safari desde `127.0.0.1`.** Abrir la página de ataque en `http://127.0.0.1:7198` (`127.0.0.1` es un contexto seguro para WebAuthn aunque sea `http`) en Safari y comprobar que no ofrece la passkey de `localhost` (US-02 ❌6; la E2E lo prueba en Chromium).
 3. **Mostrar la base.** Abrir `identity.db` con un visor de SQLite y mostrar que la semilla TOTP y el hash de `ana` están cifrados y que los códigos de recuperación están con hash (US-22 punto 1, US-24 punto 4). La E2E `mostrar la base de datos…` hace la misma consulta; en clase se muestra en vivo.
 
 ## Inventario de casos ❌
@@ -72,7 +72,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-01 ❌7 | `Identity/AuditTests.cs` · `Login_UnknownUser_LogAndAuditSayUsuarioDesconocido` | Cubierto |
 | US-01 ❌8 | `Identity/AuditTests.cs` · `Login_WrongPasswordAndTotp_LogOmitsTheSecrets` | Cubierto |
 | US-01 ❌9 | `Identity/PasswordLockoutTests.cs` · `PasswordSignIn_AfterRepeatedFailures_RejectsTheCorrectPasswordUntilTheLockoutGrows` | Cubierto |
-| US-01 ❌10 | `Identity/TotpAndRecoveryTests.cs` · `TotpSignIn_AbsoluteReturnUrl_StaysOnThisHost` | Cubierto |
+| US-01 ❌10 | `Identity/TotpAndRecoveryTests.cs` · `TotpSignIn_AbsoluteReturnUrl_StaysOnThisHost`; en la web, `Web/WebBffTests.cs` · `Login_ReturnUrlWithBackslash_StaysOnThisHost`, `Login_ReturnUrlWithControlCharacter_StaysOnThisHost` (S02) | Cubierto |
 | US-01 ❌11 *(Si)* | `Identity/TotpAndRecoveryTests.cs` · `TotpSignIn_TwoParallelRequestsWithTheSameCode_AcceptsOnlyOne` | Cubierto |
 | US-02 ❌3 | `Identity/PasskeyTests.cs` · `AddPasskey_WithoutUserVerification_IsRejected`, `PasskeySignIn_WithoutUserVerification_IsRejected`; E2E `passkeys.spec.ts` · "el navegador bloquea la passkey si el autenticador no verificó al usuario"; `demo.spec.ts` · "respuesta con UV = 0: el navegador bloquea la ceremonia" | Cubierto |
 | US-02 ❌4 | `Identity/PasskeyTests.cs` · `PasskeySignIn_WhenTheAssertionWasAlreadyUsed_IsRejected`, `PasskeySignIn_WithoutTheStateCookie_IsRejected`; E2E `demo.spec.ts` · "reenviar una respuesta de passkey: se rechaza porque el challenge ya se consumió" | Cubierto |

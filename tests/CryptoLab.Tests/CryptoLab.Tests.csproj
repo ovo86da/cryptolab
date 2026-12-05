@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\CryptoLab.Web\CryptoLab.Web.csproj" />
     <ProjectReference Include="..\..\src\CryptoLab.Api\CryptoLab.Api.csproj" />
     <ProjectReference Include="..\..\tools\CryptoLab.Tool\CryptoLab.Tool.csproj" />
+    <ProjectReference Include="..\..\tools\CryptoLab.AttackPage\CryptoLab.AttackPage.csproj" />
   </ItemGroup>
 
   <!-- Nota de T20: los tres componentes traen appsettings.json y en la carpeta de salida

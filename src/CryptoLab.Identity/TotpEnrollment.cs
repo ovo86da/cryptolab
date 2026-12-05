@@ -1,5 +1,6 @@
 // Cookie de quien escribió bien la contraseña y todavía no tiene TOTP (T07, RF-12).
 using System.Security.Claims;
+using CryptoLab.Common;
 using CryptoLab.Identity.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;

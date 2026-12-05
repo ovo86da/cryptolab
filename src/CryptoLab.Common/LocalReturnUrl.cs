@@ -1,7 +1,9 @@
-// ReturnUrl de las páginas de inicio. Solo se sigue una ruta de este sitio (T07, US-01 ❌10).
-namespace CryptoLab.Identity;
+// ReturnUrl del servidor de identidad y de /login de la web. Solo se sigue una ruta del
+// propio sitio (T07, US-01 ❌10, S02). Una sola copia para los dos: H-04 salió de que la
+// web tenía su propio filtro y no rechazaba los caracteres de control.
+namespace CryptoLab.Common;
 
-/// <summary>Normaliza la URL de regreso para que no salga del servidor de identidad.</summary>
+/// <summary>Normaliza la URL de regreso para que no salga del sitio que la recibe.</summary>
 /// <remarks>
 /// La plantilla (<c>IdentityRedirectManager</c> de <c>blazor -au Individual</c>) acepta
 /// cualquier URI relativa bien formada y solo rechaza las que empiezan por <c>//</c>.
@@ -49,6 +51,12 @@ public static class LocalReturnUrl
         return url;
     }
 
+    /// <summary>
+    /// Tabuladores y saltos de línea: el parser de URL del navegador los quita antes de
+    /// resolver (WHATWG URL, "remove all ASCII tab or newline"), así que <c>/\t/sitio</c>
+    /// se vuelve <c>//sitio</c>, otro host (H-04). Un \n en la cabecera Location, además,
+    /// lo rechaza Kestrel con un 500.
+    /// </summary>
     private static bool HasControl(string url)
     {
         foreach (var character in url)
