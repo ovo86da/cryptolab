@@ -255,6 +255,13 @@ public class AuditTests
         Assert.Equal(UserAgent, signedIn.UserAgent);
         Assert.Equal(clock.GetUtcNow(), signedIn.OccurredAt);
 
+        // Cambiar la contraseña exige la reautenticación de un solo uso (RS-14, S01). Se anota
+        // directo en el almacén para no sumar otro evento de reautenticación a esta prueba.
+        using (var scope = host.App.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ReauthenticationGrantStore>().GrantAsync(user);
+        }
+
         await ChangePasswordAsync(client, host.BaseUri);
         Assert.Single(await host.EventsAsync(), item => item.Action == SecurityAudit.ActionPassword);
 

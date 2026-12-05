@@ -111,6 +111,12 @@ public sealed class SecurityAudit
     /// <summary>La reautenticación era para eliminar una passkey.</summary>
     public const string ActionDeletePasskey = "delete_passkey";
 
+    /// <summary>La reautenticación era para cambiar la contraseña (S01, RS-14).</summary>
+    public const string ActionChangePassword = "change_password";
+
+    /// <summary>La reautenticación era para regenerar los códigos de recuperación (S01, RS-14).</summary>
+    public const string ActionRegenerateRecoveryCodes = "regenerate_recovery_codes";
+
     /// <summary>La reautenticación no dijo la página. No se copia la URL (RS-40).</summary>
     public const string ActionUnspecified = "unspecified";
 
@@ -172,6 +178,16 @@ public sealed class SecurityAudit
         if (local.Contains("/Account/Manage/Passkeys", StringComparison.Ordinal))
         {
             return ActionAddPasskey;
+        }
+
+        if (local.Contains("/Account/Manage/ChangePassword", StringComparison.Ordinal))
+        {
+            return ActionChangePassword;
+        }
+
+        if (local.Contains("/Account/Manage/GenerateRecoveryCodes", StringComparison.Ordinal))
+        {
+            return ActionRegenerateRecoveryCodes;
         }
 
         return ActionUnspecified;
