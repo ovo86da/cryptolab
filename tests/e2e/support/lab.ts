@@ -1,7 +1,10 @@
-// Laboratorio de las pruebas E2E: compila, crea las claves en una carpeta temporal y
-// levanta identidad, API, web y la página de ataque (T19) con bases nuevas. globalSetup
-// lo arranca una vez para todos los archivos: dos specs no pueden abrir los mismos
-// puertos a la vez.
+// Laboratorio de las pruebas E2E. globalSetup compila una vez, crea las claves en una
+// carpeta temporal y levanta la página de ataque (T19), que no guarda estado. Cada
+// prueba que lo pide arranca su propio servidor de identidad, API y web con bases
+// nuevas (fixtures.ts): ana, bruno, carla y dora empiezan sin historia de otra prueba,
+// ni acumulado de RF-29, ni bloqueo, ni pasos TOTP usados (RNF-06; decisión de T20,
+// mientras T21 no permita crear un usuario por prueba). Los puertos son fijos, así que
+// las pruebas corren de a una.
 import { spawn, type ChildProcess } from 'node:child_process';
 import https from 'node:https';
 import { existsSync } from 'node:fs';
@@ -10,7 +13,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const repo = findRepo();
+export const repo = findRepo();
+
+/** Variable con la que globalSetup pasa la carpeta de las claves a los workers. */
+export const keysVariable = 'CRYPTOLAB_E2E_KEYS';
 
 function findRepo(): string {
   const candidates = [path.resolve(process.cwd(), '../..'), process.cwd()];
@@ -22,22 +28,22 @@ function findRepo(): string {
   return found;
 }
 
-export class Lab {
+/** Lo que vive toda la corrida: la compilación, las claves y la página de ataque. */
+export class LabBase {
   private constructor(
-    private readonly directory: string,
-    private readonly processes: ChildProcess[],
+    readonly directory: string,
+    readonly keys: string,
+    private readonly attackPage: ChildProcess,
   ) {}
 
-  static async start(): Promise<Lab> {
-    await listenFree(7101);
-    await listenFree(7102);
-    await listenFree(7103);
-    await listenFree(7199);
+  static async start(): Promise<LabBase> {
+    for (const port of [7101, 7102, 7103, 7199]) {
+      await listenFree(port);
+    }
+
     const directory = await mkdtemp(path.join(tmpdir(), 'cryptolab-e2e-'));
     const keys = path.join(directory, 'keys');
-    const data = path.join(directory, 'data');
     await mkdir(keys);
-    await mkdir(data);
     await run('dotnet', ['build', path.join(repo, 'CryptoLab.sln'), '--nologo'], repo);
     await run(
       'dotnet',
@@ -45,33 +51,69 @@ export class Lab {
       repo,
     );
 
+    // Escucha en https://localhost:7199 y http://127.0.0.1:7198 (launchSettings).
+    const attackPage = startProject('tools/CryptoLab.AttackPage', { ASPNETCORE_ENVIRONMENT: 'Development' });
+    const base = new LabBase(directory, keys, attackPage);
+    try {
+      await waitForHttps('https://localhost:7199/');
+    } catch (error) {
+      await base.stop();
+      throw new Error(`${error instanceof Error ? error.message : error}\n${tail(attackPage)}`);
+    }
+
+    return base;
+  }
+
+  async stop(): Promise<void> {
+    stopProcess(this.attackPage);
+    await exited(this.attackPage);
+    await rm(this.directory, { recursive: true, force: true });
+  }
+}
+
+/** Identidad, API y web de una prueba, con su carpeta de bases. */
+export class Lab {
+  private constructor(
+    readonly keys: string,
+    readonly data: string,
+    private readonly processes: Map<Component, ChildProcess>,
+  ) {}
+
+  /**
+   * Arranca los tres componentes con bases nuevas en <paramref name="data"/>. Con
+   * <c>keys</c> distinto del de la corrida se puede arrancar sobre una base ya usada
+   * con otra clave (la fila "Mostrar la base de datos").
+   */
+  static async start(keys: string, data: string): Promise<Lab> {
+    await mkdir(data, { recursive: true });
+    for (const port of [7101, 7102, 7103]) {
+      await waitForFree(port);
+    }
+
     const common = {
       ASPNETCORE_ENVIRONMENT: 'Development',
       CryptoLab__KeysPath: keys,
     };
-    const processes = [
-      startProject('src/CryptoLab.Identity', {
+    const processes = new Map<Component, ChildProcess>([
+      ['identity', startProject('src/CryptoLab.Identity', {
         ...common,
         ConnectionStrings__DefaultConnection: `DataSource=${path.join(data, 'identity.db')};Cache=Shared`,
-      }),
-      startProject('src/CryptoLab.Api', {
+      })],
+      ['api', startProject('src/CryptoLab.Api', {
         ...common,
         ConnectionStrings__DefaultConnection: `DataSource=${path.join(data, 'api.db')};Cache=Shared`,
-      }),
-      startProject('src/CryptoLab.Web', common),
-      // Escucha en https://localhost:7199 y http://127.0.0.1:7198 (launchSettings).
-      startProject('tools/CryptoLab.AttackPage', { ASPNETCORE_ENVIRONMENT: 'Development' }),
-    ];
-    const lab = new Lab(directory, processes);
+      })],
+      ['web', startProject('src/CryptoLab.Web', common)],
+    ]);
+    const lab = new Lab(keys, data, processes);
     try {
       await Promise.all([
         waitForHttps('https://localhost:7101/'),
         waitForHttps('https://localhost:7103/'),
         waitForHttps('https://localhost:7102/'),
-        waitForHttps('https://localhost:7199/'),
       ]);
     } catch (error) {
-      const logs = processes.map((child) => child.spawnargs.join(' ') + '\n' + tail(child)).join('\n---\n');
+      const logs = [...processes.values()].map((child) => child.spawnargs.join(' ') + '\n' + tail(child)).join('\n---\n');
       await lab.stop();
       throw new Error(`${error instanceof Error ? error.message : error}\n${logs}`);
     }
@@ -79,15 +121,21 @@ export class Lab {
     return lab;
   }
 
+  /** Todo lo que escribió en la consola un componente, desde que arrancó. */
+  output(component: Component): string {
+    return lines(this.processes.get(component)!).join('\n');
+  }
+
   async stop(): Promise<void> {
-    for (const child of this.processes) {
+    for (const child of this.processes.values()) {
       stopProcess(child);
     }
 
-    await Promise.all(this.processes.map((child) => exited(child)));
-    await rm(this.directory, { recursive: true, force: true });
+    await Promise.all([...this.processes.values()].map((child) => exited(child)));
   }
 }
+
+export type Component = 'identity' | 'api' | 'web';
 
 function exited(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
@@ -110,28 +158,27 @@ function startProject(project: string, env: NodeJS.ProcessEnv): ChildProcess {
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
-  const lines: string[] = [];
+  // Se guarda toda la salida: fixtures.ts la revisa en busca de secretos (RS-39).
+  const kept: string[] = [];
   const keep = (chunk: Buffer) => {
     for (const line of chunk.toString().split('\n')) {
-      if (line.length === 0) {
-        continue;
-      }
-
-      lines.push(line);
-      if (lines.length > 40) {
-        lines.shift();
+      if (line.length > 0) {
+        kept.push(line);
       }
     }
   };
   child.stdout?.on('data', keep);
   child.stderr?.on('data', keep);
-  (child as ChildProcess & { log?: string[] }).log = lines;
+  (child as ChildProcess & { log?: string[] }).log = kept;
   return child;
 }
 
+function lines(child: ChildProcess): string[] {
+  return (child as ChildProcess & { log?: string[] }).log ?? [];
+}
+
 function tail(child: ChildProcess): string {
-  const lines = (child as ChildProcess & { log?: string[] }).log ?? [];
-  return lines.join('\n');
+  return lines(child).slice(-40).join('\n');
 }
 
 function stopProcess(child: ChildProcess): void {
@@ -159,20 +206,40 @@ function run(command: string, args: string[], cwd: string): Promise<void> {
   });
 }
 
-function listenFree(port: number): Promise<void> {
-  return new Promise((resolve, reject) => {
+function answers(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
     const probe = https.request({ host: '127.0.0.1', port, method: 'GET', rejectUnauthorized: false, timeout: 500 });
-    probe.on('response', () => {
+    probe.on('response', (response) => {
+      response.resume();
       probe.destroy();
-      reject(new Error(`El puerto ${port} ya está en uso. Detén el laboratorio antes de las pruebas E2E.`));
+      resolve(true);
     });
-    probe.on('error', () => resolve());
+    probe.on('error', () => resolve(false));
     probe.on('timeout', () => {
       probe.destroy();
-      resolve();
+      resolve(false);
     });
     probe.end();
   });
+}
+
+async function listenFree(port: number): Promise<void> {
+  if (await answers(port)) {
+    throw new Error(`El puerto ${port} ya está en uso. Detén el laboratorio antes de las pruebas E2E.`);
+  }
+}
+
+async function waitForFree(port: number): Promise<void> {
+  // El laboratorio de la prueba anterior ya recibió SIGTERM y salió; el puerto puede
+  // tardar un instante en quedar libre.
+  const started = Date.now();
+  while (await answers(port)) {
+    if (Date.now() - started > 15_000) {
+      throw new Error(`El puerto ${port} sigue ocupado: quedó un proceso de otra prueba.`);
+    }
+
+    await delay(250);
+  }
 }
 
 function waitForHttps(url: string): Promise<void> {
@@ -202,7 +269,7 @@ function waitForHttps(url: string): Promise<void> {
         return;
       }
 
-      delay(500).then(attempt);
+      delay(250).then(attempt);
     };
     attempt();
   });

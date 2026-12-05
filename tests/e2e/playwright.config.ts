@@ -5,10 +5,13 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  // Un solo laboratorio para todos los archivos: identidad, API y web en sus puertos fijos.
+  // Compila, crea las claves y levanta la página de ataque una vez para toda la corrida.
   globalSetup: './support/global-setup.ts',
-  // Cada prueba crea su propio usuario (RNF-06), así que pueden correr en paralelo.
-  fullyParallel: true,
+  // Cada prueba arranca su propio servidor de identidad, API y web con bases nuevas
+  // (support/fixtures.ts, RNF-06, T20). Los puertos son fijos: las pruebas van de a una.
+  fullyParallel: false,
+  workers: 1,
+  timeout: 120_000,
   forbidOnly: true,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -23,17 +26,6 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /attack-page\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      // Hay cuatro personas sembradas y las otras specs ya usan a ana, bruno y carla.
-      // Un código TOTP vale una sola vez por persona y nunca uno anterior al último
-      // aceptado (RS-06): en paralelo, las specs se quitarían los pasos. La página de
-      // ataque corre después, hasta que T21 permita crear un usuario por prueba (RNF-06).
-      name: 'attack-page',
-      testMatch: /attack-page\.spec\.ts/,
-      dependencies: ['chromium'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

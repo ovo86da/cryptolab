@@ -2,10 +2,10 @@
 // https://localhost:7199 es el mismo sitio que el banco (otro origen) y
 // http://127.0.0.1:7198 es otro sitio. US-18 ❌11 y ❌12; US-02 ❌5 y ❌6.
 //
-// Corre en el proyecto attack-page, después de las demás specs (playwright.config.ts):
-// usa a ana, carla y bruno, que ellas ya usaron, y pide los códigos TOTP en pasos
-// posteriores a los suyos (RS-06).
-import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
+// Cada prueba tiene su propio servidor de identidad, API y web con bases nuevas
+// (support/fixtures.ts, RNF-06); la página de ataque la levanta globalSetup.
+import { type CDPSession, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { Secret, TOTP } from 'otpauth';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -331,10 +331,9 @@ async function addAuthenticator(page: Page): Promise<void> {
 }
 
 /**
- * Códigos TOTP de pasos que el servidor todavía no vio. Las otras specs usaron, como mucho,
- * el paso actual de su momento: se empieza en el siguiente al de ahora. El servidor acepta
- * hasta un paso adelante y nunca uno anterior al último aceptado (RS-06); si el siguiente
- * todavía no entra en la ventana, se espera a que entre.
+ * Códigos TOTP de pasos que el servidor todavía no vio: se empieza en el siguiente al de
+ * ahora. El servidor acepta hasta un paso adelante y nunca uno anterior al último aceptado
+ * (RS-06); si el siguiente todavía no entra en la ventana, se espera a que entre.
  */
 class TotpClock {
   private lastStep = currentStep();
