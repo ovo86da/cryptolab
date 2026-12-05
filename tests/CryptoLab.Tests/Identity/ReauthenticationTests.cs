@@ -1,6 +1,7 @@
 // Reautenticación de un solo uso en el servidor de identidad (T09).
 using System.Buffers.Text;
 using System.Net;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
@@ -180,6 +181,28 @@ public class ReauthenticationTests
     }
 
     [Fact]
+    public async Task DeletePasskey_WithGrantForAddingAPasskey_IsRejected()
+    {
+        // US-05 ❌10, H-18: ana se reautentica para agregar una passkey, y con esa misma
+        // sesión se intenta eliminar la que ya tiene (por ejemplo, para dejarle solo la que
+        // agregará el atacante). La reautenticación es de otra acción: se manda a
+        // reautenticarse, la passkey sigue y la reautenticación sigue sin usar.
+        await using var lab = await PasskeyLab.StartAsync();
+        await lab.EnsureUserAsync("ana@cryptolab.test");
+        using var authenticator = VirtualAuthenticator.Create();
+        Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
+        await lab.GrantReauthenticationAsync(SecurityAudit.ActionAddPasskey);
+        var id = Base64Url.EncodeToString(authenticator.CredentialId);
+
+        var deleted = await lab.DeleteAsync(id);
+
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        Assert.Contains("Reauthenticate", deleted.Headers.Location?.OriginalString ?? "", StringComparison.Ordinal);
+        Assert.Single(await lab.PasskeysAsync("ana@cryptolab.test"));
+        Assert.Equal(1, await FreshGrantsAsync(lab, "ana@cryptolab.test"));
+    }
+
+    [Fact]
     public async Task DeletePasskey_AfterReauthentication_ConfirmsWithTheName()
     {
         // RS-16: la pantalla nombra la passkey, y el aviso de después también.
@@ -189,7 +212,7 @@ public class ReauthenticationTests
         Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));
         var renamed = await lab.RenameAsync(authenticator, "Ana-laptop");
         Assert.Equal(HttpStatusCode.Redirect, renamed.StatusCode);
-        await lab.GrantReauthenticationAsync();
+        await lab.GrantReauthenticationAsync(SecurityAudit.ActionDeletePasskey);
         var id = Base64Url.EncodeToString(authenticator.CredentialId);
         var page = new Uri(lab.Host.BaseUri, "/Account/Manage/DeletePasskey/" + id);
         var html = await (await lab.Client.GetAsync(page)).Content.ReadAsStringAsync();
@@ -463,9 +486,19 @@ public class ReauthenticationTests
         using var scope = lab.Host.App.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var store = scope.ServiceProvider.GetRequiredService<ReauthenticationGrantStore>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var user = await users.FindByEmailAsync(email);
         Assert.NotNull(user);
-        return await store.ConsumeAndAsync(user, change);
+        // Estas pruebas miran el consumo único, no el vínculo: se consume desde la misma
+        // sesión y para la misma acción de la última fila (S04 lo prueba en TemplatePagesTests).
+        var grant = await db.ReauthenticationGrants.AsNoTracking()
+            .Where(item => item.UserId == user.Id)
+            .OrderByDescending(item => item.Id)
+            .FirstAsync();
+        var session = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(CryptoLabSignInManager.SessionIdClaim, grant.SessionId)],
+            "pruebas"));
+        return await store.ConsumeAndAsync(user, session, grant.Action, change);
     }
 
     private static async Task<CapturedPost> PostCapturedAsync(

@@ -71,6 +71,15 @@ public static class CryptoLabIdentityHost
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts =
                     builder.Configuration.GetValue<int>("CryptoLab:LockoutFailureLimit");
+                // RS-01: sin reglas de composición (NIST SP 800-63B-4 las desaconseja: llevan a
+                // "Password1!"). El largo, en caracteres Unicode, y la lista prohibida los mide
+                // PasswordPolicyValidator; Identity contaría unidades UTF-16.
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequiredUniqueChars = 1;
+                options.Password.RequiredLength = 0;
                 // El de Identity acepta el mismo código unos 2,5 minutos (RS-06).
                 options.Tokens.AuthenticatorTokenProvider = ReplayResistantTotpProvider.ProviderName;
             })
@@ -79,12 +88,16 @@ public static class CryptoLabIdentityHost
             .AddSignInManager<CryptoLabSignInManager>()
             // El alta muestra estos mensajes a la persona: en español (T18d).
             .AddErrorDescriber<SpanishIdentityErrorDescriber>()
+            // Cada contraseña que se fija pasa por aquí: alta, cambio y AddPassword (RS-01, H-21).
+            .AddPasswordValidator<PasswordPolicyValidator>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<ReplayResistantTotpProvider>(ReplayResistantTotpProvider.ProviderName);
 
         PasskeyOptions.Add(builder.Services);
 
         builder.Services.RemoveAll<IUserStore<ApplicationUser>>();
+        builder.Services.AddSingleton<BannedPasswordList>();
+        builder.Services.AddSingleton<SpanishIdentityErrorDescriber>();
         builder.Services.AddScoped<ReauthenticationGrantStore>();
         builder.Services.AddScoped<SessionRevocation>();
         builder.Services.AddScoped<SecurityAudit>();

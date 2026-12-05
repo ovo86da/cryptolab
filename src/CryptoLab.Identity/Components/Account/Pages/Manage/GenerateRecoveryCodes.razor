@@ -82,7 +82,7 @@ else
             throw new InvalidOperationException("Cannot generate recovery codes for user because they do not have 2FA enabled.");
         }
 
-        canGenerate = await Reauthentication.HasFreshAsync(user);
+        canGenerate = await Reauthentication.HasFreshAsync(user, HttpContext.User, SecurityAudit.ActionRegenerateRecoveryCodes);
     }
 
     private async Task OnSubmitAsync()
@@ -97,7 +97,7 @@ else
         var attempted = false;
         // Se consume en la misma transacción que guarda los códigos: si no se guardan, la
         // prueba sigue disponible; si ya se usó, no hay códigos nuevos (RS-14, H-02).
-        var generated = await Reauthentication.ConsumeAndAsync(user, async () =>
+        var generated = await Reauthentication.ConsumeAndAsync(user, HttpContext.User, SecurityAudit.ActionRegenerateRecoveryCodes, async () =>
         {
             attempted = true;
             recoveryCodes = await UserManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TotpEnrollment.RecoveryCodeCount);

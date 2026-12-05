@@ -1,5 +1,6 @@
 ﻿@* Alta de cuenta. El correo tiene que confirmarse antes de entrar (plantilla de Identity).
-   La columna es la del inicio: desde la portada se llega aquí con "Crear cuenta" (T18c). *@
+   La columna es la del inicio: desde la portada se llega aquí con "Crear cuenta" (T18c).
+   La contraseña cumple RS-01 por PasswordPolicyValidator (S04, H-21). *@
 @page "/Account/Register"
 @layout AuthLayout
 
@@ -129,7 +130,8 @@
         public string Email { get; set; } = "";
 
         [Required(ErrorMessage = "Escribe la contraseña.")]
-        [StringLength(100, ErrorMessage = "La contraseña debe tener entre {2} y {1} caracteres.", MinimumLength = 6)]
+        // Sin [StringLength]: el largo de RS-01 (12 a 128) lo aplica PasswordPolicyValidator,
+        // con el mensaje que dice por qué; el atributo de la plantilla aceptaba 6 (H-21).
         [DataType(DataType.Password)]
         [Display(Name = "Contraseña")]
         public string Password { get; set; } = "";

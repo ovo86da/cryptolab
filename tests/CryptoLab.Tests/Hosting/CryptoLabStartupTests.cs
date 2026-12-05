@@ -131,6 +131,26 @@ public class CryptoLabStartupTests
     }
 
     [Fact]
+    public void Ensure_PasswordMinLengthBelowRs01_RefusesAndLogsTheValue()
+    {
+        // RS-01, H-21: con 6, el defecto de Identity, se aceptarían contraseñas cortas.
+        // El servidor de identidad no arranca y el log dice qué llegó.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:PasswordMinLength"] = "6",
+            "Llegó 6.");
+    }
+
+    [Fact]
+    public void Ensure_PasswordMaxLengthOtherThanDesign_RefusesAndLogsTheValue()
+    {
+        // RS-01: el máximo de diseño es 128. Con 32 una frase larga no cabría (RS-01 pide al
+        // menos 64). El servidor de identidad no arranca y el log dice qué llegó.
+        AssertIdentityPasswordRefuses(
+            values => values["CryptoLab:PasswordMaxLength"] = "32",
+            "Llegó 32.");
+    }
+
+    [Fact]
     public void Ensure_LockoutFailureLimitBelowDesign_RefusesAndLogsTheValue()
     {
         // Pregunta 6: el bloqueo es a los 5 fallos. Con 3, no arranca y el log dice el 3.

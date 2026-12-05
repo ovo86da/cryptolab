@@ -1,5 +1,5 @@
 // Endpoints de la cuenta que no son páginas: cierre de sesión y opciones de passkey
-// (RF-08, RF-10, RF-21). Los de la plantilla para proveedores externos y para exportar
+// (RF-08, RF-10, RF-21). Todos validan el token antiforgery (RS-53, S04). Los de la plantilla para proveedores externos y para exportar
 // los datos personales se quitaron en S01: ningún requisito los pide, y el export
 // devolvía la semilla TOTP (H-01, H-06, RS-08).
 using Microsoft.AspNetCore.Antiforgery;
@@ -23,13 +23,23 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             HttpContext context,
             [FromServices] SignInManager<ApplicationUser> signInManager,
             [FromServices] SecurityAudit audit,
-            [FromForm] string returnUrl) =>
+            [FromServices] IAntiforgery antiforgery) =>
         {
+            // Sin el token antiforgery, una página de otro puerto de localhost (same-site,
+            // RS-43) cerraría la sesión de ana (RS-53, US-05 ❌12). Se valida aquí y no con
+            // [FromForm]: ese binding lanza la excepción de antiforgery y el manejador de
+            // errores genérico (RS-56) la convertía en un 500 en vez de un 400.
+            if (!await antiforgery.IsRequestValidAsync(context))
+            {
+                return Results.BadRequest();
+            }
+
+            var returnUrl = context.Request.Form["returnUrl"].ToString();
             // La causa tiene que estar puesta antes de SignOut: el evento de la cookie
             // es el que escribe la fila (RS-38).
             audit.NoteSignOutCause(SecurityAudit.CauseUser);
             await signInManager.SignOutAsync();
-            return TypedResults.LocalRedirect($"~/{returnUrl}");
+            return Results.LocalRedirect($"~/{returnUrl}");
         });
 
         accountGroup.MapPost("/PasskeyCreationOptions", async (
@@ -46,10 +56,11 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                 return Results.NotFound($"Unable to load user with ID '{userManager.GetUserId(context.User)}'.");
             }
 
-            // Sin una reautenticación vigente no hay challenge de alta. fetch() no sigue
-            // un redirect de página: 403, y el alta de verdad también lo comprueba (US-03 ❌5).
+            // Sin una reautenticación vigente de esta sesión para agregar una passkey no hay
+            // challenge de alta. fetch() no sigue un redirect de página: 403, y el alta de
+            // verdad también lo comprueba (US-03 ❌5, US-05 ❌10 y ❌11).
             var grants = context.RequestServices.GetRequiredService<ReauthenticationGrantStore>();
-            if (!await grants.HasFreshAsync(user))
+            if (!await grants.HasFreshAsync(user, context.User, SecurityAudit.ActionAddPasskey))
             {
                 return Results.Content("Hace falta reautenticarse.", statusCode: StatusCodes.Status403Forbidden);
             }

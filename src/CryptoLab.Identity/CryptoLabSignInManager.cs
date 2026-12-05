@@ -5,8 +5,11 @@
 // guarda el signCount. El TOTP de un solo uso está en ReplayResistantTotpProvider.
 // No abre otra sesión: auth_time seguiría siendo el del inicio (US-05 ❌9).
 // Cada inicio, fallo y bloqueo queda en la auditoría, sin el secreto (T11, RS-38, RS-39).
+// Cada inicio lleva un id de sesión al azar, al que se liga la reautenticación (S04, RS-14).
+using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using CryptoLab.Identity.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -41,6 +44,23 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
     /// </summary>
     public const string PasskeyAmr = "hwk";
 
+    /// <summary>
+    /// Claim con el id al azar de esta sesión del servidor de identidad. Solo vive en la
+    /// cookie: los tokens se arman claim por claim y no lo llevan.
+    /// </summary>
+    /// <remarks>
+    /// La reautenticación queda ligada a este id (RS-14, H-18, T-100). El id de usuario no
+    /// basta: otra sesión del mismo usuario, la de quien robó una cookie antes, gastaría la
+    /// reautenticación que la víctima hizo en la suya (US-05 ❌11).
+    /// </remarks>
+    public const string SessionIdClaim = "cryptolab_session";
+
+    /// <summary>
+    /// Bytes al azar del id de sesión: 128 bits, el mínimo de entropía que pide la OWASP
+    /// Session Management Cheat Sheet para un identificador de sesión.
+    /// </summary>
+    public const int SessionIdBytes = 16;
+
     private readonly TimeProvider _time;
 
     private readonly ConsumedPasskeyChallenges _consumedChallenges;
@@ -69,6 +89,13 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         _time = time;
         _consumedChallenges = consumedChallenges;
         _audit = audit;
+    }
+
+    /// <summary>Lee el id de la sesión de la cookie. Devuelve null si falta.</summary>
+    public static string? ReadSessionId(ClaimsPrincipal? principal)
+    {
+        var value = principal?.FindFirst(SessionIdClaim)?.Value;
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     /// <summary>Lee <c>auth_time</c> de la cookie. Devuelve null si falta o no es un entero.</summary>
@@ -530,7 +557,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
         var claims = additionalClaims.ToList();
         if (_claimsToPreserve is not null)
         {
-            claims.RemoveAll(claim => claim.Type is AuthTimeClaim or AmrClaim);
+            claims.RemoveAll(claim => claim.Type is AuthTimeClaim or AmrClaim or SessionIdClaim);
             claims.AddRange(_claimsToPreserve);
         }
         else
@@ -546,18 +573,22 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
                 await ResetLockout(user);
             }
 
-            claims.RemoveAll(claim => claim.Type == AuthTimeClaim);
+            claims.RemoveAll(claim => claim.Type is AuthTimeClaim or SessionIdClaim);
             claims.Add(new Claim(
                 AuthTimeClaim,
                 _time.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
                 ClaimValueTypes.Integer64));
+            // Un inicio nuevo es otra sesión: una reautenticación de la anterior no le sirve (RS-14).
+            claims.Add(new Claim(
+                SessionIdClaim,
+                Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(SessionIdBytes))));
         }
 
         await base.SignInWithClaimsAsync(user, authenticationProperties, claims);
     }
 
     /// <summary>
-    /// Conserva <c>amr</c> y <c>auth_time</c> cuando el validador del sello arma un principal nuevo.
+    /// Conserva <c>amr</c>, <c>auth_time</c> y el id de sesión cuando el validador del sello arma un principal nuevo.
     /// </summary>
     /// <remarks>
     /// Sin esto, cada petición (ValidationInterval = 0) pierde el método y la hora. El comentario
@@ -600,7 +631,7 @@ public sealed class CryptoLabSignInManager : SignInManager<ApplicationUser>
 
     private static List<Claim> CopyAuthenticationClaims(ClaimsPrincipal? principal) =>
         principal?.Claims
-            .Where(claim => claim.Type is AuthTimeClaim or AmrClaim)
+            .Where(claim => claim.Type is AuthTimeClaim or AmrClaim or SessionIdClaim)
             .Select(claim => new Claim(claim.Type, claim.Value, claim.ValueType))
             .ToList()
         ?? [];

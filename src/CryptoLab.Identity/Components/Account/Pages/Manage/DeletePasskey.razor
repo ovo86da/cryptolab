@@ -87,7 +87,7 @@ else
         // El almacén filtra por usuario. Sin esta lectura, un id ajeno diría que se eliminó
         // (US-04 ❌5). RemovePasskeyAsync devuelve éxito aunque no esté (UserOnlyStore, .NET 10).
         passkey = await UserManager.GetPasskeyAsync(user, credentialId);
-        fresh = passkey is not null && await Reauthentication.HasFreshAsync(user);
+        fresh = passkey is not null && await Reauthentication.HasFreshAsync(user, HttpContext.User, SecurityAudit.ActionDeletePasskey);
     }
 
     private async Task Confirm()
@@ -109,7 +109,7 @@ else
 
         var name = DisplayName;
         var credentialId = passkey.CredentialId;
-        var removed = await Reauthentication.ConsumeAndAsync(user, async () =>
+        var removed = await Reauthentication.ConsumeAndAsync(user, HttpContext.User, SecurityAudit.ActionDeletePasskey, async () =>
         {
             var result = await UserManager.RemovePasskeyAsync(user, credentialId);
             return result.Succeeded;

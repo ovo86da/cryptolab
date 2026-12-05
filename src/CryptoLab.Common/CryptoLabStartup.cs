@@ -163,6 +163,20 @@ public static class CryptoLabStartup
                 $"El hash de contraseñas debe usar {CryptoLabOptions.DesignPasswordIterationCount} iteraciones de PBKDF2 (OWASP, RS-02). Llegó {options.PasswordIterationCount}.");
         }
 
+        // Un mínimo menor aceptaría las contraseñas cortas que RS-01 prohíbe; si el valor
+        // falta, llega 0 y no habría mínimo (H-21).
+        if (options.PasswordMinLength != CryptoLabOptions.DesignPasswordMinLength)
+        {
+            errors.Add(
+                $"La contraseña debe tener al menos {CryptoLabOptions.DesignPasswordMinLength} caracteres (RS-01). Llegó {options.PasswordMinLength}.");
+        }
+
+        if (options.PasswordMaxLength != CryptoLabOptions.DesignPasswordMaxLength)
+        {
+            errors.Add(
+                $"El largo máximo de la contraseña debe ser {CryptoLabOptions.DesignPasswordMaxLength} caracteres (RS-01). Llegó {options.PasswordMaxLength}.");
+        }
+
         if (options.LockoutFailureLimit != CryptoLabOptions.DesignLockoutFailureLimit)
         {
             errors.Add(

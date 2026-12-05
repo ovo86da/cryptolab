@@ -1,15 +1,18 @@
 // Auditoría y logs del servidor de identidad (T11, RS-38, RS-39, RS-40).
 using System.Net;
 using System.Net.Http;
+using System.Security.Claims;
 using CryptoLab.Common;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
 using CryptoLab.Tests.Hosting;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CryptoLab.Tests.Identity;
 
@@ -256,14 +259,24 @@ public class AuditTests
         Assert.Equal(clock.GetUtcNow(), signedIn.OccurredAt);
 
         // Cambiar la contraseña exige la reautenticación de un solo uso (RS-14, S01). Se anota
-        // directo en el almacén para no sumar otro evento de reautenticación a esta prueba.
+        // directo en el almacén para no sumar otro evento de reautenticación a esta prueba,
+        // ligada a la sesión de la cookie de este cliente y a la acción (S04).
         using (var scope = host.App.Services.CreateScope())
         {
-            await scope.ServiceProvider.GetRequiredService<ReauthenticationGrantStore>().GrantAsync(user);
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ReauthenticationGrantStore>().GrantAsync(
+                user,
+                host.SessionPrincipal(client),
+                SecurityAudit.ActionChangePassword));
         }
 
         await ChangePasswordAsync(client, host.BaseUri);
         Assert.Single(await host.EventsAsync(), item => item.Action == SecurityAudit.ActionPassword);
+        // H-18, RS-38: la auditoría anota la acción con la que se consumió la reautenticación.
+        var consumed = Assert.Single(
+            await host.EventsAsync(),
+            item => item.EventType == SecurityAudit.ReauthenticationConsumed);
+        Assert.Equal(SecurityAudit.ActionChangePassword, consumed.Action);
+        Assert.Equal(user.Id, consumed.UserId);
 
         var reauth = await PostReauthenticationAsync(client, host.BaseUri, "no-es-la-contraseña");
         Assert.Equal(HttpStatusCode.OK, reauth.StatusCode);
@@ -408,6 +421,18 @@ public class AuditTests
 
 file static class AuditHost
 {
+    /// <summary>El principal que lleva la cookie de sesión del cliente, descifrado con el formato del host.</summary>
+    public static ClaimsPrincipal SessionPrincipal(this LockoutHost host, SessionClient client)
+    {
+        var options = host.App.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(IdentityConstants.ApplicationScheme);
+        var cookie = client.CopyCookies()[IdentitySession.ApplicationCookieName];
+        var ticket = options.TicketDataFormat.Unprotect(cookie);
+        Assert.NotNull(ticket);
+        return ticket.Principal;
+    }
+
     public static async Task<List<AuditEvent>> EventsAsync(this LockoutHost host)
     {
         await using var scope = host.App.Services.CreateAsyncScope();

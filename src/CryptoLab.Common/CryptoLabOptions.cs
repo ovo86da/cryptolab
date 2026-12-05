@@ -59,6 +59,31 @@ public sealed class CryptoLabOptions
     public const int DesignLockoutFailureLimit = 5;
 
     /// <summary>
+    /// Largo mínimo de una contraseña, en caracteres Unicode. RS-01: 12 (requisitos 1.4,
+    /// NIST SP 800-63B-4 y OWASP ASVS 5.0 V6.2.1). Identity trae 6.
+    /// </summary>
+    public const int DesignPasswordMinLength = 12;
+
+    /// <summary>
+    /// Largo máximo de una contraseña. RS-01 pide un máximo de al menos 64 (ASVS 5.0
+    /// V6.2.9, NIST SP 800-63B-4). El diseño de S04 fija 128: deja frases largas y pone un
+    /// tope al texto que llega a PBKDF2 en cada intento.
+    /// </summary>
+    public const int DesignPasswordMaxLength = 128;
+
+    /// <summary>
+    /// Largo mínimo configurado. Tiene que ser <see cref="DesignPasswordMinLength"/>.
+    /// Lo lee el servidor de identidad (S04).
+    /// </summary>
+    public int PasswordMinLength { get; set; }
+
+    /// <summary>
+    /// Largo máximo configurado. Tiene que ser <see cref="DesignPasswordMaxLength"/>.
+    /// Lo lee el servidor de identidad (S04).
+    /// </summary>
+    public int PasswordMaxLength { get; set; }
+
+    /// <summary>
     /// Minutos de bloqueo según cuántas veces se bloqueó la cuenta desde el último
     /// inicio exitoso. Pregunta 6: 1, 5, 15 y 60 (tope).
     /// </summary>

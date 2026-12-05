@@ -1,8 +1,8 @@
 # Plan de pruebas de CryptoLab
 
-- **Versión:** 1.0 · 5 de diciembre de 2026 (paso 9 del recorrido).
+- **Versión:** 1.1 · 5 de diciembre de 2026 (S04: inventario con los casos de las historias 1.2). La 1.0 es del paso 9 del recorrido.
 - **Alcance:** las pruebas que existen al cerrar las tareas Imprescindibles (T01 a T20, con T18b, T18c y T18d). Las tareas Si da el tiempo (T21 a T26) agregan sus pruebas cuando se hagan.
-- **Fuentes:** [historias de usuario 1.1](user-stories.md) (casos ❌), [plan de tareas](implementation-plan.md) (qué tarea cubre cada caso) y las pruebas de `tests/`.
+- **Fuentes:** [historias de usuario 1.2](user-stories.md) (casos ❌), [plan de tareas](implementation-plan.md) (qué tarea cubre cada caso) y las pruebas de `tests/`.
 
 ## Qué se prueba con cada herramienta
 
@@ -94,6 +94,9 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-05 ❌7 | `Identity/PasswordLockoutTests.cs` · `PromptLogin_PasswordFailures_AddToTheSameLockoutAsSignIn` | Cubierto |
 | US-05 ❌8 | `Identity/OpenIddictTokenTests.cs` · `Authorize_PromptLoginOrMaxAgeWithoutFreshSignIn_ShowsLoginAndDoesNotIssueCode`, `Authorize_ReusedMarkFromAnotherChallenge_ShowsLoginAndDoesNotIssueCode` | Cubierto |
 | US-05 ❌9 | `Identity/IdentitySessionTests.cs` · `PasskeySignIn_AfterRequestsAndStampChange_KeepsAuthTimeAndUsesHwk` | Cubierto |
+| US-05 ❌10 | `Identity/TemplatePagesTests.cs` · `GenerateRecoveryCodes_WithPasskeyGrantInSameSession_IsRejected` (R7), `ChangePassword_WithPasskeyGrantInSameSession_IsRejected`; `Identity/ReauthenticationTests.cs` · `DeletePasskey_WithGrantForAddingAPasskey_IsRejected`; la acción con que se consumió, en `Identity/AuditTests.cs` · `Audit_IdentityEvents_StoreTheRequiredFields` (S04) | Cubierto |
+| US-05 ❌11 | `Identity/TemplatePagesTests.cs` · `GenerateRecoveryCodes_WithPasskeyGrantFromAnotherSession_IsRejected` (R6), `GenerateRecoveryCodes_WithGrantForTheSameActionFromAnotherSession_IsRejected` (S04) | Cubierto |
+| US-05 ❌12 | `Identity/TemplatePagesTests.cs` · `ChangePassword_WithoutAntiforgeryToken_IsRejectedAndChangesNothing`, `GenerateRecoveryCodes_WithoutAntiforgeryToken_IsRejectedAndChangesNothing`, `CloseOtherSessions_WithoutAntiforgeryToken_IsRejectedAndChangesNothing`, `Logout_WithoutAntiforgeryToken_IsRejectedAndKeepsTheSession` (S04) | Cubierto |
 | US-24 ❌5 | `Identity/TotpAndRecoveryTests.cs` · `ActivateTotp_WrongCode_DoesNotEnableAndCountsTowardLockout` | Cubierto |
 | US-24 ❌6 | `Identity/TotpAndRecoveryTests.cs` · `ActivateTotp_SkippingThePage_DoesNotOpenASession` | Cubierto |
 | US-24 ❌7 | `Identity/TotpAndRecoveryTests.cs` · `ActivateTotp_DoesNotPutTheSecretInTheLogTheUrlOrTheCache` | Cubierto |
@@ -105,11 +108,14 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-07 ❌5 | — | Si da el tiempo (T22) |
 | US-07 ❌6 | — | Si da el tiempo (T22) |
 | US-07 ❌7 | — | Si da el tiempo (T22) |
-| US-08 ❌2 | — | Si da el tiempo (T23) |
-| US-08 ❌3 | — | Si da el tiempo (T23) |
+| US-07 ❌8 | `Identity/TemplatePagesTests.cs` · `GenerateRecoveryCodes_WithoutReauthentication_IsRejected` (S01) | Cubierto |
+| US-08 ❌2 | `Identity/TemplatePagesTests.cs` · `ChangePassword_WeakNewPassword_IsRejectedWithTheReason`; `Identity/PasswordPolicyTests.cs` · `Validate_WeakPassword_IsRejectedWithTheReason`, `Validate_SixEmojis_IsTooShort`, `UserManager_CreateWithShortPassword_IsRejected`, `Register_WeakPassword_IsRejectedWithTheReasonAndNoAccount` (S04) | Cubierto |
+| US-08 ❌3 | `Identity/TemplatePagesTests.cs` · `ChangePassword_WithoutReauthentication_IsRejected` (S01) | Cubierto |
+| US-08 ❌4 | `Identity/TemplatePagesTests.cs` · `ChangePassword_WrongCurrentPassword_CountsTowardLockout` (S01) | Cubierto |
 | US-09 ❌3 | — | Si da el tiempo (T21) |
 | US-09 ❌4 | — | Si da el tiempo (T21) |
 | US-09 ❌5 | — | Si da el tiempo (T21) |
+| US-09 ❌6 | — | Si da el tiempo (T21) |
 | US-10 ❌3 | — | Si da el tiempo (T22) |
 | US-10 ❌4 | — | Si da el tiempo (T22) |
 | US-10 ❌5 | — | Si da el tiempo (T22) |
@@ -147,6 +153,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-19 ❌9 | `Api/StepUpApiTests.cs` · `CreateTransfer_WithASessionJustCreated_StillAsksForStepUp` | Cubierto |
 | US-19 ❌10 | `Web/WebBffTests.cs` · `StepUpCallback_WithAnotherSubject_KeepsTheCurrentSession`; `Web/WebTransferTests.cs` · `StepUp_WithAnotherSubject_DoesNotCallTheApiAgain`; E2E `transfers.spec.ts` · "reautenticarse como bruno no transfiere el dinero de ana" | Cubierto |
 | US-19 ❌11 *(Si)* | `Api/StepUpApiTests.cs` · `CreateTransfer_InParallelWithTheSameReauthentication_LetsOnlyOneThrough` | Cubierto |
+| US-19 ❌12 | `Api/StepUpApiTests.cs` · `CreateTransfer_WithReauthenticationOfAnotherOperation_DoesNotUnlockTheEarlierChallenge` (T18b) | Cubierto |
 | US-20 ❌3 | `Api/TransfersApiTests.cs` · `CreateTransfer_SameKeyWhileTheFirstIsOpen_Returns409`; `Web/WebTransferTests.cs` · `Confirm_DoubleClick_OneMovementAnd409WhileTheFirstIsOpen`; E2E `transfers.spec.ts` · "dos envíos de confirmar dejan un solo movimiento"; `demo.spec.ts` · "la misma clave de idempotencia dos veces deja un solo movimiento" | Cubierto |
 | US-20 ❌4 | `Api/TransfersApiTests.cs` · `CreateTransfer_SameKeyWithAnotherAmount_IsRejected` | Cubierto |
 | US-20 ❌5 | `Api/TransfersApiTests.cs` · `CreateTransfer_KeyUsedBySomeoneElse_IsANewTransfer` | Cubierto |
@@ -157,6 +164,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-21 ❌5 | `Tool/MailpitTests.cs` · `RunArguments_PublishedPorts_OnlyOnLoopback`, `RunArguments_NoRelayConfigured_MailStaysInMailpit`, que cubren la configuración de Mailpit (T02). La app todavía no envía correos: el envío real se prueba en T21, la primera tarea que envía uno | Si da el tiempo (T21) |
 | US-21 ❌6 | `Seed/DevelopmentSeedTests.cs` · `Start_EnvironmentOtherThanDevelopment_DoesNotCreateLabUsers` | Cubierto |
 | US-21 ❌7 | `Hosting/CryptoLabPipelineTests.cs` · `Throw_Development_ReturnsGenericPageWithServerCorrelationId`, `Throw_ApiInDevelopment_ReturnsProblemWithoutTheTrace` | Cubierto |
+| US-21 ❌8 | `Hosting/PublishedRoutesTests.cs` · `Identity_PublishedRoutes_AreExactlyTheExpectedOnes`, `Web_PublishedRoutes_AreExactlyTheExpectedOnes`; `Identity/TemplatePagesTests.cs` · `RemovedTemplatePage_Returns404` (con `/auth`), `AccountPages_DoNotLinkToRemovedPages` (S04) | Cubierto |
 | US-22 ❌2 | `Identity/PepperedPasswordHasherTests.cs` · `Hash_WithoutThePepperKey_IsNotAPbkdf2Hash`; `Identity/PasswordLockoutTests.cs` · `StoredHash_WithoutThePepper_IsNotAPbkdf2Hash`; E2E `demo.spec.ts` · "mostrar la base de datos: la semilla está cifrada y el hash no sirve sin el pepper" | Cubierto |
 | US-22 ❌3 | `Identity/PepperedPasswordHasherTests.cs` · `Verify_HashCopiedToAnotherUser_Fails`; `Identity/PasswordLockoutTests.cs` · `StoredHash_CopiedToAnotherUser_DoesNotVerify` | Cubierto |
 | US-22 ❌6 | `Hosting/CryptoLabStartupTests.cs` · `Ensure_MissingKeyFile_RefusesWithoutCreatingOneAndDoesNotLogTheMaterial` | Cubierto |
@@ -176,15 +184,16 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 
 | Estado | Casos |
 |---|---|
-| Cubierto | 83 |
+| Cubierto | 92 |
 | Manual | 0 |
-| Si da el tiempo (T21 a T26) | 22 |
+| Si da el tiempo (T21 a T26) | 21 |
 | Sin prueba | 0 |
 | No aplica (ADR 0002) | 1 |
-| **Total de casos ❌ en las historias 1.1** | **106** |
+| **Total de casos ❌ en las historias 1.2** | **114** |
 
 - Ningún caso Imprescindible quedó sin prueba. Los cuatro casos *(Si)* dentro de tareas Imprescindibles que ya se hicieron (US-01 ❌11, US-03 ❌10, US-18 ❌9, US-19 ❌11) están cubiertos, igual que US-22 ❌8; US-22 ❌9 no se hizo en T03 y queda para T24.
 - Ningún caso ❌ depende solo de una prueba manual. Las pruebas manuales de arriba complementan casos ya cubiertos (US-02 ❌6 en Safari) o puntos que no son ❌.
+- Las historias 1.2 agregaron 8 casos (US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8) y volvieron Imprescindibles US-08 ❌2 a ❌4, que ya no esperan a T23. US-01 ❌10 y US-24 ❌7 se ampliaron con la misma fila.
 - US-21 ❌5 cuenta como pendiente de T21: la configuración de Mailpit está cubierta (T02), pero la app todavía no envía correos, así que el caso completo se comprueba cuando T21 envíe el primero.
 
 ## Última corrida completa

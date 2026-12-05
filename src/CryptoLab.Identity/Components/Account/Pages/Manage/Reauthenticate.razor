@@ -162,7 +162,15 @@
 
         if (result.Succeeded)
         {
-            await Reauthentication.GrantAsync(user);
+            // La fila queda ligada a esta sesión y a la acción de la URL de regreso: solo
+            // se consume en esta sesión y para esa acción (RS-14, US-05 ❌10 y ❌11).
+            if (!await Reauthentication.GrantAsync(user, HttpContext.User, SecurityAudit.ReauthenticationAction(PostedReturn())))
+            {
+                Logger.LogWarning("Reautenticación de {UserId} sin sesión o sin acción conocida: no se guarda.", user.Id);
+                message = "Error: no se reconoce la acción. Vuelve a la página del cambio e inténtalo otra vez.";
+                return;
+            }
+
             Logger.LogInformation("Usuario {UserId} se reautenticó.", user.Id);
             RedirectManager.RedirectTo(PostedReturn());
             return;
