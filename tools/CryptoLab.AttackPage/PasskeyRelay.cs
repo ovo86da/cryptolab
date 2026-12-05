@@ -17,8 +17,26 @@ public sealed class AttackPageOptions
     /// <summary>Nombre de la sección en appsettings.</summary>
     public const string SectionName = "AttackPage";
 
+    /// <summary>
+    /// Único origen al que el relay puede hablar: el servidor de identidad del laboratorio,
+    /// en su puerto fijo (requirements.md, pregunta 8; RNF-10).
+    /// </summary>
+    public const string AllowedIdentityOrigin = "https://localhost:7101";
+
     /// <summary>Origen del servidor de identidad al que el relay lleva la respuesta.</summary>
     public string IdentityOrigin { get; set; } = "";
+
+    /// <summary>Indica si <paramref name="origin"/> es <see cref="AllowedIdentityOrigin"/>, con o sin "/" final.</summary>
+    /// <remarks>
+    /// El relay es un phishing con proxy que funciona: pide el challenge y reenvía la
+    /// respuesta de la passkey. Si aceptara cualquier URL https, la herramienta del curso
+    /// serviría contra un sitio real (H-10). Por eso no se compara solo el esquema ni el
+    /// host: se exige el texto exacto, sin usuario, ruta ni otro puerto.
+    /// </remarks>
+    public static bool IsAllowedIdentityOrigin(string? origin) =>
+        origin is not null
+        && (string.Equals(origin, AllowedIdentityOrigin, StringComparison.Ordinal)
+            || string.Equals(origin, AllowedIdentityOrigin + "/", StringComparison.Ordinal));
 }
 
 /// <summary>Challenge que el relay obtuvo y el id con el que el navegador lo devuelve.</summary>

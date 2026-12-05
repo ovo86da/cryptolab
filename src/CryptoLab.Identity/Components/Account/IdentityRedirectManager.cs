@@ -3,6 +3,7 @@
 // componente en localhost (RS-21).
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
+using CryptoLab.Common;
 using CryptoLab.Identity.Data;
 
 namespace CryptoLab.Identity.Components.Account;

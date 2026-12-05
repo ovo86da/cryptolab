@@ -1,6 +1,7 @@
 // TOTP de un solo uso, activación obligatoria y códigos de recuperación (T07).
 using System.Net;
 using System.Text.RegularExpressions;
+using CryptoLab.Common;
 using CryptoLab.Identity;
 using CryptoLab.Identity.Data;
 using CryptoLab.Tests.Hosting;
