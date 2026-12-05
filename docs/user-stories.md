@@ -1,7 +1,8 @@
 # Historias de usuario de CryptoLab
 
-- **Versión:** 1.1 · 30 de noviembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.4 y ajusta US-02, US-04, US-14, US-21, US-22 y US-23 a los [requisitos](requirements.md) 1.2. Los casos marcados *Si da el tiempo* tienen esa prioridad aunque la historia sea Imprescindible.
-- **Estado:** aprobadas por el instructor el 30 de noviembre de 2026, junto con los [requisitos](requirements.md) (etapa `stage-01-requirements`).
+- **Versión:** 1.2 · 5 de diciembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.5, aprobados por el instructor al cerrar S03: US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8; amplía US-01 ❌10 y US-24 ❌7. US-07 ❌8 y US-08 ❌2 a ❌4 son Imprescindibles aunque la historia sea Si da el tiempo, porque las páginas están publicadas.
+- **Versión 1.1** · 30 de noviembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.4 y ajusta US-02, US-04, US-14, US-21, US-22 y US-23 a los [requisitos](requirements.md) 1.2. Los casos marcados *Si da el tiempo* tienen esa prioridad aunque la historia sea Imprescindible.
+- **Estado:** aprobadas por el instructor el 30 de noviembre de 2026, junto con los [requisitos](requirements.md) (etapa `stage-01-requirements`). Los cambios de la 1.2, el 5 de diciembre de 2026, junto con los requisitos 1.4.
 - **Origen:** entrevista de requisitos, con el prompt [`prompts/01-requirements-interview.md`](../prompts/01-requirements-interview.md).
 
 ## Cómo leer este documento
@@ -36,7 +37,7 @@ Como cliente del banco, quiero iniciar sesión con mi contraseña y un código d
 7. ❌ **Contraseña en el campo equivocado.** Dado un intento con un usuario que no existe, cuando se registra en el log y en la auditoría, entonces aparece como "usuario desconocido" y nunca con el texto que se escribió.
 8. ❌ **Secretos en el log.** Dado un intento con una contraseña incorrecta, cuando se revisa el log, entonces no aparece ni la contraseña ni el código.
 9. ❌ **Fuerza bruta de la contraseña.** Dado el correo de `carla`, cuando se envían varias contraseñas incorrectas seguidas, entonces la cuenta se bloquea y, durante el bloqueo, también se rechaza la contraseña correcta.
-10. ❌ **Redirección a otro sitio.** Dado un enlace a la página de inicio de sesión con `ReturnUrl=https://sitio-falso.example` (también en el enlace de `LoginWith2fa` a `LoginWithRecoveryCode`), cuando `ana` inicia sesión, entonces el servidor de identidad ignora la URL absoluta y la lleva a una ruta local.
+10. ❌ **Redirección a otro sitio.** Dado un enlace a la página de inicio de sesión con `ReturnUrl=https://sitio-falso.example` (también en el enlace de `LoginWith2fa` a `LoginWithRecoveryCode`), cuando `ana` inicia sesión, entonces el servidor de identidad ignora la URL absoluta y la lleva a una ruta local. Lo mismo en `/login` de la web, y con un `ReturnUrl` que empieza con `/` y sigue con un carácter de control (`/%09/sitio-falso.example`, también `\n` y `\r\n`), que el navegador convierte en `//sitio-falso.example`: vuelve a una ruta del propio sitio, sin error.
 11. ❌ **Código en paralelo** (*Si da el tiempo*). Dado un código TOTP válido de `ana`, cuando llegan dos peticiones con ese código al mismo tiempo, entonces solo una se acepta.
 
 ### US-02: Iniciar sesión con passkey
@@ -93,7 +94,7 @@ Como cliente, quiero eliminar una passkey que perdí y cambiar el nombre de las 
 
 ### US-05: Reautenticarse para una acción sensible
 
-**Prioridad:** Imprescindible · **Cubre:** RF-20, RNF-15, RS-04, RS-14, RS-15, RS-22, RS-44
+**Prioridad:** Imprescindible · **Cubre:** RF-20, RNF-15, RS-04, RS-14, RS-15, RS-22, RS-44, RS-53, RS-64
 
 Como cliente, quiero que el banco me pida confirmar quién soy justo antes de cambiar mis credenciales o de transferir un monto alto, para que alguien con mi sesión no pueda hacerlo.
 
@@ -106,6 +107,9 @@ Como cliente, quiero que el banco me pida confirmar quién soy justo antes de ca
 7. ❌ **Fuerza bruta en la reautenticación.** Dado varios fallos de reautenticación, cuando se suman a los del inicio de sesión, entonces la cuenta se bloquea según la misma regla.
 8. ❌ **Saltarse `prompt=login`.** Dado que la web mandó a `ana` a `/connect/authorize` con `prompt=login` o `max_age=0`, cuando vuelve directo a esa URL sin autenticarse, o con la marca de la hora del desafío alterada, entonces el servidor de identidad no emite el código y vuelve a mostrar la página de inicio de sesión.
 9. ❌ **`auth_time` que avanza solo.** Dado que `ana` inició sesión hace más de 2 minutos, cuando hace varias peticiones al servidor de identidad y cambia el sello de seguridad, entonces `auth_time` sigue siendo la hora del inicio de sesión. Un inicio con passkey lleva el `amr` decidido en el diseño, nunca `pwd`.
+10. ❌ **Reautenticación de otra acción.** Dado que `ana` se reautenticó para agregar una passkey, cuando la misma sesión intenta regenerar los códigos, cambiar la contraseña o eliminar una passkey con esa reautenticación, entonces se rechaza, se le pide reautenticarse y la reautenticación sigue sin usar. La auditoría anota la acción con la que se consumió cada reautenticación.
+11. ❌ **Reautenticación de otra sesión.** Dado que `ana` se reautenticó en una sesión, cuando otra sesión suya (por ejemplo, la de un atacante que la robó antes) intenta cualquier acción sensible con esa reautenticación, entonces se rechaza. Con la copia exacta de la cookie de `ana`, el atacante está en la misma sesión: es la limitación RS-64.
+12. ❌ **CSRF en el servidor de identidad.** Dado una página en otro puerto de `localhost` que `ana` abre con su sesión del servidor de identidad activa, cuando envía un POST que cambia estado (cambiar la contraseña, regenerar los códigos, cerrar las demás sesiones o cerrar sesión) sin el token antiforgery, entonces se rechaza y no cambia nada.
 
 ### US-24: Activar el TOTP por primera vez
 
@@ -119,7 +123,7 @@ Como cliente que todavía no tiene app autenticadora, quiero activarla escaneand
 4. Dado la base de datos después de la activación, cuando se abre, entonces los códigos de recuperación están guardados con hash, nunca en texto claro.
 5. ❌ **Activar sin confirmar.** Dado que `dora` vio el QR pero envía un código incorrecto, entonces el TOTP no se activa, el fallo cuenta para el bloqueo (RS-04) y sigue sin acceso a la app.
 6. ❌ **Saltarse la activación.** Dado que `dora` escribió bien la contraseña, cuando intenta abrir directamente una página de la app o volver a la web, entonces no tiene sesión y vuelve a la activación.
-7. ❌ **Secretos expuestos.** Dado que se mostró la clave, cuando se revisan los logs, la URL, la telemetría y la caché del navegador, entonces no aparecen ni la clave ni la URI `otpauth://`.
+7. ❌ **Secretos expuestos.** Dado que se mostró la clave, cuando se revisan los logs, la URL, la telemetría y la caché del navegador, entonces no aparecen ni la clave ni la URI `otpauth://`. Y dado que `ana` ya tiene el TOTP activo, cuando busca una página que muestre o exporte la clave, entonces ninguna la devuelve: una clave nueva solo se obtiene con RF-15.
 8. ❌ **Códigos otra vez.** Dado que `dora` ya vio sus códigos, cuando vuelve a la página o recarga, entonces no se muestran de nuevo.
 
 ### US-06: Reconfigurar el TOTP
@@ -137,7 +141,7 @@ Como cliente que cambió de teléfono, quiero reconfigurar mi app autenticadora,
 
 ### US-07: Usar y regenerar los códigos de recuperación
 
-**Prioridad:** Si da el tiempo · **Cubre:** RF-09, RF-13, RF-14, RS-09, RS-14, RS-17
+**Prioridad:** Si da el tiempo (salvo ❌8, Imprescindible: la página está publicada desde S01) · **Cubre:** RF-09, RF-13, RF-14, RS-09, RS-14, RS-17
 
 Como cliente que perdió el teléfono, quiero entrar con un código de recuperación, para no quedar fuera de mi cuenta.
 
@@ -148,16 +152,18 @@ Como cliente que perdió el teléfono, quiero entrar con un código de recuperac
 5. ❌ **Código reutilizado.** Dado un código ya usado, cuando se intenta otra vez, entonces se rechaza.
 6. ❌ **Código anterior a la regeneración.** Dado que `ana` regeneró los códigos, cuando usa uno de la lista anterior, entonces se rechaza.
 7. ❌ **Código sin contraseña.** Dado un código de recuperación válido, cuando se usa sin la contraseña, ya sea para iniciar sesión o para reautenticarse, entonces se rechaza.
+8. ❌ **Regenerar sin reautenticación** (Imprescindible). Dado un atacante con la cookie de `ana`, cuando intenta regenerar los códigos sin reautenticarse, entonces se rechaza y los códigos no cambian.
 
 ### US-08: Cambiar la contraseña
 
-**Prioridad:** Si da el tiempo · **Cubre:** RF-17, RS-01, RS-02, RS-03, RS-14, RS-22
+**Prioridad:** Si da el tiempo (salvo ❌2 a ❌4, Imprescindibles: la página está publicada desde S01) · **Cubre:** RF-17, RS-01, RS-02, RS-03, RS-04, RS-14, RS-22
 
 Como cliente, quiero cambiar mi contraseña, para sacar de mi cuenta a quien la haya conocido.
 
 1. Dado que `ana` se reautenticó, cuando escribe una contraseña nueva que cumple la política, entonces se guarda con el hash de Identity cifrado con el pepper, se cierran sus demás sesiones, queda en la auditoría y le llega un aviso por correo.
 2. ❌ **Contraseña débil.** Dado una contraseña de menos de 12 caracteres, o una que está en la lista local de prohibidas, cuando se envía, entonces se rechaza con un mensaje que dice por qué.
 3. ❌ **Sin reautenticación.** Dado un atacante con la cookie de `ana`, cuando intenta cambiar la contraseña sin reautenticarse, entonces se rechaza.
+4. ❌ **Adivinar la contraseña actual** (Imprescindible). Dado un atacante con la cookie de `ana` y una reautenticación vigente, que no sabe la contraseña, cuando prueba contraseñas en el campo de la contraseña actual, entonces cada fallo cuenta para el bloqueo (RS-04). Sin una reautenticación vigente, la contraseña actual ni siquiera se compara.
 
 ---
 
@@ -174,6 +180,7 @@ Como persona nueva, quiero abrir una cuenta en CryptoLab, para tener mis propias
 3. ❌ **Enumeración en el registro.** Dado un correo que ya tiene cuenta, cuando alguien intenta registrarse con él, entonces la pantalla es igual que con un correo nuevo, no se crea nada, y el dueño recibe un correo que avisa que ya tiene cuenta, con un enlace para restablecer la contraseña.
 4. ❌ **Cuenta sin TOTP.** Dado que confirmé el correo pero no activé el TOTP, cuando intento iniciar sesión, entonces no tengo acceso a la app hasta terminar la activación.
 5. ❌ **Correo sin confirmar.** Dado que no confirmé el correo, cuando intento continuar el alta, entonces no se puede.
+6. ❌ **Confirmar una cuenta ajena.** Dado que alguien registró un correo que no es suyo, cuando ve la página que sigue al alta, entonces no ve ningún enlace de confirmación: el enlace solo llega por Mailpit al dueño del correo.
 
 ### US-10: Restablecer una contraseña olvidada
 
@@ -309,6 +316,7 @@ Como cliente, quiero que las transferencias altas a terceros me pidan confirmar 
 9. ❌ **Sesión recién creada.** Dado que `ana` inició sesión hace menos de 2 minutos (como pasa con una sesión robada por un phishing con proxy), cuando transfiere USD 2.000 a `bruno`, entonces igual se le pide reautenticación: el inicio de sesión no cuenta.
 10. ❌ **Reautenticarse con otra cuenta.** Dado un atacante con la sesión de `ana` en la web, cuando la web le pide reautenticarse para USD 2.000 y él lo hace con la cuenta de `bruno`, entonces la web ve que el `sub` del ID token nuevo no es el de la sesión, no llama a la API y no hay transferencia (E2E).
 11. ❌ **Reautenticación en paralelo** (*Si da el tiempo*). Dado que `ana` se reautenticó para una transferencia, cuando llegan al mismo tiempo dos transferencias con esa reautenticación, entonces solo una pasa.
+12. ❌ **Reautenticación de otra transferencia.** Dado un desafío de *step-up* pendiente para una transferencia del atacante, hecha con la sesión robada de `ana`, cuando `ana` se reautentica para otra transferencia suya, entonces esa reautenticación no desbloquea el desafío del atacante.
 
 ### US-20: Transferencias sin duplicados y sin carreras
 
@@ -331,7 +339,7 @@ Como cliente, quiero que un doble clic, un reintento o varias peticiones simult�
 
 ### US-21: Preparar y repetir la demostración
 
-**Prioridad:** Imprescindible · **Cubre:** RF-01, RF-02, RNF-10, RNF-11, RNF-12, RNF-13, RS-56, RS-57
+**Prioridad:** Imprescindible · **Cubre:** RF-01, RF-02, RNF-10, RNF-11, RNF-12, RNF-13, RS-56, RS-57, RS-63
 
 Como instructor, quiero levantar todo con un comando y volver al estado inicial cuando quiera, para que la demostración salga igual en cada ensayo y en clase, aunque no haya internet.
 
@@ -342,6 +350,7 @@ Como instructor, quiero levantar todo con un comando y volver al estado inicial 
 5. ❌ **Correo que sale.** Dado cualquier correo de la app, cuando se envía, entonces queda en Mailpit y no sale de la máquina.
 6. ❌ **Usuarios de laboratorio fuera del laboratorio.** Dado un entorno distinto de Development, cuando la app arranca, entonces el *seed* no crea usuarios.
 7. ❌ **Traza de un error.** Dado el entorno en Development, como en la demostración, cuando una petición provoca una excepción, entonces la respuesta es una página de error genérica con el id de correlación, sin la traza; la traza queda en el log del operador.
+8. ❌ **Páginas sin requisito.** Dado una página o un endpoint de una plantilla que ningún requisito pide (RS-63), cuando se abre, entonces responde 404 y ninguna página lo enlaza.
 
 ### US-22: Proteger las claves y rotarlas
 
