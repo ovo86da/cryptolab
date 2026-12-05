@@ -63,6 +63,8 @@ internal static class CryptoLabConfiguration
             ["CryptoLab:SessionIdleMinutes"] = "15",
             ["CryptoLab:SessionAbsoluteHours"] = "8",
             ["CryptoLab:PasswordIterationCount"] = "220000",
+            ["CryptoLab:PasswordMinLength"] = "12",
+            ["CryptoLab:PasswordMaxLength"] = "128",
             ["CryptoLab:LockoutFailureLimit"] = "5",
             ["CryptoLab:LockoutMinutes:0"] = "1",
             ["CryptoLab:LockoutMinutes:1"] = "5",

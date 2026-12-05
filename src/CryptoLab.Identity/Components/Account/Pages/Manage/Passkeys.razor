@@ -97,7 +97,7 @@
             return;
         }
         currentPasskeys = await UserManager.GetPasskeysAsync(user);
-        canAdd = await Reauthentication.HasFreshAsync(user);
+        canAdd = await Reauthentication.HasFreshAsync(user, HttpContext.User, SecurityAudit.ActionAddPasskey);
     }
 
     private async Task AddPasskey()
@@ -110,7 +110,7 @@
 
         // Antes de mirar la credencial: sin la prueba no hay alta, aunque el cuerpo venga vacío
         // (US-03 ❌5). El inicio de sesión no escribe esta fila (RS-14).
-        if (!await Reauthentication.HasFreshAsync(user))
+        if (!await Reauthentication.HasFreshAsync(user, HttpContext.User, SecurityAudit.ActionAddPasskey))
         {
             RedirectManager.RedirectTo(
                 "Account/Manage/Reauthenticate",
@@ -147,7 +147,7 @@
         }
 
         var passkey = attestationResult.Passkey;
-        var added = await Reauthentication.ConsumeAndAsync(user, async () =>
+        var added = await Reauthentication.ConsumeAndAsync(user, HttpContext.User, SecurityAudit.ActionAddPasskey, async () =>
         {
             var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, passkey);
             return addPasskeyResult.Succeeded;

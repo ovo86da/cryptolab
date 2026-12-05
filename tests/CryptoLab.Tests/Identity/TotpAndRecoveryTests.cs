@@ -64,10 +64,10 @@ public class TotpAndRecoveryTests
         Assert.Contains("/Account/LoginWith2fa", password.Headers.Location?.OriginalString, StringComparison.Ordinal);
         AssertNoApplicationCookie(password);
 
-        var page = await client.GetAsync(new Uri(host.BaseUri, "/auth"));
+        // Una página que exige sesión. /auth, la de la plantilla, se quitó en S04 (RS-63).
+        var page = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage"));
         Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
         Assert.Contains("/Account/LoginWith2fa", page.Headers.Location?.OriginalString, StringComparison.Ordinal);
-        Assert.DoesNotContain("You are authenticated", await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         var authorize = await client.GetAsync(Authorize(host));
         Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
@@ -200,25 +200,25 @@ public class TotpAndRecoveryTests
 
         using var local = host.CreateClient();
         // "://" en la query no convierte la ruta en absoluta: si no, el inicio cae en "/".
-        var localLogin = new Uri(host.BaseUri, "/Account/Login?ReturnUrl=" + Uri.EscapeDataString("/auth?next=https://x"));
+        var localLogin = new Uri(host.BaseUri, "/Account/Login?ReturnUrl=" + Uri.EscapeDataString("/Account/Manage?next=https://x"));
         var toLocal = await local.PostLoginAsync(localLogin, email, Password);
         var toLocalText = toLocal.Headers.Location?.OriginalString ?? "";
         Assert.True(
-            toLocalText.Contains("%2Fauth", StringComparison.OrdinalIgnoreCase)
-            || toLocalText.Contains("returnUrl=/auth", StringComparison.OrdinalIgnoreCase),
+            toLocalText.Contains("%2FAccount%2FManage", StringComparison.OrdinalIgnoreCase)
+            || toLocalText.Contains("returnUrl=/Account/Manage", StringComparison.OrdinalIgnoreCase),
             toLocalText);
         // El código del paso anterior ya se usó en esta prueba. El siguiente periodo sí entra.
         clock.Advance(TimeSpan.FromSeconds(30));
         var entered = await local.PostTotpToAsync(
             host.BaseUri,
-            "/Account/LoginWith2fa?ReturnUrl=" + Uri.EscapeDataString("/auth?next=https://x"),
+            "/Account/LoginWith2fa?ReturnUrl=" + Uri.EscapeDataString("/Account/Manage?next=https://x"),
             await host.CurrentTotpAsync(email));
         AssertSignedIn(entered);
         var enteredAt = entered.Headers.Location ?? throw new InvalidOperationException("El TOTP no redirigió.");
         var enteredUri = enteredAt.IsAbsoluteUri ? enteredAt : new Uri(host.BaseUri, enteredAt);
         Assert.Equal(host.BaseUri.Host, enteredUri.Host);
         Assert.Equal(host.BaseUri.Port, enteredUri.Port);
-        Assert.StartsWith("/auth", enteredUri.PathAndQuery, StringComparison.Ordinal);
+        Assert.StartsWith("/Account/Manage", enteredUri.PathAndQuery, StringComparison.Ordinal);
         Assert.Contains("next=", enteredUri.Query, StringComparison.Ordinal);
     }
 
@@ -281,8 +281,9 @@ public class TotpAndRecoveryTests
         Assert.False(user.TwoFactorEnabled);
         Assert.Equal(1, user.LockoutCount);
 
-        var page = await client.GetAsync(new Uri(host.BaseUri, "/auth"));
-        Assert.DoesNotContain("You are authenticated", await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        // Una página que exige sesión. /auth, la de la plantilla, se quitó en S04 (RS-63).
+        var page = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage"));
+        Assert.NotEqual(HttpStatusCode.OK, page.StatusCode);
     }
 
     [Fact]
@@ -300,7 +301,8 @@ public class TotpAndRecoveryTests
         AssertNoApplicationCookie(password);
         Assert.Contains("/Account/ActivateTotp", password.Headers.Location?.OriginalString, StringComparison.Ordinal);
 
-        var page = await client.GetAsync(new Uri(host.BaseUri, "/auth"));
+        // Una página que exige sesión. /auth, la de la plantilla, se quitó en S04 (RS-63).
+        var page = await client.GetAsync(new Uri(host.BaseUri, "/Account/Manage"));
         Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
         Assert.Contains("/Account/ActivateTotp", page.Headers.Location?.OriginalString, StringComparison.Ordinal);
 

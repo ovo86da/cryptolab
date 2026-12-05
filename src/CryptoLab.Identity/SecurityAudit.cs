@@ -58,6 +58,12 @@ public sealed class SecurityAudit
     /// <summary>Prueba fresca para una acción del propio servidor de identidad.</summary>
     public const string Reauthentication = "reauthentication";
 
+    /// <summary>
+    /// Una reautenticación se gastó en un cambio. <c>Action</c> es la acción con la que se
+    /// consumió (RS-14, RS-38, H-18).
+    /// </summary>
+    public const string ReauthenticationConsumed = "reauthentication_consumed";
+
     /// <summary>Cambió una credencial, incluida la activación del TOTP (RS-16, RS-38).</summary>
     public const string CredentialChange = "credential_change";
 

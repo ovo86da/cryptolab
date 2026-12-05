@@ -24,7 +24,7 @@ public class SessionRevocationTests
         // el sello: hace falta que haya pasado algo de tiempo (SecurityStampValidator). Un
         // segundo alcanza; si el intervalo siguiera en 30 minutos, esta petición entraría.
         await using var pair = await Pair.OpenAsync();
-        await pair.Lab.GrantReauthenticationAsync();
+        await pair.Lab.GrantReauthenticationAsync(SecurityAudit.ActionDeletePasskey);
         var id = Base64Url.EncodeToString(pair.Authenticator.CredentialId);
 
         var deleted = await pair.Lab.DeleteAsync(id);
@@ -66,8 +66,8 @@ public class SessionRevocationTests
             var added = await users.AddPasswordAsync(user, Password);
             Assert.True(added.Succeeded, string.Join(' ', added.Errors.Select(error => error.Code)));
         });
-        // Cambiar la contraseña exige la reautenticación de un solo uso (RS-14, S01).
-        await pair.Lab.GrantReauthenticationAsync();
+        // Cambiar la contraseña exige la reautenticación de un solo uso, pedida para esa acción (RS-14, S01, S04).
+        await pair.Lab.GrantReauthenticationAsync(SecurityAudit.ActionChangePassword);
 
         var changed = await pair.Lab.ChangePasswordAsync(Password, NextPassword);
         var body = await changed.Content.ReadAsStringAsync();
@@ -83,8 +83,8 @@ public class SessionRevocationTests
         // Regenerar los códigos es un evento de RS-22. Identity no rota el sello en ese
         // camino: sin UpdateSecurityStampAsync la otra sesión seguiría viva.
         await using var pair = await Pair.OpenAsync();
-        // Regenerar los códigos exige la reautenticación de un solo uso (RS-14, S01).
-        await pair.Lab.GrantReauthenticationAsync();
+        // Regenerar los códigos exige la reautenticación de un solo uso, pedida para esa acción (RS-14, S01, S04).
+        await pair.Lab.GrantReauthenticationAsync(SecurityAudit.ActionRegenerateRecoveryCodes);
 
         var generated = await pair.Lab.GenerateRecoveryCodesAsync();
         var html = await generated.Content.ReadAsStringAsync();

@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Lista local de contraseñas prohibidas (RS-01): va dentro del ensamblado, sin servicios externos. -->
+    <EmbeddedResource Include="banned-passwords.txt" LogicalName="CryptoLab.Identity.banned-passwords.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="CryptoLab.Tests" />
   </ItemGroup>
 

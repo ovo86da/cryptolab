@@ -541,8 +541,9 @@ internal sealed class PasskeyLab : IAsyncDisposable
         });
     }
 
-    public Task<HttpResponseMessage> GrantReauthenticationAsync() =>
-        PostWithoutTokenAsync("/tests/grant-reauthentication");
+    /// <summary>Reautenticación de esta sesión para <paramref name="action"/> (RS-14, S04).</summary>
+    public Task<HttpResponseMessage> GrantReauthenticationAsync(string action = SecurityAudit.ActionAddPasskey) =>
+        PostWithoutTokenAsync("/tests/grant-reauthentication?action=" + Uri.EscapeDataString(action));
 
     public Task<HttpResponseMessage> PostAddAsync(string credentialJson) =>
         PostFormAsync("/Account/Manage/Passkeys", new Dictionary<string, string>
@@ -691,7 +692,8 @@ internal sealed class PasskeyLab : IAsyncDisposable
         app.MapPost("/tests/grant-reauthentication", async (
             HttpContext http,
             UserManager<ApplicationUser> users,
-            ReauthenticationGrantStore grants) =>
+            ReauthenticationGrantStore grants,
+            string action) =>
         {
             var user = await users.GetUserAsync(http.User);
             if (user is null)
@@ -699,8 +701,10 @@ internal sealed class PasskeyLab : IAsyncDisposable
                 return Results.Unauthorized();
             }
 
-            await grants.GrantAsync(user);
-            return Results.NoContent();
+            // La fila queda ligada a la sesión de la cookie que llegó, como la de la página.
+            return await grants.GrantAsync(user, http.User, action)
+                ? Results.NoContent()
+                : Results.BadRequest();
         }).DisableAntiforgery();
 
         app.MapPost("/tests/passkey-assertion", async (HttpContext http, SignInManager<ApplicationUser> signIn) =>

@@ -45,6 +45,20 @@ public sealed class SpanishIdentityErrorDescriber : IdentityErrorDescriber
     public override IdentityError DuplicateEmail(string email) =>
         Spanish(base.DuplicateEmail(email), "Ese correo ya tiene una cuenta.");
 
+    /// <summary>La contraseña pasa del largo máximo de RS-01.</summary>
+    public IdentityError PasswordTooLong(int length) => new()
+    {
+        Code = nameof(PasswordTooLong),
+        Description = $"La contraseña puede tener hasta {length} caracteres.",
+    };
+
+    /// <summary>La contraseña está en la lista local de prohibidas de RS-01.</summary>
+    public IdentityError PasswordBanned() => new()
+    {
+        Code = nameof(PasswordBanned),
+        Description = "Esa contraseña es de las más usadas y se adivina fácil. Elige otra.",
+    };
+
     /// <inheritdoc />
     public override IdentityError PasswordTooShort(int length) =>
         Spanish(base.PasswordTooShort(length), $"La contraseña debe tener al menos {length} caracteres.");

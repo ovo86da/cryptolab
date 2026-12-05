@@ -12,7 +12,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     /// <summary>Clave de datos envuelta con la que se cifran las semillas TOTP (RS-07).</summary>
     public DbSet<TotpDataKey> TotpDataKeys => Set<TotpDataKey>();
 
-    /// <summary>Reautenticaciones de un solo uso para agregar o eliminar una passkey (RS-14).</summary>
+    /// <summary>Reautenticaciones de un solo uso, ligadas a la sesión y a la acción (RS-14).</summary>
     public DbSet<ReauthenticationGrant> ReauthenticationGrants => Set<ReauthenticationGrant>();
 
     /// <summary>Auditoría de identidad. La aplicación solo inserta (RS-38).</summary>
@@ -32,6 +32,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasKey(grant => grant.Id);
             entity.Property(grant => grant.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(grant => grant.SessionId).IsRequired().HasMaxLength(64);
+            entity.Property(grant => grant.Action).IsRequired().HasMaxLength(64);
             entity.HasIndex(grant => grant.UserId);
             entity.HasOne<ApplicationUser>()
                 .WithMany()
