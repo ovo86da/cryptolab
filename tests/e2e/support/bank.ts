@@ -285,6 +285,8 @@ export async function accessToken(page: Page, lab: Lab): Promise<string> {
  * Cliente HTTP de Node para hablar con la API sin navegador. Node no lee el llavero del
  * sistema, donde está el certificado de desarrollo de .NET; por eso este cliente, y solo
  * este, no valida el certificado. El navegador de las pruebas sí lo valida.
+ * Es solo para las pruebas E2E contra los componentes del laboratorio en localhost
+ * (identidad en 7101, API en 7103); ningún código de la aplicación lo usa.
  */
 export function apiClient(): Promise<APIRequestContext> {
   return request.newContext({ ignoreHTTPSErrors: true });
