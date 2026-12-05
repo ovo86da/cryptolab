@@ -1,6 +1,7 @@
 # Revisión de seguridad de CryptoLab
 
-- **Versión:** 1.0 · 5 de diciembre de 2026 (paso 10 del recorrido).
+- **Versión:** 1.1 · 5 de diciembre de 2026 (paso 10 del recorrido).
+- **Estado:** aprobada por el instructor el 5 de diciembre de 2026. Las correcciones son las tareas S01 a S03 de [`implementation-plan.md`](implementation-plan.md) (ver "Estado de los hallazgos").
 - **Commit revisado:** `de012ca81cb096fa1bee968854c6796c61c89054` (`main` después del cierre del paso 9), en la rama `step-10-security`.
 - **Alcance:** las tareas Imprescindibles (T01 a T20, con T18b, T18c y T18d) y la página de ataque (T19). Las tareas Si da el tiempo (T21 a T26) no están hechas: sus casos figuran como pendientes, no como hallazgos.
 - **Fuentes:** [threat model 0.4](threat-model.md), [casos de abuso 0.4](abuse-cases.md), [plan de pruebas 1.0](test-plan.md), [requisitos 1.2](requirements.md) y el código.
@@ -187,6 +188,25 @@ Total: 66 + 2 + 2 + 6 + 5 + 13 = 94. T-26 y T-74 cuentan como Cumple: su parte I
 
 ## 4. Hallazgos
 
+### Estado de los hallazgos
+
+Decidido por el instructor el 5 de diciembre de 2026.
+
+| Hallazgo | Gravedad | Estado |
+|---|---|---|
+| H-01 | Alta | Se corrige en S01 |
+| H-02 | Media | Se corrige en S01 |
+| H-03 | Media | Se corrige en S01 |
+| H-04 | Media | Se corrige en S02 |
+| H-05 | Baja | Pendiente de T21 |
+| H-06 | Baja | Se corrige en S01 |
+| H-07 | Baja | Se corrige en S02 |
+| H-08 | Informativa | Se corrige en S01 |
+| H-09 | Informativa | Aceptado: ninguna acción usa el circuito interactivo |
+| H-10 | Informativa | Se corrige en S02 |
+| H-11 | Informativa | Limitación de la herramienta |
+| H-12 | Informativa | Se corrige en S03 |
+
 Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescindible con lo que el threat model le da), **Media** (salta un control con condiciones adicionales, o hay un camino de ataque realista con menos impacto), **Baja** (impacto limitado o un hueco de prueba), **Informativa** (sin impacto hoy, conviene registrarlo).
 
 ### H-01 · Alta · La semilla TOTP activa se muestra otra vez y se exporta
@@ -270,6 +290,7 @@ Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescind
 - **Impacto:** enumeración de cuentas (T-38). Una cuenta registrada así no puede usar la app sin activar el TOTP (RF-12), y el atacante ya puede tener una cuenta propia.
 - **Cómo se reproduce:** GET `/Account/RegisterConfirmation?email=ana@cryptolab.test` contra el mismo GET con un correo inexistente. Revisado leyendo el código; no se ejecutó.
 - **Propuesta:** quitar el enlace de confirmación de `RegisterConfirmation` y responder igual exista o no la cuenta. Completar T21, o desactivar `/register` hasta entonces.
+- **Estado:** pendiente de T21 (decisión del instructor, 2026-12-05).
 
 ### H-06 · Baja · Páginas de la plantilla fuera de los requisitos
 
@@ -308,6 +329,7 @@ Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescind
 - **Propuesta:**
   - Copiar la advertencia al servidor de identidad.
   - Si no se usa el modo interactivo, quitar `AddInteractiveServerComponents`, y con eso desaparece la superficie del circuito (AC-08 paso 2).
+- **Estado:** aceptado (decisión del instructor, 2026-12-05): ninguna acción usa el circuito. Si una tarea mueve una acción sensible al circuito, se reabre.
 
 ### H-10 · Informativa · La página de ataque es un proxy de phishing funcional
 
@@ -326,6 +348,7 @@ Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescind
 
 - **Descripción:** Semgrep 1.187.0 informa `PartialParsing` en 11 archivos. Son sintaxis recientes de C#: constructores primarios, expresiones de colección y cadenas sin procesar interpoladas. Entre ellos están `IdentityRedirectManager.cs`, `BankApiClient.cs`, `ApiDbContext.cs` y `DevelopmentSeed.cs` de la API. Las partes no parseadas no se analizaron.
 - **Propuesta:** tenerlo en cuenta al leer "0 resultados". La revisión manual de esta sección cubre esos archivos.
+- **Estado:** limitación de la herramienta (decisión del instructor, 2026-12-05). Se revisa al actualizar la imagen de Semgrep.
 
 ### H-12 · Informativa · El threat model 0.4 quedó atrás respecto del código
 
