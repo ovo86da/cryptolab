@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Portada de la página de ataque (T19): los tres ataques de la demostración y las dos
+     direcciones desde las que se abren (oidc-client-registration.md §1). -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sitio atacante · CryptoLab</title>
+    <link rel="stylesheet" href="/attack.css">
+</head>
+<body>
+<header class="attacker-banner">
+    <span class="attacker-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 22 20H2Z" /><path d="M12 10v4.5" /><path d="M12 17.4v.1" /></svg>SITIO ATACANTE</span>
+    <span>Material del curso CryptoLab: página de ataque para la demostración. No es el banco.</span>
+    <span class="attacker-origin" id="attacker-origin"></span>
+</header>
+<main class="attack-main">
+    <h1>Página de ataque</h1>
+    <section class="panel lesson" aria-label="Dos direcciones">
+        <p>Los mismos ataques se abren desde dos direcciones: <code>https://localhost:7199</code> es el mismo sitio que el banco (otro puerto, otro origen) y <code>http://127.0.0.1:7198</code> es otro sitio.</p>
+        <p class="muted">Ahora estás en <span data-when="same">la del mismo sitio</span><span data-when="cross">la de otro sitio</span>. Cambiar a <a data-when="same" href="http://127.0.0.1:7198/">http://127.0.0.1:7198</a><a data-when="cross" href="https://localhost:7199/">https://localhost:7199</a>.</p>
+    </section>
+    <ul class="attack-list">
+        <li><a href="/csrf.html">CSRF: transferencia oculta</a><p class="muted">Un formulario oculto envía al banco una transferencia de USD 50 con tu sesión (US-18 ❌11, RS-53).</p></li>
+        <li><a href="/clickjacking.html">Clickjacking: la confirmación en un iframe</a><p class="muted">El mismo señuelo contra una pantalla simulada sin protección y contra la confirmación de CryptoLab (US-18 ❌12, RS-54).</p></li>
+        <li><a href="/passkey.html">Passkey pedida desde una página falsa</a><p class="muted">Esta página pide tu passkey de CryptoLab y reenvía la respuesta al servidor de identidad (US-02 ❌5 y ❌6, RS-12).</p></li>
+    </ul>
+</main>
+<script type="module" src="/attack.js"></script>
+</body>
+</html>

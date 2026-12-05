@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- Clickjacking (T19, US-18 ❌12, RS-54): el mismo señuelo sobre dos iframes. A la
+     izquierda, una pantalla simulada sin protección que el clic confirma; a la derecha,
+     la confirmación de CryptoLab, que frame-ancestors 'none' y X-Frame-Options: DENY
+     dejan en blanco. Cada iframe empieza invisible y una barra lo revela en clase; la
+     casilla "Mostrar señuelo" lo quita para ver completo lo que hay debajo. -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Juego del día · Sitio atacante</title>
+    <link rel="stylesheet" href="/attack.css">
+</head>
+<body>
+<header class="attacker-banner">
+    <span class="attacker-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 22 20H2Z" /><path d="M12 10v4.5" /><path d="M12 17.4v.1" /></svg>SITIO ATACANTE</span>
+    <span>Material del curso CryptoLab: página de ataque para la demostración. No es el banco.</span>
+    <span class="attacker-origin" id="attacker-origin"></span>
+</header>
+<main class="attack-main attack-main-wide">
+    <a class="back-link" href="/">← Ataques</a>
+    <h1>Clickjacking: la confirmación en un iframe</h1>
+    <section class="panel lesson" aria-label="Qué intenta y qué lo frena">
+        <p><strong>Qué intenta:</strong> cargar una confirmación de transferencia en un iframe invisible, con su botón «Confirmar» justo debajo del señuelo, para que tu clic la envíe; en CryptoLab, bajo USD 1.000 basta un clic.</p>
+        <p><strong>Qué lo frena:</strong> <code>Content-Security-Policy: frame-ancestors 'none'</code> y <code>X-Frame-Options: DENY</code> (RS-54); CryptoLab los envía y el navegador deja su iframe en blanco, el sitio ficticio no los envía y su botón recibe el clic.</p>
+    </section>
+    <div class="decoy-grid">
+        <section class="panel decoy-panel" aria-labelledby="unprotected-title">
+            <h2 id="unprotected-title">Contra un sitio sin protección</h2>
+            <p>La pantalla simulada no envía <code>frame-ancestors</code> ni <code>X-Frame-Options</code>, así que el navegador la muestra dentro del iframe; el clic en el señuelo cae en su botón «Confirmar».</p>
+            <div class="decoy">
+                <iframe id="unprotected-frame" src="/vulnerable/confirm.html" title="Pantalla simulada sin protección, enmarcada"></iframe>
+                <span class="btn decoy-bait" id="unprotected-bait">¡Juega y gana!</span>
+            </div>
+            <div class="opacity-control">
+                <label for="unprotected-opacity">Opacidad del iframe</label>
+                <input type="range" id="unprotected-opacity" min="0" max="1" step="0.05" value="0" data-frame="unprotected-frame">
+                <output for="unprotected-opacity">0</output>
+            </div>
+            <div class="bait-control">
+                <input type="checkbox" id="unprotected-bait-toggle" data-bait="unprotected-bait" checked>
+                <label for="unprotected-bait-toggle">Mostrar señuelo</label>
+            </div>
+        </section>
+        <section class="panel decoy-panel" aria-labelledby="bank-title">
+            <h2 id="bank-title">Contra CryptoLab</h2>
+            <p>La web responde con <code>frame-ancestors 'none'</code> y <code>X-Frame-Options: DENY</code>: el navegador no pinta <code>/transfers/confirm</code>, lo anota en la consola y el clic en el señuelo no llega a nada. Prepara antes una transferencia en el banco.</p>
+            <div class="decoy">
+                <iframe id="bank-frame" src="https://localhost:7102/transfers/confirm" title="Confirmación de CryptoLab, enmarcada"></iframe>
+                <span class="btn decoy-bait" id="bank-bait">¡Juega y gana!</span>
+            </div>
+            <div class="opacity-control">
+                <label for="bank-opacity">Opacidad del iframe</label>
+                <input type="range" id="bank-opacity" min="0" max="1" step="0.05" value="0" data-frame="bank-frame">
+                <output for="bank-opacity">0</output>
+            </div>
+            <div class="bait-control">
+                <input type="checkbox" id="bank-bait-toggle" data-bait="bank-bait" checked>
+                <label for="bank-bait-toggle">Mostrar señuelo</label>
+            </div>
+        </section>
+    </div>
+</main>
+<script type="module" src="/clickjacking.js"></script>
+</body>
+</html>

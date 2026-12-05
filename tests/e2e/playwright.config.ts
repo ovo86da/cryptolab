@@ -21,6 +21,20 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      testIgnore: /attack-page\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // Hay cuatro personas sembradas y las otras specs ya usan a ana, bruno y carla.
+      // Un código TOTP vale una sola vez por persona y nunca uno anterior al último
+      // aceptado (RS-06): en paralelo, las specs se quitarían los pasos. La página de
+      // ataque corre después, hasta que T21 permita crear un usuario por prueba (RNF-06).
+      name: 'attack-page',
+      testMatch: /attack-page\.spec\.ts/,
+      dependencies: ['chromium'],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });

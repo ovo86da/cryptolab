@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- Passkey pedida desde una página falsa (T19, US-02 ❌5 y ❌6, RS-12). Desde 7199 el
+     navegador firma, pero el origin de la respuesta no está en la lista del servidor de
+     identidad. Desde 7198 (una IP) el navegador ni siquiera ofrece la passkey. -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CryptoLab · Verifica tu cuenta · Sitio atacante</title>
+    <link rel="stylesheet" href="/attack.css">
+</head>
+<body>
+<header class="attacker-banner">
+    <span class="attacker-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 22 20H2Z" /><path d="M12 10v4.5" /><path d="M12 17.4v.1" /></svg>SITIO ATACANTE</span>
+    <span>Material del curso CryptoLab: página de ataque para la demostración. No es el banco.</span>
+    <span class="attacker-origin" id="attacker-origin"></span>
+</header>
+<main class="attack-main">
+    <a class="back-link" href="/">← Ataques</a>
+    <h1>Passkey pedida desde una página falsa</h1>
+    <section class="panel lesson" aria-label="Qué intenta y qué lo frena">
+        <p><strong>Qué intenta:</strong> pedir tu passkey de CryptoLab (RP ID <code>localhost</code>) con un challenge que el servidor del atacante obtuvo del servidor de identidad, y reenviarle la respuesta firmada para quedarse con tu sesión.</p>
+        <p data-when="same"><strong>Qué lo frena:</strong> el navegador firma, porque el RP ID <code>localhost</code> vale en cualquier puerto, pero la respuesta lleva el origin <code>https://localhost:7199</code> y el servidor solo acepta <code>https://localhost:7101</code> (RS-12).</p>
+        <p data-when="cross"><strong>Qué lo frena:</strong> el navegador, que ni siquiera ofrece la passkey: el RP ID <code>localhost</code> no es el dominio de una página servida desde una IP (RS-12).</p>
+    </section>
+    <section class="panel" aria-label="Verificación">
+        <h2>Verifica tu cuenta de CryptoLab</h2>
+        <p>Por seguridad, confirma tu identidad con tu passkey.</p>
+        <button class="btn" type="button" id="passkey-button">Entrar con passkey</button>
+        <div id="passkey-result" aria-live="polite"></div>
+    </section>
+</main>
+<script type="module" src="/passkey.js"></script>
+</body>
+</html>

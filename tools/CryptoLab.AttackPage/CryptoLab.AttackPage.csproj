@@ -1,4 +1,4 @@
-<!-- Página de ataque de la demostración (T19): solo sirve archivos estáticos desde wwwroot. -->
+<!-- Página de ataque de la demostración (T19): páginas estáticas de wwwroot y el relay de passkey. -->
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>

@@ -1,6 +1,7 @@
 // Laboratorio de las pruebas E2E: compila, crea las claves en una carpeta temporal y
-// levanta identidad, API y web con bases nuevas. globalSetup lo arranca una vez para
-// todos los archivos: dos specs no pueden abrir los mismos puertos a la vez.
+// levanta identidad, API, web y la página de ataque (T19) con bases nuevas. globalSetup
+// lo arranca una vez para todos los archivos: dos specs no pueden abrir los mismos
+// puertos a la vez.
 import { spawn, type ChildProcess } from 'node:child_process';
 import https from 'node:https';
 import { existsSync } from 'node:fs';
@@ -31,6 +32,7 @@ export class Lab {
     await listenFree(7101);
     await listenFree(7102);
     await listenFree(7103);
+    await listenFree(7199);
     const directory = await mkdtemp(path.join(tmpdir(), 'cryptolab-e2e-'));
     const keys = path.join(directory, 'keys');
     const data = path.join(directory, 'data');
@@ -57,6 +59,8 @@ export class Lab {
         ConnectionStrings__DefaultConnection: `DataSource=${path.join(data, 'api.db')};Cache=Shared`,
       }),
       startProject('src/CryptoLab.Web', common),
+      // Escucha en https://localhost:7199 y http://127.0.0.1:7198 (launchSettings).
+      startProject('tools/CryptoLab.AttackPage', { ASPNETCORE_ENVIRONMENT: 'Development' }),
     ];
     const lab = new Lab(directory, processes);
     try {
@@ -64,6 +68,7 @@ export class Lab {
         waitForHttps('https://localhost:7101/'),
         waitForHttps('https://localhost:7103/'),
         waitForHttps('https://localhost:7102/'),
+        waitForHttps('https://localhost:7199/'),
       ]);
     } catch (error) {
       const logs = processes.map((child) => child.spawnargs.join(' ') + '\n' + tail(child)).join('\n---\n');

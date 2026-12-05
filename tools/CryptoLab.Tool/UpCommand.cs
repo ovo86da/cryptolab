@@ -80,7 +80,7 @@ public static class UpCommand
             });
         }
 
-        Console.WriteLine("Identidad https://localhost:7101 · Web https://localhost:7102 · API https://localhost:7103 · Ataque https://localhost:7199");
+        Console.WriteLine("Identidad https://localhost:7101 · Web https://localhost:7102 · API https://localhost:7103 · Ataque https://localhost:7199 y http://127.0.0.1:7198");
         Console.WriteLine("Ctrl+C para detener todo.");
 
         var stoppedByOperator = await stopping.Task;
