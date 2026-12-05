@@ -454,16 +454,26 @@ internal sealed class LockoutHost : IAsyncDisposable
 {
     private readonly string _dataDirectory;
 
-    private LockoutHost(WebApplication app, string dataDirectory, Uri baseUri)
+    private LockoutHost(WebApplication app, string dataDirectory, Uri baseUri, IReadOnlyList<string> keyFiles)
     {
         App = app;
         _dataDirectory = dataDirectory;
         BaseUri = baseUri;
+        KeyFiles = keyFiles;
     }
 
     public WebApplication App { get; }
 
     public Uri BaseUri { get; }
+
+    /// <summary>
+    /// Contenido de <c>master.key</c>, <c>pepper.key</c> y <c>web-client.secret</c>, en ese
+    /// orden. La prueba de RS-41 los busca en el log.
+    /// </summary>
+    public IReadOnlyList<string> KeyFiles { get; }
+
+    /// <summary>Secreto del cliente <c>cryptolab-web</c>, para pedir tokens como la web.</summary>
+    public string WebClientSecret => KeyFiles[2];
 
     public static async Task<LockoutHost> StartAsync(
         MutableTimeProvider clock,
@@ -476,6 +486,12 @@ internal sealed class LockoutHost : IAsyncDisposable
         LabKeySamples.Write(keys.Path, CryptoLabStartup.WebClientSecretFileName, LabKeySamples.NewKey());
         var data = Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(data);
+        var keyFiles = new[]
+        {
+            CryptoLabStartup.MasterKeyFileName,
+            CryptoLabStartup.PepperKeyFileName,
+            CryptoLabStartup.WebClientSecretFileName,
+        }.Select(name => File.ReadAllText(Path.Combine(keys.Path, name)).Trim()).ToArray();
         var values = CryptoLabConfiguration.Valid(keys.Path);
         values["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(data, "identity.db")}";
 
@@ -483,6 +499,7 @@ internal sealed class LockoutHost : IAsyncDisposable
         {
             builder.WebHost.UseUrls("https://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
+            builder.UseComponentSettings(CryptoLabComponent.Identity);
             builder.Services.AddSingleton<TimeProvider>(clock);
             if (logs is not null)
             {
@@ -507,7 +524,7 @@ internal sealed class LockoutHost : IAsyncDisposable
         // La casilla ya no escribe esta cookie. La prueba de US-01 ❌3 la pide como la dejaba Identity.
         app.MapPost("/tests/remember-machine", RememberMachineAsync).DisableAntiforgery();
         await app.StartAsync();
-        return new LockoutHost(app, data, new Uri(app.Urls.Single()));
+        return new LockoutHost(app, data, new Uri(app.Urls.Single()), keyFiles);
     }
 
     public SessionClient CreateClient() =>

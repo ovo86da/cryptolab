@@ -305,7 +305,7 @@ public class DevelopmentSeedTests
             {
                 ["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(DataDirectory, "identity.db")}",
             };
-            return CryptoLabIdentityHost.Create([], builder => Configure(builder, values, IdentityLogs));
+            return CryptoLabIdentityHost.Create([], builder => Configure(builder, CryptoLabComponent.Identity, values, IdentityLogs));
         }
 
         public WebApplication CreateApi()
@@ -314,7 +314,7 @@ public class DevelopmentSeedTests
             {
                 ["ConnectionStrings:DefaultConnection"] = $"DataSource={Path.Combine(DataDirectory, "api.db")}",
             };
-            return CryptoLabApiHost.Create([], builder => Configure(builder, values, ApiLogs));
+            return CryptoLabApiHost.Create([], builder => Configure(builder, CryptoLabComponent.Api, values, ApiLogs));
         }
 
         public void Dispose()
@@ -325,10 +325,15 @@ public class DevelopmentSeedTests
             }
         }
 
-        private void Configure(WebApplicationBuilder builder, Dictionary<string, string?> values, CollectingLoggerProvider logs)
+        private void Configure(
+            WebApplicationBuilder builder,
+            CryptoLabComponent component,
+            Dictionary<string, string?> values,
+            CollectingLoggerProvider logs)
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Environment.EnvironmentName = EnvironmentName;
+            builder.UseComponentSettings(component);
             builder.Logging.AddProvider(logs);
             builder.Logging.SetMinimumLevel(LogLevel.Information);
             CryptoLabConfiguration.Apply(builder, values);

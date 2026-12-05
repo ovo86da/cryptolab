@@ -446,6 +446,7 @@ public class CryptoLabStartupTests
             {
                 builder.WebHost.UseUrls("http://127.0.0.1:0");
                 builder.Logging.AddProvider(logs);
+                builder.UseComponentSettings(CryptoLabComponent.Identity);
                 if (replaceConfiguration)
                 {
                     builder.Configuration.Sources.Clear();
@@ -461,30 +462,31 @@ public class CryptoLabStartupTests
 
     private static WebApplication CreateApi(CollectingLoggerProvider logs, Dictionary<string, string?> values)
     {
-        // Los appsettings de los componentes se pisan en la carpeta de las pruebas (T20).
-        // Sin una cadena propia, el arranque depende de cuál archivo quedó y a veces
-        // no es el de la API.
+        // El appsettings de la API apunta a ../../data/api.db, relativo a la carpeta
+        // de trabajo. Cada prueba usa su propia base para no compartir estado.
         if (!values.ContainsKey("ConnectionStrings:DefaultConnection"))
         {
             values["ConnectionStrings:DefaultConnection"] =
                 $"DataSource={Path.Combine(Path.GetTempPath(), "cryptolab-tests", Guid.NewGuid().ToString("N"), "api.db")}";
         }
 
-        return CryptoLabApiHost.Create([], builder => Configure(builder, logs, values));
+        return CryptoLabApiHost.Create([], builder => Configure(builder, CryptoLabComponent.Api, logs, values));
     }
 
     private static WebApplication CreateWeb(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
-        CryptoLabWebHost.Create([], builder => Configure(builder, logs, values));
+        CryptoLabWebHost.Create([], builder => Configure(builder, CryptoLabComponent.Web, logs, values));
 
     private static WebApplication CreateIdentity(CollectingLoggerProvider logs, Dictionary<string, string?> values) =>
-        CryptoLabIdentityHost.Create([], builder => Configure(builder, logs, values));
+        CryptoLabIdentityHost.Create([], builder => Configure(builder, CryptoLabComponent.Identity, logs, values));
 
     private static void Configure(
         WebApplicationBuilder builder,
+        CryptoLabComponent component,
         CollectingLoggerProvider logs,
         Dictionary<string, string?> values)
     {
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.UseComponentSettings(component);
         builder.Logging.AddProvider(logs);
         CryptoLabConfiguration.Apply(builder, values);
     }

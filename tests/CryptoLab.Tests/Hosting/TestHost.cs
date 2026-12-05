@@ -174,6 +174,7 @@ internal static class StartedHost
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Environment.EnvironmentName = Environments.Development;
+            builder.UseComponentSettings(component);
             builder.Logging.AddProvider(logs);
             CryptoLabConfiguration.Apply(builder, values);
         }

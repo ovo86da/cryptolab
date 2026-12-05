@@ -26,4 +26,14 @@
     <ProjectReference Include="..\..\tools\CryptoLab.Tool\CryptoLab.Tool.csproj" />
   </ItemGroup>
 
+  <!-- Nota de T20: los tres componentes traen appsettings.json y en la carpeta de salida
+       de las pruebas solo cabe uno, el último que se copia. No se copia ninguno: cada
+       host de prueba lee los de su proyecto con ComponentSettings.UseComponentSettings. -->
+  <Target Name="SkipComponentAppSettings" BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways">
+    <ItemGroup>
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').StartsWith('appsettings.'))" />
+      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)" Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').StartsWith('appsettings.'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>
