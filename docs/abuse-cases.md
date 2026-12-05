@@ -1,8 +1,8 @@
 # Casos de abuso de CryptoLab
 
-- **Versión:** 0.4 · 30 de noviembre de 2026
-- **Estado:** aprobado junto con el [threat model](threat-model.md) 0.4, el 30 de noviembre de 2026. Las pruebas citadas son las de las [historias de usuario 1.1](user-stories.md).
-- **Fuentes:** [requisitos 1.1](requirements.md), [historias de usuario 1.0](user-stories.md), [ADR 0002](adr/0002-logout-propagation.md) y [POC 0001](poc/0001-passkeys-openiddict.md).
+- **Versión:** 0.5 · 5 de diciembre de 2026 (tarea S03)
+- **Estado:** aprobado por el instructor el 5 de diciembre de 2026, junto con el [threat model](threat-model.md) 0.5 (S03). Las pruebas citadas son las de las [historias de usuario 1.2](user-stories.md). Desde la 0.5 se cita también el nombre de la prueba.
+- **Fuentes:** [requisitos 1.4](requirements.md), [historias de usuario 1.2](user-stories.md), [ADR 0002](adr/0002-logout-propagation.md), [POC 0001](poc/0001-passkeys-openiddict.md) y, desde la 0.5, la [revisión de seguridad](security-review.md) del paso 10. "rev. H-nn" es un hallazgo de esa revisión.
 
 Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat model que se puede demostrar o probar; varias amenazas parecidas comparten un caso. Cuando una amenaza no tiene prueba propia por decisión del instructor, el caso lo dice.
 
@@ -83,10 +83,10 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:**
   1. La página envía a la web un formulario oculto con un POST de transferencia de USD 50 a una cuenta del atacante. Como la página es *same-site* (RS-43), el navegador agrega la cookie de `ana`.
   2. Si la web usa componentes interactivos de servidor, la página abre el WebSocket del circuito con la cookie de `ana` y envía los eventos de la transferencia.
-- **Qué debe pasar:** la web rechaza el POST porque no trae el token antiforgery, y rechaza la conexión porque el origin no es el suyo (**por verificar** cómo en Blazor). No hay movimiento.
+- **Qué debe pasar:** la web rechaza el POST porque no trae el token antiforgery. No hay movimiento. Desde 7198 (otro sitio) la cookie ni siquiera viaja, por `SameSite=Lax`. El paso 2 **no tiene defensa hoy**: ASP.NET Core 10 no compara el `Origin` del circuito, pero ninguna página usa el modo interactivo, así que el circuito no dispara ninguna acción. Riesgo aceptado por el instructor el 2026-12-05 (rev. H-09); se reabre si una acción pasa al circuito.
 - **Requisitos:** RS-53.
-- **Prueba:** US-18 ❌11 (el POST). La conexión interactiva se verifica al implementar. Amenazas T-06 y T-32.
-- **En la demostración:** no hoy. Se propone sumarlo: la página de ataque ya existe para RS-12.
+- **Prueba:** US-18 ❌11 (el POST): `TransferPost_FromAnotherPortWithoutAntiforgery_IsRejected`; E2E `attack-page.spec.ts`, "CSRF". Contra el servidor de identidad, US-05 ❌12 (S04). Amenazas T-06 y T-32.
+- **En la demostración:** sí, desde T19 (página de ataque, CSRF).
 
 ### AC-09: Clic engañado en la confirmación (clickjacking)
 
@@ -99,24 +99,25 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 
 ### AC-10: Pedir la passkey desde otro origin
 
-- **Atacante y punto de partida:** una página en otro puerto de `localhost`, donde el RP ID `localhost` es válido, y un cliente HTTP propio; también una página en `https://127.0.0.1:<puerto>`.
+- **Atacante y punto de partida:** una página en otro puerto de `localhost`, donde el RP ID `localhost` es válido, y un cliente HTTP propio; también una página en `http://127.0.0.1:7198`. Desde T19 es la página de ataque, y el cliente HTTP es su relay.
 - **Pasos:**
   1. Con su cliente, pide al servidor de identidad las opciones de passkey: recibe el challenge y la cookie de estado. Una página de otro origin no podría leerlos, ni el token antiforgery.
   2. Su página hace que `ana` firme ese challenge con Touch ID.
-  3. Su cliente envía la respuesta a `/Account/Login` con la cookie de estado, el token antiforgery y el header `Origin` igual al de su página.
+  3. Su cliente envía la respuesta a `/Account/Login` con la cookie de estado, el token antiforgery y el header `Origin` igual al de su página. El relay de la página de ataque hace este paso sin header `Origin`; la variante con el header coincidente la prueba solo la integración de US-02 ❌5.
   4. Desde `127.0.0.1`, intenta lo mismo.
 - **Qué debe pasar:** el servidor rechaza la respuesta porque `clientDataJSON.origin` no está en la lista fija de `ValidateOrigin`, aunque coincida con el header. Sin la lista, Identity la aceptaría (POC, sorpresa S2). Desde `127.0.0.1`, el navegador ni siquiera ofrece la passkey.
 - **Requisitos:** RS-12.
-- **Prueba:** US-02 ❌5 (integración, con el header coincidente), ❌6. Amenazas T-21 y T-22.
+- **Prueba:** US-02 ❌5 (integración, con el header coincidente), ❌6; E2E `attack-page.spec.ts`, "passkey pedida desde la página de ataque". Amenazas T-21 y T-22. Que el relay no sirva contra otro sitio es AC-56.
 - **En la demostración:** sí (dos filas).
 
 ### AC-11: Redirigir al usuario a un sitio falso después del inicio de sesión
 
 - **Atacante y punto de partida:** un enlace al servidor de identidad real, con `ReturnUrl=https://sitio-falso.example`.
 - **Pasos:** `ana` abre el enlace, ve el dominio correcto e inicia sesión. El atacante espera que la redirección la lleve a su sitio, que le pide "otra vez" el TOTP.
-- **Qué debe pasar:** el servidor de identidad ignora la URL absoluta y vuelve a una ruta local. Lo mismo con el enlace corregido de `LoginWith2fa` a `LoginWithRecoveryCode` (RF-09).
+- **Variante (0.5):** el enlace va a `/login` de la web con `ReturnUrl=/%09/sitio-falso.example`. Empieza con `/` y el segundo carácter es un tabulador, no `/` ni `\`; el navegador quita el tabulador y navega a `//sitio-falso.example` (rev. H-04). Con `\n` o `\r\n`, la web respondía 500.
+- **Qué debe pasar:** el servidor de identidad ignora la URL absoluta y vuelve a una ruta local. Lo mismo con el enlace corregido de `LoginWith2fa` a `LoginWithRecoveryCode` (RF-09). La web aplica la misma regla, `LocalReturnUrl`, y con un carácter de control vuelve a `/` con un 302.
 - **Requisitos:** RF-06, RF-09, RF-21.
-- **Prueba:** US-01 ❌10, US-12 ❌6 (`post_logout_redirect_uri`). Amenaza T-29.
+- **Prueba:** US-01 ❌10, US-12 ❌6 (`post_logout_redirect_uri`); en la web, `Login_ReturnUrlWithControlCharacter_StaysOnThisHost` (S02; US-01 ❌10 ampliado en la 1.2). Amenaza T-29.
 - **En la demostración:** no.
 
 ### AC-12: Hacer que la víctima opere en la cuenta del atacante (CSRF de inicio de sesión)
@@ -142,10 +143,10 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 ### AC-14: Fuerza bruta de la contraseña y del TOTP
 
 - **Atacante y punto de partida:** el correo de `carla`, y después también su contraseña.
-- **Pasos:** prueba contraseñas; con la correcta, prueba códigos TOTP; y también falla reautenticaciones.
+- **Pasos:** prueba contraseñas; con la correcta, prueba códigos TOTP; y también falla reautenticaciones. Con una sesión robada, prueba contraseñas en la página de cambiarla (AC-52).
 - **Qué debe pasar:** cada fallo cuenta para el mismo límite; la cuenta se bloquea por un tiempo que crece, y durante el bloqueo se rechaza incluso el valor correcto.
 - **Requisitos:** RS-04, RS-15.
-- **Prueba:** US-01 ❌9 (contraseña), ❌6 (TOTP); US-05 ❌7 (reautenticación). Amenazas T-16 y T-17.
+- **Prueba:** US-01 ❌9 (contraseña), ❌6 (TOTP); US-05 ❌7 (reautenticación); `ChangePassword_WrongCurrentPassword_CountsTowardLockout` (S01, rev. H-03). Amenazas T-16, T-17 y T-98.
 - **En la demostración:** no.
 
 ### AC-15: Reutilizar un código TOTP capturado
@@ -184,7 +185,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** abre "Passkeys" y agrega una passkey suya, sin reautenticarse, con una reautenticación de hace más de 2 minutos o con una ya usada.
 - **Qué debe pasar:** se rechaza y se le pide reautenticarse. El inicio de sesión no cuenta.
 - **Requisitos:** RS-14.
-- **Prueba:** US-03 ❌5, ❌6, ❌7. Amenaza T-43.
+- **Prueba:** US-03 ❌5, ❌6, ❌7. Amenaza T-43. Las otras acciones de RS-14 con la sesión robada son AC-52; esperar a que la víctima se reautentique y gastar su reautenticación es AC-53.
 - **En la demostración:** sí ("`ana` registra una passkey con Touch ID").
 
 ### AC-19: Reautenticarse con un solo factor
@@ -238,7 +239,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** pide "Olvidé mi contraseña", abre el enlace y fija una contraseña sin segundo factor; o usa un enlace vencido o ya usado.
 - **Qué debe pasar:** sin TOTP, código de recuperación o passkey no puede fijar la contraseña, y sus fallos cuentan para el bloqueo. El enlace vencido o reutilizado se rechaza.
 - **Requisitos:** RF-18, RS-31.
-- **Prueba:** US-10 ❌4, ❌5, ❌6. Amenaza T-27.
+- **Prueba:** US-10 ❌4, ❌5, ❌6. Amenaza T-27. Pendiente de T22. Hasta S01, la página de la plantilla hacía justo esto (enlace de 1 día, sin segundo factor), aunque sin envío de correos no se podía explotar; S01 la quitó (rev. H-08).
 - **En la demostración:** no.
 
 ### AC-25: Saber qué correos tienen cuenta
@@ -247,7 +248,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** prueba cada uno en el registro y en "Olvidé mi contraseña".
 - **Qué debe pasar:** la pantalla responde igual exista o no la cuenta. El tiempo de respuesta es la pregunta abierta 13, y el inicio de sesión es la limitación RS-60.
 - **Requisitos:** RS-31, RS-32, RS-60.
-- **Prueba:** US-09 ❌3, US-10 ❌3. Amenazas T-38 y T-39.
+- **Prueba:** US-09 ❌3, US-10 ❌3. Amenazas T-38 y T-39. **Hoy no se cumple en el registro:** la página de la plantilla responde 404 si el correo no existe. Pendiente de T21, por decisión del instructor (rev. H-05); ver AC-55.
 - **En la demostración:** no.
 
 ## Transferencias
@@ -380,7 +381,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** abre `http://<ip de la Mac>:<puerto de Mailpit>`, busca el correo del comando del instructor para `carla` y usa el enlace.
 - **Qué debe pasar:** la conexión se rechaza, porque Mailpit solo escucha en `127.0.0.1`.
 - **Requisitos:** RNF-10 (puertos solo en `127.0.0.1`).
-- **Prueba:** sin prueba automática: el script no lo comprueba (decisión del instructor). Amenaza T-79.
+- **Prueba:** `RunArguments_PublishedPorts_OnlyOnLoopback` (T02) comprueba que la herramienta publica cada puerto en `127.0.0.1`. No prueba la conexión desde otra máquina, y la herramienta no se niega a arrancar (decisión del instructor). Amenazas T-79 y T-94.
 - **En la demostración:** no.
 
 ### AC-40: Usuarios de laboratorio fuera del laboratorio
@@ -436,14 +437,14 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** fabrica una cookie de Identity para `ana`, con `auth_time` de ahora y el `amr` de passkey, y la pone en su navegador.
 - **Qué debe pasar:** con RS-57 el anillo es efímero: no hay claves de Data Protection en disco que copiar. Si el atacante obtiene la memoria del proceso, el ataque funciona: por eso el anillo se protege como el pepper y en producción va cifrado con un KMS.
 - **Requisitos:** RS-57.
-- **Prueba:** sin prueba propia (decisión del instructor). Amenaza T-76.
+- **Prueba:** el instructor no pidió prueba, pero T03 agregó `InMemoryKeyRing_CookieRoundTripsAndDoesNotWriteKeys`: el anillo no escribe claves en disco. Amenaza T-76.
 - **En la demostración:** no. Sirve para la teoría: el anillo vale tanto como cualquier otra clave.
 
 ### AC-46: Bloquear la cuenta de otra persona
 
 - **Atacante y punto de partida:** el correo de `ana`.
 - **Pasos:** escribe contraseñas incorrectas hasta bloquear la cuenta, y lo repite cada vez que vence el bloqueo.
-- **Qué debe pasar:** la cuenta se bloquea (es el costo de RS-04). Si el bloqueo no frena la passkey (**por verificar**), `ana` sigue entrando con ella. Queda como limitación documentada.
+- **Qué debe pasar:** la cuenta se bloquea (es el costo de RS-04). El bloqueo también frena la passkey (pregunta 18 de los requisitos; comprobado en T06 con `PasskeySignIn_WhileAccountIsLocked_IsRejected`): mientras dure, `ana` no entra por ningún método. Queda como limitación documentada.
 - **Requisitos:** RS-04, RS-59.
 - **Prueba:** no aplica: se documenta, no se corrige.
 - **En la demostración:** no.
@@ -463,7 +464,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** vuelve 20 minutos después; o usa una sesión activa que lleva más de 8 horas.
 - **Qué debe pasar:** la sesión venció por inactividad o por el máximo absoluto, y se le piden credenciales.
 - **Requisitos:** RS-19.
-- **Prueba:** US-13 puntos 1 y 2, ❌3. Amenaza T-05.
+- **Prueba:** US-13 puntos 1 y 2, ❌3. La inactividad de la web: `Session_WithoutRequestsForMoreThan15Minutes_Expires` y `Session_WithARequestEvery10Minutes_StaysUntilTheAbsoluteLimit` (S02, rev. H-07). Amenaza T-05.
 - **En la demostración:** no.
 
 ### AC-49: Buscar tokens y secretos en el navegador
@@ -472,7 +473,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** busca access, refresh o ID tokens en la página, en `localStorage` o en las cookies; vuelve a la página de activación de `dora` o mira su caché para ver otra vez la clave y los códigos de recuperación.
 - **Qué debe pasar:** el navegador solo tiene cookies `HttpOnly`; la clave y los códigos no se muestran de nuevo y la respuesta lleva `Cache-Control: no-store`.
 - **Requisitos:** RS-08, RS-20, RS-21, RF-12.
-- **Prueba:** US-12 punto 3, US-24 ❌7, ❌8. Amenazas T-12, T-36 y T-37.
+- **Prueba:** US-12 punto 3, US-24 ❌7, ❌8. Amenazas T-12, T-36 y T-37. Pedirle la clave activa a una página de la plantilla es AC-51.
 - **En la demostración:** no.
 
 ### AC-50: ID token falso en la web y passkeys de más
@@ -482,4 +483,87 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Qué debe pasar:** la web rechaza el ID token y no crea sesión; el servidor de identidad rechaza la passkey número 11.
 - **Requisitos:** RF-06 (el ID token lo valida el handler OIDC, por verificar) y RS-13.
 - **Prueba:** el ID token no tiene prueba propia: lo cubre el handler OIDC (decisión del instructor); US-03 ❌8 para las passkeys. Amenazas T-91 y T-41.
+- **En la demostración:** no.
+
+## Casos agregados en la versión 0.5
+
+### AC-51: Llevarse la semilla TOTP activa con la sesión robada
+
+- **Atacante y punto de partida:** la sesión del servidor de identidad de `ana` y su contraseña, capturadas por un phishing con proxy.
+- **Pasos:** abre `EnableAuthenticator` de la plantilla o descarga "datos personales", y copia la clave TOTP.
+- **Qué debe pasar:** ninguna página devuelve la clave activa; esas páginas no existen (S01). Una clave nueva solo se obtiene con RF-15, con reautenticación.
+- **Requisitos:** RS-08.
+- **Prueba:** US-24 ❌7: `EnableAuthenticator_WithActiveTotp_DoesNotShowTheSeed`, `DownloadPersonalData_DoesNotExportTheSeed`. Amenaza T-95 (rev. H-01).
+- **En la demostración:** no.
+
+### AC-52: Persistencia con la sesión robada: códigos y contraseña nuevos
+
+- **Atacante y punto de partida:** la sesión de `ana`, con o sin su contraseña.
+- **Pasos:** regenera los códigos de recuperación; cambia la contraseña; sin la contraseña, la adivina en el campo "contraseña actual".
+- **Qué debe pasar:** las dos acciones piden una reautenticación de un solo uso, que el atacante no puede hacer sin credenciales; sin ella, la página ni siquiera compara la contraseña actual. Con la reautenticación de la víctima (AC-53), cada fallo de la contraseña actual cuenta para el bloqueo.
+- **Requisitos:** RS-14, RS-04.
+- **Prueba:** US-08 ❌3, ❌4 y US-07 ❌8: `ChangePassword_WithoutReauthentication_IsRejected`, `ChangePassword_WrongCurrentPassword_CountsTowardLockout`, `GenerateRecoveryCodes_WithoutReauthentication_IsRejected`. Amenazas T-96, T-97 y T-98 (rev. H-02, rev. H-03).
+- **En la demostración:** no.
+
+### AC-53: Gastar la reautenticación que hizo la víctima
+
+- **Atacante y punto de partida:** una sesión de `ana` (robada antes, o la copia del proxy).
+- **Pasos:** vigila las páginas de passkeys, de cambiar la contraseña o de regenerar los códigos hasta que muestran una reautenticación vigente; en los 2 minutos siguientes regenera los códigos, agrega su passkey, elimina una de `ana` o, con la contraseña, la cambia. Sin la contraseña, prueba contraseñas en la página de cambiarla hasta bloquear a `ana`.
+- **Qué debe pasar (RS-14 desde la 1.4; se implementa en S04):** la reautenticación solo sirve en la sesión que la pidió y para la acción para la que se pidió, y la auditoría anota la acción con la que se consumió. Con la copia exacta de la cookie de `ana`, el atacante está en la misma sesión y puede gastarla en la misma acción (agregar su passkey) antes que ella: es la limitación RS-64; `ana` ve que su acción falla. **Hoy no se cumple:** reproducido el 2026-12-05 con `R6_…` y `R7_…`, que no se versionan (`security/reports/repro/S03-R6-R7-reauthentication-grant.diff.txt`): 10 códigos nuevos desde otra sesión y desde la misma. 
+- **Requisitos:** RS-14, RS-64.
+- **Prueba:** US-05 ❌10 y ❌11 (S04; R6 y R7 pasan a ser pruebas del proyecto). Amenaza T-100.
+- **En la demostración:** no.
+
+### AC-54: Desbloquear un desafío viejo con la reautenticación de otra transferencia
+
+- **Atacante y punto de partida:** la cookie robada de la web de `ana`.
+- **Pasos:** pide USD 2.000 a su cuenta y deja el desafío pendiente; cuando `ana` se reautentica para otra transferencia, repite la suya. O cambia el `step_up_id` en `/connect/authorize`.
+- **Qué debe pasar:** la API acepta la reautenticación solo para el desafío cuyo id viene en el access token (T18b); el servidor de identidad vuelve a pedir credenciales si el `step_up_id` cambió.
+- **Requisitos:** RS-14, RS-18.
+- **Prueba:** US-19 ❌12: `CreateTransfer_WithReauthenticationOfAnotherOperation_DoesNotUnlockTheEarlierChallenge`, `Authorize_StepUpIdChangedAfterSignIn_ShowsLoginAndDoesNotIssueCode`. Amenaza T-102.
+- **En la demostración:** no.
+
+### AC-55: Registrar y confirmar el correo de otra persona
+
+- **Atacante y punto de partida:** el correo de alguien, sin acceso a su buzón.
+- **Pasos:** se registra con ese correo y abre `RegisterConfirmation`, que muestra el enlace; o compara la respuesta con un correo que no existe.
+- **Qué debe pasar (T21):** el enlace solo llega por Mailpit y la pantalla responde igual exista o no la cuenta. **Hoy no se cumple:** pendiente de T21 por decisión del instructor (rev. H-05).
+- **Requisitos:** RF-03, RS-32.
+- **Prueba:** US-09 ❌3, ❌6 (T21). Amenazas T-101 y T-38.
+- **En la demostración:** no.
+
+### AC-56: Usar la página de ataque contra otro sitio
+
+- **Atacante y punto de partida:** el repositorio del curso.
+- **Pasos:** cambia `AttackPage:IdentityOrigin` a otro sitio y usa el relay como phishing con proxy.
+- **Qué debe pasar:** la página no arranca con un origen distinto de `https://localhost:7101`. Lo que queda (proxy contra el laboratorio, sin tope de intentos) se acepta.
+- **Requisitos:** ninguno; control de S02.
+- **Prueba:** `Start_WithAnotherIdentityOrigin_Fails`, `Start_WithTheLabIdentityOrigin_Runs`. Amenaza T-103 (rev. H-10).
+- **En la demostración:** no.
+
+### AC-57: Usar una página de la plantilla que nadie pidió
+
+- **Atacante y punto de partida:** la sesión de `ana`, o ninguna.
+- **Pasos:** busca páginas de la plantilla de Identity: borrar la cuenta, cambiar el correo, `SetPassword`, inicios externos, "Olvidé mi contraseña".
+- **Qué debe pasar:** responden 404 y ninguna página las enlaza.
+- **Requisitos:** RS-63.
+- **Prueba:** US-21 ❌8: `RemovedTemplatePage_Returns404`, `RemovedTemplateEndpoint_DoesNotRun`, `AccountPages_DoNotLinkToRemovedPages`; S04 quita `/auth` y agrega la prueba de que solo responden las páginas con requisito. Amenaza T-99 (rev. H-06, rev. H-08).
+- **En la demostración:** no.
+
+### AC-58: Quedarse con la sesión robada y echar a la víctima
+
+- **Atacante y punto de partida:** una sesión de `ana` en el servidor de identidad (la copia de su cookie o una sesión robada antes).
+- **Pasos:** abre "Cerrar las demás sesiones" y lo confirma.
+- **Qué debe pasar:** hoy, la sesión del atacante se renueva y la de `ana` cae en su siguiente petición. Es lo que hace RF-22, y RS-14 no lo incluye. Riesgo aceptado por el instructor el 2026-12-05 (H-22): es una acción defensiva. `ana` puede volver a entrar y cambiar sus credenciales, lo que cierra la sesión del atacante.
+- **Requisitos:** RF-22, RS-22.
+- **Prueba:** ninguna del abuso; `CloseOtherSessions_KeepsTheCurrentAndRejectsTheOther` prueba la función. Amenaza T-104.
+- **En la demostración:** no.
+
+### AC-59: Pedir las opciones de passkey de otra persona
+
+- **Atacante y punto de partida:** un correo, sin sesión; el token antiforgery de la página de inicio.
+- **Pasos:** envía `POST /Account/PasskeyRequestOptions?username=<correo>` con distintos correos y compara las respuestas.
+- **Qué debe pasar:** es la limitación RS-60: el inicio de sesión puede revelar qué cuentas existen. Si la respuesta trae `allowCredentials` con los ids de las passkeys, también los revela. Qué devuelve Identity en .NET 10: **por verificar**.
+- **Requisitos:** RS-60.
+- **Prueba:** no aplica: se documenta. Amenaza T-105.
 - **En la demostración:** no.

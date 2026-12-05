@@ -292,7 +292,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 
 ## Correcciones de la revisión de seguridad (paso 10)
 
-Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, que cierran los hallazgos de [`security-review.md`](security-review.md). Van antes de las Si da el tiempo. La etiqueta `stage-07-security` se pone al cerrar S01 a S03.
+Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, que cierran los hallazgos de [`security-review.md`](security-review.md). Van antes de las Si da el tiempo. La etiqueta `stage-07-security` se pone al cerrar S01 a S04. S04 la agregó el instructor el 5 de diciembre de 2026, al aprobar el threat model 0.5 (S03).
 
 - **Reproducciones:** en S01 y S02, las pruebas temporales de `security/reports/repro/` (fuera de Git) se convierten en pruebas del proyecto, con el nombre y el comentario que piden las reglas de pruebas. Cada una debe fallar sin la corrección y pasar con ella; el reporte de la tarea muestra las dos corridas.
 - **Leer, además:** la sección del hallazgo en `security-review.md`. El threat model y los casos de abuso siguen sin leerse en S01 y S02.
@@ -339,6 +339,21 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
   - Registrar en el threat model 0.5: la reautenticación de T09 no está ligada a una acción; una reautenticación pedida para una passkey sirve también para cambiar la contraseña o regenerar los códigos (un solo uso y 2 minutos, como pide RS-14). Observación de la revisión de S01.
   - Actualizar en `docs/security-review.md` el estado de H-01, H-02, H-03, H-06 y H-08 a cerrados por S01, y de H-04, H-07 y H-10 cuando cierre S02.
 
+### S04 · Reautenticación ligada y cierres
+
+- **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** S01, S03
+- **Huecos que cierra:** H-18, H-19, H-20 (la prueba de CSRF) y H-21 del threat model 0.5 (amenazas T-100, T-99, T-32 y la fila RS-01 de su sección 5).
+- **Requisitos:** RS-01, RS-04, RS-14, RS-38, RS-53, RS-63, RS-64 (requisitos 1.4).
+- **Leer:** RS-01, RS-04, RS-14, RS-38, RS-53, RS-63, RS-64; US-05 ❌10, ❌11, ❌12; US-08 ❌2; US-21 ❌8; T09 y S01 de este plan; `security/reports/repro/S03-R6-R7-reauthentication-grant.diff.txt` (R6 y R7, fuera de Git).
+- **Qué hace:**
+  - La reautenticación de T09 guarda la sesión y la acción para la que se pidió, y solo se consume en esa sesión y para esa acción (agregar o eliminar una passkey, cambiar la contraseña, regenerar los códigos). La auditoría anota la acción con la que se consumió, no solo la que dice el `ReturnUrl` (H-18, RS-14, RS-38). La copia exacta de la cookie es la misma sesión: no se cubre (RS-64).
+  - Prueba de CSRF contra el servidor de identidad: un POST sin el token antiforgery a cambiar la contraseña, regenerar los códigos, cerrar las demás sesiones y `/Account/Logout` se rechaza y no cambia nada (H-20, US-05 ❌12).
+  - RS-01 aplicado a toda contraseña que se fije, incluido cambiarla y el registro de la plantilla: mínimo 12 caracteres, máximo de al menos 64, sin reglas de composición, con una lista local de contraseñas prohibidas en el repositorio, sin servicios externos (H-21, US-08 ❌2).
+  - Quitar la página `/auth` (`Components/Pages/Auth.razor`), y una prueba de que solo responden las páginas y endpoints con requisito: la lista de rutas publicadas del servidor de identidad y de la web es igual a una lista esperada (RS-63, US-21 ❌8).
+- **Pruebas:** R6 y R7 pasan a ser pruebas del proyecto, con el nombre y el comentario que piden las reglas de pruebas: una reautenticación pedida para passkeys no sirve para regenerar los códigos en la misma sesión (US-05 ❌10) ni desde otra sesión (US-05 ❌11). Cada una debe fallar sin la corrección y pasar con ella; el reporte muestra las dos corridas. Además, US-05 ❌12, US-08 ❌2 y US-21 ❌8, y que las pruebas de S01 (US-07 ❌8, US-08 ❌3 y ❌4) siguen pasando.
+- **Casos ❌:** US-05 ❌10, ❌11, ❌12; US-08 ❌2; US-21 ❌8.
+- **Notas:** el inventario de `test-plan.md` se actualiza con los casos nuevos de las historias 1.2. Si la lista de contraseñas prohibidas necesita una dependencia, se pide aprobación antes (regla 3 de `AGENTS.md`).
+
 ## Fase 6 · Si da el tiempo
 
 **Leer:** los requisitos y casos ❌ de su fila. T22 y T23, además, RS-14 y RS-22; T25, `listActivity` de `openapi.yaml`.
@@ -360,4 +375,4 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
 
 ## Cobertura
 
-Todos los casos ❌ de prioridad Imprescindible de las historias 1.1 tienen una tarea en T01 a T20. Los casos Si da el tiempo están en T21 a T26, o marcados *(Si)* dentro de una tarea Imprescindible.
+Todos los casos ❌ de prioridad Imprescindible de las historias 1.1 tienen una tarea en T01 a T20. Los casos Si da el tiempo están en T21 a T26, o marcados *(Si)* dentro de una tarea Imprescindible. Los casos que agregaron las historias 1.2 tienen su tarea: US-01 ❌10 (ampliado), US-24 ❌7 (ampliado), US-07 ❌8 y US-08 ❌3 y ❌4 ya los prueban S01 y S02; US-19 ❌12 lo prueba T18b; US-05 ❌10 a ❌12, US-08 ❌2 y US-21 ❌8 son de S04; US-09 ❌6 es de T21.

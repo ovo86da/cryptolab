@@ -1,6 +1,6 @@
 # Revisión de seguridad de CryptoLab
 
-- **Versión:** 1.1 · 5 de diciembre de 2026 (paso 10 del recorrido).
+- **Versión:** 1.2 · 5 de diciembre de 2026 (paso 10 del recorrido). La 1.2 actualiza el estado de los hallazgos después de S01, S02 y S03.
 - **Estado:** aprobada por el instructor el 5 de diciembre de 2026. Las correcciones son las tareas S01 a S03 de [`implementation-plan.md`](implementation-plan.md) (ver "Estado de los hallazgos").
 - **Commit revisado:** `de012ca81cb096fa1bee968854c6796c61c89054` (`main` después del cierre del paso 9), en la rama `step-10-security`.
 - **Alcance:** las tareas Imprescindibles (T01 a T20, con T18b, T18c y T18d) y la página de ataque (T19). Las tareas Si da el tiempo (T21 a T26) no están hechas: sus casos figuran como pendientes, no como hallazgos.
@@ -194,18 +194,20 @@ Decidido por el instructor el 5 de diciembre de 2026.
 
 | Hallazgo | Gravedad | Estado |
 |---|---|---|
-| H-01 | Alta | Se corrige en S01 |
-| H-02 | Media | Se corrige en S01 |
-| H-03 | Media | Se corrige en S01 |
-| H-04 | Media | Se corrige en S02 |
+| H-01 | Alta | Cerrado en S01 |
+| H-02 | Media | Cerrado en S01 |
+| H-03 | Media | Cerrado en S01 |
+| H-04 | Media | Cerrado en S02 |
 | H-05 | Baja | Pendiente de T21 |
-| H-06 | Baja | Se corrige en S01 |
-| H-07 | Baja | Se corrige en S02 |
-| H-08 | Informativa | Se corrige en S01 |
+| H-06 | Baja | Cerrado en S01 |
+| H-07 | Baja | Cerrado en S02 |
+| H-08 | Informativa | Cerrado en S01 |
 | H-09 | Informativa | Aceptado: ninguna acción usa el circuito interactivo |
-| H-10 | Informativa | Se corrige en S02 |
+| H-10 | Informativa | Cerrado en S02: el relay solo habla con `https://localhost:7101`. Lo que queda (proxy funcional contra el laboratorio, sin tope de intentos abiertos) se acepta (decisión del instructor, 2026-12-05) |
 | H-11 | Informativa | Limitación de la herramienta |
-| H-12 | Informativa | Se corrige en S03 |
+| H-12 | Informativa | Cerrado en S03 (threat model 0.5) |
+
+S01 y S02 se comprobaron con las reproducciones originales. La observación de la revisión de S01 (la reautenticación de T09 no está ligada a una acción) quedó en el threat model 0.5 como T-100, hueco H-18: tampoco está ligada a la sesión.
 
 Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescindible con lo que el threat model le da), **Media** (salta un control con condiciones adicionales, o hay un camino de ataque realista con menos impacto), **Baja** (impacto limitado o un hueco de prueba), **Informativa** (sin impacto hoy, conviene registrarlo).
 
