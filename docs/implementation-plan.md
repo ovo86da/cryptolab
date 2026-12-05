@@ -8,7 +8,7 @@
 
 - Las tareas van en el orden en que se hacen. Cada una es lo bastante acotada para delegarla a un agente, en su propia rama local, con revisión humana y merge local a `main` (plan maestro §7). Todo corre en local y el repositorio solo guarda el código.
 - **Leer:** lo mínimo que la tarea necesita de contexto: ids de requisitos y casos ❌, operaciones de `openapi.yaml` y secciones de [`oidc-client-registration.md`](oidc-client-registration.md). Además, toda tarea sigue las "Reglas para el código" de la bitácora. El threat model y los casos de abuso no se leen en la implementación: son para la revisión de seguridad.
-- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20, incluidas T18b, T18c y T18d); las Si da el tiempo (T21 a T26) van después.
+- **Prioridad:** la del requisito más alto que cubre. Primero se terminan todas las Imprescindibles (T01 a T20, incluidas T18b, T18c y T18d, y las correcciones S01 a S03 de la revisión de seguridad); las Si da el tiempo (T21 a T26) van después.
 - **Casos ❌:** los casos negativos de las historias que la tarea debe convertir en pruebas (regla 7 del código). Una tarea no está terminada hasta que sus casos ❌ pasan. Los casos marcados *(Si)* son Si da el tiempo dentro de una tarea Imprescindible.
 - **Por verificar:** lo que no se pudo comprobar en el diseño. La tarea lo comprueba primero; si el resultado contradice un requisito, se detiene y se consulta al instructor.
 - **Dependencias:** solo las aprobadas (bitácora, POC 0001, RS-58). Ninguna tarea agrega una dependencia sin aprobación.
@@ -289,6 +289,52 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Qué hace:** la prueba de integración de RS-41, que recorre los flujos principales y falla si aparece en el log un secreto conocido; y un E2E por cada fila de "Demostración en clase" de los requisitos, cada uno con su propio usuario (RNF-06). El healer de Playwright solo corrige locators (S-4).
 - **Casos ❌:** US-23 ❌4.
 - **Nota:** Los appsettings.json de varios componentes chocan en tests/bin (pendiente desde antes de T14). Resolverlo para que cada prueba lea la configuración de su componente.
+
+## Correcciones de la revisión de seguridad (paso 10)
+
+Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, que cierran los hallazgos de [`security-review.md`](security-review.md). Van antes de las Si da el tiempo. La etiqueta `stage-07-security` se pone al cerrar S01 a S03.
+
+- **Reproducciones:** en S01 y S02, las pruebas temporales de `security/reports/repro/` (fuera de Git) se convierten en pruebas del proyecto, con el nombre y el comentario que piden las reglas de pruebas. Cada una debe fallar sin la corrección y pasar con ella; el reporte de la tarea muestra las dos corridas.
+- **Leer, además:** la sección del hallazgo en `security-review.md`. El threat model y los casos de abuso siguen sin leerse en S01 y S02.
+
+### S01 · Páginas de la plantilla de Identity
+
+- **Prioridad:** Imprescindible · **Rol:** Backend · **Depende de:** T09, T10, T11
+- **Hallazgos que cierra:** H-01, H-02, H-03, H-06, H-08.
+- **Requisitos:** RF-14, RF-16, RF-17, RS-04, RS-08, RS-14, RS-16, RS-22.
+- **Leer:** RF-14, RF-16, RF-17, RF-18, RS-04, RS-08, RS-14, RS-22; US-24 ❌7; T09 y T10 de este plan; `security-review.md` H-01, H-02, H-03, H-06 y H-08; `security/reports/repro/ZzReviewRepro.cs.txt` (R1, R2, R3 y R5).
+- **Qué hace:**
+  - Quita las páginas y endpoints de la plantilla que ningún requisito pide (H-06). Incluye "Olvidé mi contraseña" (`ForgotPassword`, `ResetPassword` y sus confirmaciones) y sus enlaces mientras T22 no exista (H-08).
+  - Con el TOTP activo, la clave no se vuelve a mostrar en ninguna página y no sale en ningún export (H-01). La reconfiguración sigue siendo RF-15 (T23).
+  - Regenerar los códigos de recuperación y cambiar la contraseña exigen la reautenticación de un solo uso de T09, igual que agregar o eliminar una passkey (H-02, H-03).
+  - Todo fallo de contraseña en esas páginas pasa por `AccessFailedAsync` y cuenta para el bloqueo (H-03, RS-04).
+- **Pruebas:** R1 y R5 (la semilla no se muestra ni se exporta), R2 (regenerar sin reautenticación se rechaza) y R3 (cambiar sin reautenticación se rechaza; los fallos de la contraseña actual suman al bloqueo). Además, que las rutas quitadas responden 404.
+- **Notas:** si una página que se quita la usa una prueba E2E, se ajusta la prueba solo si cambió un locator; si cambió el comportamiento esperado, se consulta al instructor. T22 y T23 parten de lo que deje esta tarea.
+
+### S02 · Redirecciones y página de ataque
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** T17, T19
+- **Hallazgos que cierra:** H-04, H-07, H-10.
+- **Requisitos:** RF-21, RS-12, RS-19.
+- **Leer:** RF-21, RS-19; US-13 punto 1; US-01 ❌10; `src/CryptoLab.Identity/LocalReturnUrl.cs`; `security-review.md` H-04, H-07 y H-10; el caso R4 de H-04.
+- **Qué hace:**
+  - La web aplica a `ReturnUrl` la misma regla que `LocalReturnUrl` del servidor de identidad, incluidos los caracteres de control (H-04). Si se mueve a `CryptoLab.Common`, el servidor de identidad usa la misma copia.
+  - Una prueba de la inactividad de 15 minutos de la web: sin peticiones durante más de 15 minutos la sesión vence; con una petición cada 10 minutos sigue, sin pasar del tope de 8 horas (H-07).
+  - El relay de la página de ataque solo habla con `https://localhost:7101`: la validación de `AttackPage:IdentityOrigin` rechaza cualquier otro valor y el arranque falla (H-10).
+- **Pruebas:** R4 con `/\t/`, `/\n/` y `/\r\n/` en `Login_ReturnUrlWithBackslash_StaysOnThisHost` o en una prueba nueva; la de inactividad; y una que arranque la página de ataque con otro origen y compruebe que se niega.
+- **Notas:** el plan de pruebas dice `https://127.0.0.1:7198` y la página se sirve en `http://127.0.0.1:7198` (H-10). Se corrige en `test-plan.md` en esta tarea.
+
+### S03 · Threat model 0.5
+
+- **Prioridad:** Imprescindible · **Rol:** Seguridad (skill `threat-model`, revisada por el subagente `threat-model-reviewer`) · **Depende de:** S01, S02
+- **Hallazgos que cierra:** H-12.
+- **Leer:** `docs/threat-model.md` y `docs/abuse-cases.md` (0.4), `security-review.md` completo, y lo que indique la skill `threat-model`.
+- **Qué hace:** actualiza `docs/threat-model.md` y `docs/abuse-cases.md` a la versión 0.5 con la skill `threat-model`:
+  - Lo que cambió desde la 0.4: T18b, T18c, T18d, la página de ataque y las páginas de la plantilla de Identity.
+  - Los estados comprobados en la revisión: T-93 deja de ser Hueco; T-30, T-76, T-77, T-79 y T-94 ya tienen prueba; el bloqueo también frena la passkey (T-40, AC-46).
+  - Las amenazas nuevas de H-01 a H-06, con lo que dejaron S01 y S02.
+  - H-05 (pendiente de T21), H-09 (aceptado) y H-11 (limitación de la herramienta), como quedaron en la revisión.
+- **Notas:** los cambios que la skill proponga a requisitos o historias los decide el instructor; esta tarea no los aplica sola.
 
 ## Fase 6 · Si da el tiempo
 
