@@ -1,0 +1,412 @@
+<!doctype html>
+<!--
+  Sitio de documentación de CryptoLab para los estudiantes (D01 a D03 del plan de tareas).
+  Se abre con doble clic, sin servidor y sin internet. Cada sección es un <section id> de
+  main; el índice y el buscador salen de los títulos (assets/site.js).
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CryptoLab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#content">Saltar al contenido</a>
+<header class="top">
+  <button type="button" class="menu" id="menu" aria-controls="toc" aria-expanded="false">Índice</button>
+  <a class="brand" href="#home">CryptoLab</a>
+  <span class="version">Documenta la etiqueta <strong>v1.0.0</strong><br>Actualizado el 7 de diciembre de 2026</span>
+  <div class="search" role="search">
+    <input id="q" type="search" placeholder="Buscar (tecla /)" aria-label="Buscar en la documentación" autocomplete="off">
+    <ul id="results" class="results" hidden></ul>
+  </div>
+  <button type="button" id="theme">Modo oscuro</button>
+</header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Índice"></nav>
+<main id="content" tabindex="-1">
+
+<!-- ============================== Inicio ============================== -->
+<section id="home">
+<h1>Inicio</h1>
+<p class="lead">CryptoLab es un banco ficticio hecho para aprender desarrollo seguro leyendo, ejecutando y atacando una aplicación completa.</p>
+
+<p>Tiene usuarios, cuentas, saldos y transferencias, pero nada es real: los nombres, las contraseñas y el dinero son datos de laboratorio. La seguridad, en cambio, usa protocolos y criptografía estándar, los mismos de una aplicación real. Lo que se simplificó por ser un laboratorio, como guardar las claves en archivos, se dice donde corresponde.</p>
+
+<h2 id="home-demonstrates">Qué demuestra</h2>
+<ul>
+  <li><strong>Inicio de sesión resistente al phishing.</strong> Entras con una passkey, o con contraseña y un código TOTP. La contraseña sola no alcanza.</li>
+  <li><strong>Credenciales que no sirven si se roba la base.</strong> Las contraseñas llevan hash, sal y pepper; las semillas TOTP van cifradas; de las passkeys solo se guarda la clave pública.</li>
+  <li><strong>Sesión que se puede revocar.</strong> El navegador nunca recibe tokens, y eliminar una passkey cierra las demás sesiones.</li>
+  <li><strong>Transferencias validadas en el servidor.</strong> El dueño de la cuenta, el monto, el saldo y los límites se comprueban en la API, aunque la pantalla ya haya avisado.</li>
+  <li><strong>Reautenticación para lo delicado.</strong> Una transferencia grande pide confirmar tu identidad, y esa confirmación solo vale para ese monto y ese destino.</li>
+  <li><strong>Ataques que fallan a la vista.</strong> Una página de ataque intenta CSRF, clickjacking y usar tu passkey desde otro sitio.</li>
+</ul>
+
+<h2 id="home-where">Dónde corre</h2>
+<p>Todo corre en local, en tu máquina. La aplicación se preparó y se probó en una Mac con Apple Silicon. <strong>Otros sistemas operativos no están verificados</strong>: el <a href="../../README.md">README</a> trae instrucciones para Windows y Linux, pero nadie las ha comprobado. El devcontainer no entra en <code>v1.0.0</code>; queda como mejora futura.</p>
+<p>No hay servidor en la nube ni CI. El repositorio solo guarda el código, y las pruebas se ejecutan en tu máquina.</p>
+
+<h2 id="home-stack">Stack y versiones</h2>
+<p>Las versiones están fijadas en el repositorio, para que todos compilen lo mismo.</p>
+<div class="table"><table>
+<thead><tr><th>Pieza</th><th>Versión</th><th>Para qué</th><th>Dónde se fija</th></tr></thead>
+<tbody>
+<tr><td>.NET SDK</td><td>10.0.100 o un 10.0.x posterior</td><td>Compilar y ejecutar todo</td><td><a href="../../global.json"><code>global.json</code></a></td></tr>
+<tr><td>OpenIddict (<code>AspNetCore</code> y <code>EntityFrameworkCore</code>)</td><td>7.10.0</td><td>OAuth 2.0 y OpenID Connect en el servidor de identidad</td><td rowspan="9"><a href="../../Directory.Packages.props"><code>Directory.Packages.props</code></a></td></tr>
+<tr><td>ASP.NET Core Identity (<code>Identity.EntityFrameworkCore</code>)</td><td>10.0.15</td><td>Usuarios, contraseñas, TOTP y passkeys</td></tr>
+<tr><td>EF Core con SQLite</td><td>10.0.15</td><td>Las dos bases de datos</td></tr>
+<tr><td><code>Authentication.OpenIdConnect</code></td><td>10.0.15</td><td>La web como cliente OIDC</td></tr>
+<tr><td><code>Authentication.JwtBearer</code></td><td>10.0.15</td><td>La API valida los tokens</td></tr>
+<tr><td><code>Net.Codecrete.QrCodeGenerator</code></td><td>3.2.1</td><td>El QR para activar el TOTP</td></tr>
+<tr><td>xUnit</td><td>2.9.3</td><td>Pruebas unitarias y de integración</td></tr>
+<tr><td><code>xunit.runner.visualstudio</code></td><td>3.1.4</td><td>Ejecutar xUnit con <code>dotnet test</code></td></tr>
+<tr><td><code>Microsoft.NET.Test.Sdk</code></td><td>17.14.1</td><td>Ejecutar las pruebas de .NET</td></tr>
+<tr><td>Playwright (<code>@playwright/test</code>)</td><td>1.65.1</td><td>Pruebas de extremo a extremo en Chromium</td><td rowspan="2"><a href="../../tests/e2e/package.json"><code>tests/e2e/package.json</code></a></td></tr>
+<tr><td><code>otpauth</code></td><td>9.6.0</td><td>Generar códigos TOTP en esas pruebas</td></tr>
+<tr><td>Node.js</td><td>22 o superior</td><td>Solo para Playwright</td><td><a href="../../README.md">README</a></td></tr>
+<tr><td>Gitleaks</td><td>8.30.1, en Docker</td><td>Buscar secretos antes de cada commit</td><td><a href="../../.githooks/pre-commit"><code>.githooks/pre-commit</code></a></td></tr>
+<tr><td>Semgrep CE</td><td>1.187.0, en Docker</td><td>Análisis estático del código</td><td><a href="../../README.md">README</a></td></tr>
+</tbody></table></div>
+<p>La interfaz es Blazor, parte de ASP.NET Core 10, escrita en C#. No hay un framework de JavaScript.</p>
+
+<h2 id="home-architecture">Las decisiones de arquitectura principales</h2>
+<ul>
+  <li><strong>Tres componentes separados.</strong> Un servidor de identidad que autentica, una web que muestra y una API que mueve el dinero. Cada uno tiene una sola responsabilidad.</li>
+  <li><strong>La web es un BFF</strong> (<em>backend for frontend</em>). Los tokens se quedan en el servidor; al navegador solo le llega una cookie que JavaScript no puede leer.</li>
+  <li><strong>Protocolos estándar entre las piezas.</strong> La web usa OpenID Connect con PKCE, así que el servidor de identidad se podría cambiar por un producto comercial.</li>
+  <li><strong>La seguridad está en el código.</strong> Se descartó un producto como Keycloak porque las passkeys quedarían en su configuración, no en algo que puedas leer.</li>
+  <li><strong>Revocar sin protocolo propio.</strong> Al revocar una sesión se revocan sus refresh tokens, y la web la cierra cuando intenta renovar.</li>
+</ul>
+<p>El porqué de cada una, con las alternativas que se descartaron, está en <a href="#decisions">Decisiones</a>.</p>
+
+<h2 id="home-process">Cómo se construyó</h2>
+<p>CryptoLab se hizo con agentes de IA y aprobación humana, en un proceso de 11 pasos. El código llegó recién en el paso 7: antes hubo requisitos, arquitectura, amenazas y contratos.</p>
+<div class="table"><table>
+<thead><tr><th>Paso</th><th>Qué dejó</th><th>Etiqueta</th></tr></thead>
+<tbody>
+<tr><td>1. Preparar el entorno</td><td>.NET 10 fijado y el plan maestro</td><td><code>stage-00-initial</code></td></tr>
+<tr><td>2. Entrevista, requisitos e historias</td><td>Requisitos con id y casos negativos (❌)</td><td><code>stage-01-requirements</code></td></tr>
+<tr><td>3. Arquitectura y prueba de concepto</td><td>Dos ADR y la prueba de que las passkeys funcionan con OpenIddict</td><td rowspan="3"><code>stage-02-design</code></td></tr>
+<tr><td>4. Threat model y casos de abuso</td><td>Amenazas por límite de confianza, con STRIDE</td></tr>
+<tr><td>5. Contratos y plan de tareas</td><td>La API en OpenAPI, el cliente OIDC y la lista de tareas</td></tr>
+<tr><td>6. Configurar los agentes</td><td><code>AGENTS.md</code>, roles, skill, rules y el hook de Gitleaks</td><td><code>stage-03-agent-setup</code></td></tr>
+<tr><td>7. Andamiaje</td><td>La solución, la herramienta local y la base común</td><td><code>stage-04-scaffolding</code></td></tr>
+<tr><td>8. Implementación</td><td>El banco completo, con sus pruebas</td><td><code>stage-05-implementation</code></td></tr>
+<tr><td>9. Pruebas</td><td>El plan de pruebas y el inventario de casos ❌</td><td><code>stage-06-testing</code></td></tr>
+<tr><td>10. Revisión de seguridad</td><td>Hallazgos reales y sus correcciones</td><td><code>stage-07-security</code></td></tr>
+<tr><td>11. Entrega</td><td>Correcciones del ensayo manual y documentación</td><td><code>v1.0.0</code></td></tr>
+</tbody></table></div>
+<p>El trabajo se dividió en <strong>tareas pequeñas que se ejecutaron una por una</strong>, cada una en su rama y con revisión humana antes de unirla:</p>
+<ul>
+  <li><strong>T01 a T20:</strong> la aplicación, del andamiaje a la demostración. Por el camino se agregaron T18b, T18c y T18d.</li>
+  <li><strong>S01 a S04:</strong> las correcciones de la revisión de seguridad.</li>
+  <li><strong>La entrega:</strong> lo que encontró el ensayo a mano y la documentación final.</li>
+</ul>
+<p>Puedes <a href="#stages">abrir cualquier etapa</a> al lado de la versión final, y ver <a href="#ai-process">cómo se trabajó con los agentes</a>.</p>
+</section>
+
+<!-- ============================== Empezar ============================== -->
+<section id="start">
+<h1>Empezar</h1>
+<p class="lead">De una Mac sin nada instalado al banco abierto en el navegador.</p>
+
+<h2 id="start-install">Qué instalar</h2>
+<div class="table"><table>
+<thead><tr><th>Herramienta</th><th>Versión</th><th>Cuándo la necesitas</th></tr></thead>
+<tbody>
+<tr><td>Git</td><td>La de las herramientas de Xcode</td><td>Siempre</td></tr>
+<tr><td>.NET SDK</td><td>10.0.x</td><td>Siempre</td></tr>
+<tr><td>Navegador</td><td>Chrome o Safari</td><td>Siempre. Para las passkeys, una Mac con Touch ID</td></tr>
+<tr><td>App autenticadora</td><td>Cualquiera con TOTP; sirve la app Contraseñas de la Mac</td><td>Para entrar con contraseña</td></tr>
+<tr><td>Node.js</td><td>22 o superior</td><td>Solo para las pruebas E2E</td></tr>
+<tr><td>Docker</td><td>Docker Desktop o compatible</td><td>Solo para el hook de Gitleaks (al hacer un commit) y para Semgrep. Levantar el banco no lo usa</td></tr>
+</tbody></table></div>
+<p>Con <a href="https://brew.sh/">Homebrew</a>:</p>
+<pre><code>xcode-select --install
+brew install --cask dotnet-sdk@10
+brew install node</code></pre>
+<p>Docker Desktop se descarga de <a href="https://docs.docker.com/desktop/setup/install/mac-install/">su página oficial</a>. Puedes dejarlo para cuando hagas tu primer commit.</p>
+<div class="note"><p>Si también tienes .NET 11, no estorba: dentro del repositorio, <code>global.json</code> hace que se use la 10.</p></div>
+
+<h2 id="start-clone">Descargar el repositorio</h2>
+<pre><code>git clone &lt;url-del-repositorio&gt; cryptolab
+cd cryptolab
+git config core.hooksPath .githooks</code></pre>
+<p>La última línea activa el hook que busca secretos antes de cada commit. Se hace una vez por clon. <strong>Todos los comandos de este sitio se ejecutan desde la carpeta <code>cryptolab</code></strong>, salvo que se diga otra cosa.</p>
+<p>Comprueba la versión de .NET:</p>
+<pre><code>dotnet --version</code></pre>
+<p>Debe empezar con <code>10.0.</code>.</p>
+
+<h2 id="start-certificate">Confiar en el certificado local</h2>
+<pre><code>dotnet dev-certs https --trust</code></pre>
+<p>La Mac te pide la contraseña del llavero. Este certificado permite abrir <code>https://localhost</code> sin advertencias, y hace falta de verdad: las cookies seguras, OpenID Connect y las passkeys dependen de HTTPS.</p>
+
+<h2 id="start-keys">Crear las claves</h2>
+<pre><code>dotnet run --project tools/CryptoLab.Tool -- keys init</code></pre>
+<p>Crea <code>master.key</code>, <code>pepper.key</code> y <code>web-client.secret</code> en <code>~/.cryptolab/keys</code>, fuera del repositorio y con permisos para que solo tu usuario los lea. Se hace una vez por máquina.</p>
+<p>Si alguno ya existe, el comando se niega y no cambia nada. Es a propósito: reemplazar una clave dejaría ilegibles los datos que protege. Por la misma razón la aplicación nunca genera una clave: si falta, no arranca.</p>
+
+<h2 id="start-up">Levantar el banco</h2>
+<pre><code>dotnet run --project tools/CryptoLab.Tool -- up</code></pre>
+<p>Compila y levanta cuatro procesos. Espera las líneas <code>Now listening on</code> de los puertos 7101, 7102, 7103 y 7199, y abre <a href="https://localhost:7102">https://localhost:7102</a>. Para detener todo, <kbd>Ctrl</kbd> + <kbd>C</kbd>.</p>
+<div class="table"><table>
+<thead><tr><th>Componente</th><th>Dirección</th></tr></thead>
+<tbody>
+<tr><td>Banco (web)</td><td><code>https://localhost:7102</code></td></tr>
+<tr><td>Servidor de identidad</td><td><code>https://localhost:7101</code></td></tr>
+<tr><td>API</td><td><code>https://localhost:7103</code></td></tr>
+<tr><td>Página de ataque, mismo sitio que el banco</td><td><code>https://localhost:7199</code></td></tr>
+<tr><td>Página de ataque, otro sitio</td><td><code>http://127.0.0.1:7198</code></td></tr>
+</tbody></table></div>
+<div class="warn"><p>Escribe siempre <code>localhost</code>, no <code>127.0.0.1</code>. Para el navegador son sitios distintos: el certificado no cubre la IP y tus passkeys pertenecen a <code>localhost</code>.</p></div>
+
+<h2 id="start-users">Usuarios de prueba</h2>
+<div class="table"><table>
+<thead><tr><th>Quién</th><th>Correo</th><th>Contraseña</th><th>Clave TOTP</th><th>Corriente</th><th>Ahorro</th></tr></thead>
+<tbody>
+<tr><td>Ana Quispe</td><td><code>ana@cryptolab.test</code></td><td><code>Ana-Laboratorio-1</code></td><td><code>AAAAAAAABBBBBBBBCCCCCCCCDDDDDDDD</code></td><td>USD 15.000</td><td>USD 5.000</td></tr>
+<tr><td>Bruno Torres</td><td><code>bruno@cryptolab.test</code></td><td><code>Bruno-Laboratorio-1</code></td><td><code>BBBBBBBBCCCCCCCCDDDDDDDDEEEEEEEE</code></td><td>USD 800</td><td>USD 200</td></tr>
+<tr><td>Carla Mendoza</td><td><code>carla@cryptolab.test</code></td><td><code>Carla-Laboratorio-1</code></td><td><code>CCCCCCCCDDDDDDDDEEEEEEEEFFFFFFFF</code></td><td>USD 100</td><td>USD 1.000</td></tr>
+<tr><td>Dora Vargas</td><td><code>dora@cryptolab.test</code></td><td><code>Dora-Laboratorio-1</code></td><td>Ninguna: la activas tú</td><td>USD 1.000</td><td>USD 0</td></tr>
+</tbody></table></div>
+<p>Agrega la clave TOTP de Ana a tu app autenticadora, entra con su correo y su contraseña, y escribe el código de 6 dígitos. Ningún usuario trae passkey: la registras tú.</p>
+<div class="note"><p>Estas contraseñas y claves son públicas porque son de laboratorio: solo existen cuando la aplicación arranca en modo de desarrollo. En un proyecto real, un secreto nunca va en el repositorio ni en su documentación.</p></div>
+
+<h2 id="start-reset">Volver al estado inicial</h2>
+<p>Detén <code>up</code> y ejecuta:</p>
+<pre><code>dotnet run --project tools/CryptoLab.Tool -- reset</code></pre>
+<p>Borra las bases de <code>data/</code>; el siguiente <code>up</code> las crea otra vez con los usuarios y saldos de arriba. No toca las claves ni las passkeys que guardó tu Mac. Esas se borran a mano: abre la app Contraseñas, busca <code>localhost</code> y elimina las de CryptoLab.</p>
+</section>
+
+<!-- ============================== Etapas ============================== -->
+<section id="stages">
+<h1>Recorrer las etapas</h1>
+<p class="lead">Cada etapa del proyecto quedó guardada en una etiqueta de Git. Con un worktree la abres en otra carpeta, al lado de la versión final.</p>
+
+<h2 id="stages-tags">Qué contiene cada etiqueta</h2>
+<div class="table"><table>
+<thead><tr><th>Etiqueta</th><th>Qué hay</th><th>¿Se puede levantar?</th></tr></thead>
+<tbody>
+<tr><td><code>stage-00-initial</code></td><td>El plan maestro, el ADR 0001, la bitácora y <code>global.json</code></td><td>No hay aplicación</td></tr>
+<tr><td><code>stage-01-requirements</code></td><td>Los requisitos, las historias de usuario y la entrevista de la que salieron</td><td>No hay aplicación</td></tr>
+<tr><td><code>stage-02-design</code></td><td>El ADR 0002, la prueba de concepto, el threat model, los casos de abuso, el contrato de la API, el cliente OIDC y el plan de tareas</td><td>No hay aplicación</td></tr>
+<tr><td><code>stage-03-agent-setup</code></td><td><code>AGENTS.md</code>, los subagentes, la skill <code>implement-task</code>, las rules y el hook de Gitleaks</td><td>No hay aplicación</td></tr>
+<tr><td><code>stage-04-scaffolding</code></td><td>La solución, la herramienta local y la base común (T01 a T03). Todavía no está el banco</td><td>Sí, con Docker; los componentes están casi vacíos</td></tr>
+<tr><td><code>stage-05-implementation</code></td><td>El banco completo (T04 a T20) con 274 pruebas xUnit y 28 E2E</td><td>Sí, con Docker</td></tr>
+<tr><td><code>stage-06-testing</code></td><td>Lo mismo, más el plan de pruebas y el inventario de casos ❌</td><td>Sí, con Docker</td></tr>
+<tr><td><code>stage-07-security</code></td><td>La revisión de seguridad y sus correcciones (S01 a S04)</td><td>Sí, con Docker</td></tr>
+<tr><td><code>v1.0.0</code></td><td>La versión final: navegación de la cuenta corregida, sin buzón y con la documentación de la entrega</td><td>Sí, sin Docker</td></tr>
+</tbody></table></div>
+<p>Para verlas con su mensaje:</p>
+<pre><code>git tag -n1</code></pre>
+
+<h2 id="stages-open">Abrir una etapa al lado de la versión final</h2>
+<p>Un <strong>worktree</strong> es otra carpeta de trabajo del mismo repositorio. No clonas de nuevo ni mueves tu rama: tienes las dos versiones abiertas a la vez.</p>
+<pre><code>git worktree add ../cryptolab-stage-07 stage-07-security</code></pre>
+<p>Crea la carpeta <code>cryptolab-stage-07</code> junto a <code>cryptolab</code>. Git avisa que quedó en <em>detached HEAD</em>: es normal, estás mirando una etiqueta y no una rama. Ábrela en otra ventana del editor y no hagas commits ahí.</p>
+<p>Para ver qué worktrees tienes:</p>
+<pre><code>git worktree list</code></pre>
+
+<h2 id="stages-diff">Comparar etapas</h2>
+<p>Para comparar no hace falta un worktree: <code>git diff</code> acepta dos etiquetas. Empieza por el resumen:</p>
+<pre><code>git diff --stat stage-07-security v1.0.0</code></pre>
+<p>Después entra en una carpeta. Este muestra qué páginas de la cuenta cambió la revisión de seguridad; las que llevan <code>D</code> se borraron:</p>
+<pre><code>git diff --name-status stage-05-implementation stage-07-security -- src/CryptoLab.Identity/Components/Account/Pages/Manage</code></pre>
+<pre class="output"><code>M  …/Manage/ChangePassword.razor
+D  …/Manage/DeletePersonalData.razor
+D  …/Manage/EnableAuthenticator.razor
+M  …/Manage/GenerateRecoveryCodes.razor
+…</code></pre>
+<p><code>EnableAuthenticator</code> venía en la plantilla de Identity y volvía a mostrar la clave TOTP activa. Ningún requisito la pedía: la revisión la encontró y S01 la quitó.</p>
+<p>Otras comparaciones que valen la pena:</p>
+<div class="table"><table>
+<thead><tr><th>De</th><th>A</th><th>Qué mirar</th></tr></thead>
+<tbody>
+<tr><td><code>stage-00-initial</code></td><td><code>stage-01-requirements</code></td><td>De una idea a requisitos con id, en <code>docs/</code></td></tr>
+<tr><td><code>stage-02-design</code></td><td><code>stage-03-agent-setup</code></td><td>Todo lo que se escribió para los agentes antes del código</td></tr>
+<tr><td><code>stage-04-scaffolding</code></td><td><code>stage-05-implementation</code></td><td>El banco entero, en <code>src/</code> y <code>tests/</code></td></tr>
+<tr><td><code>stage-06-testing</code></td><td><code>stage-07-security</code></td><td>Qué cambia una revisión de seguridad en una aplicación que ya pasaba sus pruebas</td></tr>
+</tbody></table></div>
+
+<h2 id="stages-run">Levantar una etapa antigua</h2>
+<p>Detén el <code>up</code> de la versión final, abre Docker y ejecuta, dentro de la carpeta del worktree:</p>
+<pre><code>cd ../cryptolab-stage-07
+dotnet run --project tools/CryptoLab.Tool -- up</code></pre>
+<div class="warn">
+<p><strong>Cuidados</strong></p>
+<ul>
+  <li><strong>Un solo <code>up</code> a la vez.</strong> Todas las etapas usan los mismos puertos. El segundo falla con <code>Address already in use</code> y se detiene solo.</li>
+  <li><strong>Cada worktree tiene su propio <code>data/</code>.</strong> Los usuarios, saldos y movimientos de una etapa no aparecen en la otra, y <code>reset</code> solo borra los de la carpeta donde lo ejecutas.</li>
+  <li><strong>Las claves son compartidas.</strong> Todas las etapas leen <code>~/.cryptolab/keys</code>. No repitas <code>keys init</code> y no borres esa carpeta.</li>
+  <li><strong>El navegador también se comparte.</strong> Para él, todas las etapas son <code>localhost</code>: te va a ofrecer una passkey que registraste en la otra versión, y esta la rechazará. Cierra sesión antes de cambiar.</li>
+  <li><strong>De <code>stage-04-scaffolding</code> a <code>stage-07-security</code> necesitas Docker.</strong> Su <code>up</code> todavía levanta Mailpit, un buzón de correo de prueba. Se retiró en <code>v1.0.0</code> porque ningún componente envía correo.</li>
+</ul>
+</div>
+
+<h2 id="stages-remove">Quitar el worktree</h2>
+<p>Detén su <code>up</code>, vuelve a la carpeta principal y quítalo:</p>
+<pre><code>cd ../cryptolab
+git worktree remove ../cryptolab-stage-07</code></pre>
+<p>Borra la carpeta, con sus bases y lo compilado. La etiqueta sigue en el repositorio, así que puedes volver a crearlo. Si cambiaste archivos, Git se niega para que no los pierdas; si de verdad no los quieres, agrega <code>--force</code>.</p>
+</section>
+
+<!-- ============================== Decisiones ============================== -->
+<section id="decisions">
+<h1>Decisiones</h1>
+<p class="lead">Las dos decisiones que dieron forma a CryptoLab, qué alternativas tenían y qué costó cada una.</p>
+<p>Un <strong>ADR</strong> (<em>architecture decision record</em>) es un documento corto que guarda una decisión con su contexto. Sirve para que, meses después, nadie tenga que adivinar por qué algo es así.</p>
+
+<h2 id="decisions-0001">ADR 0001: servidor de identidad, web como BFF y API</h2>
+<p><strong>El problema.</strong> Hacía falta una arquitectura que se usara en la industria, donde la seguridad se pudiera leer en el código, sin credenciales en el navegador, con sesiones revocables y lista para sumar algún día una app móvil.</p>
+<div class="table"><table>
+<thead><tr><th>Alternativa</th><th>A favor</th><th>En contra</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Un solo proyecto Blazor con Identity</td><td>Lo más simple; es la plantilla oficial</td><td>La lógica queda atada a la web: una app móvil obligaría a agregar una API</td><td>Plan B</td></tr>
+<tr><td>SPA y API, con tokens en el navegador</td><td>Separa la interfaz del servidor</td><td>Un XSS puede robar el token, y cerrar sesión no lo revoca</td><td>Descartada</td></tr>
+<tr><td>Web como BFF que emite sus propios JWT</td><td>No deja tokens en el navegador</td><td>No es el patrón estándar: el token lo debe emitir un proveedor de identidad</td><td>Descartada</td></tr>
+<tr><td><strong>BFF con servidor de identidad propio (OpenIddict)</strong></td><td>Cada pieza es un patrón reconocido, y todo es código .NET visible</td><td>Tres proyectos y más configuración</td><td><strong>Elegida</strong></td></tr>
+<tr><td>Keycloak</td><td>Producto maduro, con passkeys y OTP</td><td>El inicio de sesión quedaría en su consola, no en el código</td><td>Descartada para el curso; es una alternativa empresarial válida</td></tr>
+</tbody></table></div>
+<p><strong>La condición.</strong> Nadie sabía con certeza si las passkeys de .NET 10 funcionarían dentro de un servidor OpenIddict. Por eso la decisión quedó sujeta a una <a href="../poc/0001-passkeys-openiddict.md">prueba de concepto</a>, que la confirmó antes de escribir la aplicación.</p>
+<p><strong>Qué trajo.</strong></p>
+<ul>
+  <li>La sesión del navegador vive en el servidor, los access tokens duran poco y los refresh tokens se pueden revocar.</li>
+  <li>Hay más límites de confianza que analizar: del navegador a la web, y de la web a la API.</li>
+  <li>Cambiar el servidor de identidad por un producto no tocaría la web ni la API, porque hablan OpenID Connect estándar.</li>
+  <li>Una app móvil sería otro cliente registrado, con PKCE y sin secreto.</li>
+</ul>
+<p><a href="../adr/0001-web-and-api-architecture.md">Leer el ADR 0001 completo</a></p>
+
+<h2 id="decisions-0002">ADR 0002: cómo se entera la web de que una sesión se revocó</h2>
+<p><strong>El problema.</strong> Al entrar hay dos sesiones: una en el servidor de identidad y otra en la web. Si eliminas una passkey, el servidor de identidad corta sus sesiones al instante. ¿Cómo se entera la web?</p>
+<div class="table"><table>
+<thead><tr><th>Alternativa</th><th>A favor</th><th>En contra</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><strong>Revocar los refresh tokens</strong></td><td>OAuth 2.0 estándar, poco código y ya probado</td><td>La web tarda en enterarse, como mucho, lo que dura un access token</td><td><strong>Elegida</strong></td></tr>
+<tr><td>Escribir Back-Channel Logout sobre OpenIddict 7.10.0</td><td>Aviso inmediato, con un estándar de OpenID Connect</td><td>Código de protocolo propio y un límite de confianza nuevo</td><td>Solo documentada</td></tr>
+<tr><td>Esperar a OpenIddict 8.0</td><td>Lo traería el producto</td><td>Era una versión preliminar, sin la función ni fecha</td><td>Descartada</td></tr>
+</tbody></table></div>
+<p><strong>Qué trajo.</strong> Un retraso conocido y aceptado. Con el access token de 1 minuto del perfil de demostración, la otra sesión del banco cae en cosa de un minuto, no al instante. Es un buen ejemplo de una decisión de seguridad honesta: el riesgo se midió, se acortó y se escribió.</p>
+<p><a href="../adr/0002-logout-propagation.md">Leer el ADR 0002 completo</a></p>
+
+<h2 id="decisions-log">Las decisiones del día a día</h2>
+<p>Lo que no llega a ser arquitectura (una versión, un límite, un hallazgo aceptado) está en la <a href="../decision-log.md">bitácora de decisiones</a>, con su fecha y su estado: decidido, propuesto, pendiente o descartado.</p>
+</section>
+
+<!-- ============================== IA ============================== -->
+<section id="ai-process">
+<h1>Cómo se construyó con IA</h1>
+<p class="lead">Los agentes escribieron la mayor parte del código. Lo que hizo posible confiar en el resultado fue lo que había alrededor: especificación, tareas pequeñas, pruebas y una persona que aprueba.</p>
+
+<h2 id="ai-pieces">Las piezas</h2>
+<p>Cada pieza tiene un trabajo distinto. No son intercambiables: unas <em>piden</em> un comportamiento y otras lo <em>imponen</em>.</p>
+<div class="table"><table>
+<thead><tr><th>Pieza</th><th>Qué hace</th><th>¿Impone o pide?</th></tr></thead>
+<tbody>
+<tr><td><a href="../../AGENTS.md"><code>AGENTS.md</code></a></td><td>Las reglas del proyecto que todo agente lee al empezar. <code>CLAUDE.md</code> solo lo importa, para no tener dos versiones</td><td>Pide</td></tr>
+<tr><td>Subagentes, en <code>.claude/agents/</code></td><td>Un rol por archivo, con su alcance y sus límites</td><td>Pide; además, al revisor solo se le dan herramientas de lectura, y eso sí lo impone</td></tr>
+<tr><td>Skills, en <code>.claude/skills/</code></td><td>Un procedimiento paso a paso, como <code>implement-task</code></td><td>Pide</td></tr>
+<tr><td>Rules, en <code>.claude/rules/</code> y <code>.cursor/rules/</code></td><td>Reglas por tipo de archivo: C#, pruebas y E2E. Se cargan al tocar esos archivos</td><td>Pide</td></tr>
+<tr><td>Hook, en <a href="../../.githooks/pre-commit"><code>.githooks/pre-commit</code></a></td><td>Ejecuta Gitleaks antes de cada commit y lo bloquea si hay un secreto, o si no pudo escanear</td><td>Impone, en tu máquina</td></tr>
+<tr><td>Plan de tareas, en <a href="../implementation-plan.md"><code>docs/implementation-plan.md</code></a></td><td>Qué hacer, en qué orden, qué leer y cuándo está terminado</td><td>Pide</td></tr>
+</tbody></table></div>
+<div class="note"><p>Un hook local se puede saltar o modificar. Ayuda a no equivocarse, pero no reemplaza un control independiente, como el de un servidor de CI.</p></div>
+
+<h2 id="ai-agents">Los agentes y sus límites</h2>
+<div class="table"><table>
+<thead><tr><th>Agente</th><th>Qué hace</th><th>Qué no puede hacer</th></tr></thead>
+<tbody>
+<tr><td><code>backend</code></td><td>Servidor de identidad, API, código común y herramienta local</td><td>Cambiar el contrato aprobado; tocar la web si la tarea no lo dice</td></tr>
+<tr><td><code>frontend</code></td><td>La web y la página de ataque</td><td>Cambiar la API; dejar una validación de seguridad solo en la pantalla</td></tr>
+<tr><td><code>backend-tester</code></td><td>Pruebas xUnit, sobre todo los casos negativos</td><td>Modificar código funcional para que una prueba pase; debilitar una aserción</td></tr>
+<tr><td><code>frontend-tester</code></td><td>Pruebas E2E con Playwright</td><td>Lo mismo; y si una herramienta repara pruebas, solo puede corregir cómo encuentra un elemento</td></tr>
+<tr><td><code>threat-model-reviewer</code></td><td>Revisa el threat model con contexto limpio: no lo escribió</td><td>Modificar archivos; aprobar</td></tr>
+</tbody></table></div>
+<p>Ninguno aprueba su propio trabajo. El merge lo hace siempre una persona.</p>
+
+<h2 id="ai-rules">Las reglas que más pesaron</h2>
+<ul>
+  <li><strong>Una tarea por sesión.</strong> Un cambio pequeño se puede revisar de verdad.</li>
+  <li><strong>Leer solo lo necesario.</strong> Cada tarea dice qué leer. Menos contexto significa menos confusión y menos oportunidades de salirse del alcance.</li>
+  <li><strong>Sin dependencias nuevas sin permiso.</strong> Un paquete es código de otra persona dentro de tu banco.</li>
+  <li><strong>No inventar resultados.</strong> El agente muestra la salida real de las pruebas. Si algo no se ejecutó, lo dice.</li>
+  <li><strong>Los casos negativos mandan.</strong> Una tarea no está terminada hasta que cada caso ❌ es una prueba que pasa.</li>
+  <li><strong>Ante una contradicción, detenerse.</strong> Si el código y un documento aprobado no coinciden, decide una persona.</li>
+</ul>
+
+<h2 id="ai-cycle">El ciclo de una tarea</h2>
+<p>Es lo que describe la skill <a href="../../.claude/skills/implement-task/SKILL.md"><code>implement-task</code></a>:</p>
+<ol class="steps">
+  <li><strong>Preparar.</strong> Leer la tarea y solo lo que indica su línea "Leer:". Crear una rama.</li>
+  <li><strong>Resolver lo incierto.</strong> Comprobar primero los puntos "Por verificar". Si uno contradice un requisito, detenerse.</li>
+  <li><strong>Pruebas primero.</strong> Una por cada caso ❌, con un comentario que explica el ataque.</li>
+  <li><strong>Implementar</strong> según el contrato y las reglas.</li>
+  <li><strong>Comprobar.</strong> Compilar, ejecutar las pruebas y guardar la salida.</li>
+  <li><strong>Reportar y detenerse.</strong> Commit en la rama, con el hook en verde. La persona revisa y une.</li>
+</ol>
+
+<h2 id="ai-example">Un ejemplo real: S04</h2>
+<p>Al actualizar el threat model después de la revisión apareció un hueco. Para agregar una passkey, CryptoLab te pide confirmar tu identidad. Pero esa confirmación no estaba ligada a nada: servía también para regenerar los códigos de recuperación, incluso desde otra sesión.</p>
+<ul>
+  <li><strong>Qué pedía la tarea:</strong> que la reautenticación guarde la sesión y la acción, y solo se gaste en esa sesión y para esa acción.</li>
+  <li><strong>Qué leer:</strong> siete requisitos, cinco casos ❌, dos tareas anteriores y la reproducción del problema.</li>
+  <li><strong>Cuándo está terminada:</strong> las dos reproducciones se convierten en pruebas que <em>fallan sin la corrección y pasan con ella</em>.</li>
+</ul>
+<p>Esa última condición importa. Una prueba que nunca viste fallar no demuestra que detecte el problema. Puedes leer la tarea completa en el <a href="../implementation-plan.md">plan de tareas</a> y ver el cambio:</p>
+<pre><code>git log --oneline --grep=S04</code></pre>
+</section>
+
+<!-- ============================== Problemas comunes ============================== -->
+<section id="troubleshooting">
+<h1>Problemas comunes</h1>
+<p class="lead">Busca el síntoma. Casi todos se resuelven en un minuto.</p>
+
+<h2 id="troubleshooting-start">Al arrancar</h2>
+<div class="table"><table>
+<thead><tr><th>Qué ves</th><th>Por qué</th><th>Qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>Faltan archivos en …/.cryptolab/keys</code></td><td>No has creado las claves, y la aplicación nunca las genera sola</td><td>Ejecuta <a href="#start-keys"><code>keys init</code></a></td></tr>
+<tr><td><code>Ya existen estos archivos; no se cambió ni se creó ninguno</code></td><td>Ya tenías claves. No es un error</td><td>Sigue con <code>up</code></td></tr>
+<tr><td><code>Address already in use</code></td><td>Ya hay un <code>up</code> corriendo, quizá en otra terminal o en otro worktree</td><td>Detenlo con <kbd>Ctrl</kbd> + <kbd>C</kbd>. Para saber cuál es: <code>lsof -nP -iTCP:7102 -sTCP:LISTEN</code></td></tr>
+<tr><td><code>Ejecuta el comando dentro del repositorio de CryptoLab</code></td><td>Estás en otra carpeta</td><td>Entra en <code>cryptolab</code></td></tr>
+<tr><td>En una etapa antigua, <code>up</code> pregunta si Docker está en ejecución</td><td>De <code>stage-04-scaffolding</code> a <code>stage-07-security</code>, <code>up</code> necesita Docker</td><td>Mira los cuidados de <a href="#stages-run">Levantar una etapa antigua</a></td></tr>
+</tbody></table></div>
+
+<h2 id="troubleshooting-browser">En el navegador</h2>
+<div class="table"><table>
+<thead><tr><th>Qué ves</th><th>Por qué</th><th>Qué hacer</th></tr></thead>
+<tbody>
+<tr><td>Advertencia de que la conexión no es privada</td><td>La Mac no confía en el certificado, o escribiste <code>127.0.0.1</code></td><td>Ejecuta <code>dotnet dev-certs https --trust</code> y abre <code>https://localhost:7102</code>. Firefox usa su propio almacén: prueba con Chrome o Safari</td></tr>
+<tr><td>Tuviste que volver a entrar después de reiniciar <code>up</code></td><td>Las claves que firman los tokens y las sesiones viven en memoria</td><td>Es lo esperado. Entra otra vez</td></tr>
+<tr><td>En incógnito no estás dentro del banco</td><td>La ventana normal y la de incógnito no comparten cookies</td><td>Haz todo el ejercicio en la misma ventana, salvo que necesites dos sesiones a propósito</td></tr>
+</tbody></table></div>
+
+<h2 id="troubleshooting-credentials">Con las passkeys y los códigos</h2>
+<div class="table"><table>
+<thead><tr><th>Qué ves</th><th>Por qué</th><th>Qué hacer</th></tr></thead>
+<tbody>
+<tr><td>La Mac ofrece una passkey, pero el banco la rechaza</td><td>La registraste antes de un <code>reset</code>, o en otra etapa. La Mac la conserva; la base ya no la conoce</td><td>Bórrala en la app Contraseñas (busca <code>localhost</code>) y registra otra</td></tr>
+<tr><td>En vez de Touch ID aparece tu gestor de contraseñas</td><td>Su extensión intercepta las passkeys</td><td>Usa un perfil de Chrome nuevo, sin extensiones</td></tr>
+<tr><td>El código TOTP se rechaza y estás seguro de que es correcto</td><td>Cada código sirve una sola vez; si ya lo usaste, no vuelve a valer. También puede ser el reloj</td><td>Espera al siguiente código. Comprueba que la hora de tus dispositivos sea automática</td></tr>
+<tr><td>La contraseña es correcta, pero no te deja entrar</td><td>Cinco fallos seguidos bloquean la cuenta: 1 minuto la primera vez, y más si se repite</td><td>Espera. Si tienes prisa, detén <code>up</code> y haz <a href="#start-reset"><code>reset</code></a></td></tr>
+</tbody></table></div>
+
+<h2 id="troubleshooting-dev">Al hacer commits o ejecutar pruebas</h2>
+<div class="table"><table>
+<thead><tr><th>Qué ves</th><th>Por qué</th><th>Qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>pre-commit: Docker no está disponible</code></td><td>El hook ejecuta Gitleaks en Docker. Si no puede escanear, bloquea: un escaneo que no corrió no es un escaneo limpio</td><td>Abre Docker y repite el commit. No uses <code>--no-verify</code></td></tr>
+<tr><td><code>Gitleaks encontró un posible secreto</code></td><td>Algo en tus cambios parece una clave o un token</td><td>Quítalo de los cambios. Si era real y ya salió de tu máquina, además revócalo y crea otro</td></tr>
+<tr><td>Las pruebas E2E fallan al arrancar</td><td>Usan los mismos puertos que <code>up</code></td><td>Detén <code>up</code> antes de ejecutarlas</td></tr>
+<tr><td>Playwright dice que falta el navegador</td><td>Chromium se descarga aparte</td><td>En <code>tests/e2e</code>: <code>npm ci</code> y <code>npx playwright install chromium</code></td></tr>
+</tbody></table></div>
+</section>
+
+</main>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

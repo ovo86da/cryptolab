@@ -1,0 +1,173 @@
+// Comprueba el sitio de documentación para los estudiantes (docs/site, D01 a D03) como lo
+// abre un estudiante: con file://, sin servidor y sin internet.
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { expect, test as base } from '@playwright/test';
+import { repo } from '../support/lab';
+
+const file = path.join(repo, 'docs', 'site', 'index.html');
+const site = pathToFileURL(file).href;
+
+// En cada prueba: sin red, ninguna petición fuera de file: y ningún error de consola.
+const test = base.extend<{ isolated: void }>({
+  isolated: [
+    async ({ page, context }, use) => {
+      const problems: string[] = [];
+      await context.setOffline(true);
+      page.on('request', (request) => {
+        if (!/^(file|data):/.test(request.url())) {
+          problems.push(`petición externa: ${request.url()}`);
+        }
+      });
+      page.on('requestfailed', (request) => problems.push(`no cargó: ${request.url()}`));
+      page.on('console', (message) => {
+        if (message.type() === 'error') {
+          problems.push(`consola: ${message.text()}`);
+        }
+      });
+      page.on('pageerror', (error) => problems.push(`excepción: ${error.message}`));
+      await page.goto(site);
+      await use();
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+test('cada sección está en el índice y se abre sola', async ({ page }) => {
+  const sections = await page.locator('main > section').evaluateAll((nodes) =>
+    nodes.map((node) => ({ id: node.id, title: node.querySelector('h1')!.textContent! })));
+  expect(sections.length).toBeGreaterThan(0);
+  for (const { id, title } of sections) {
+    await page.locator('#toc').getByRole('link', { name: title, exact: true }).click();
+    await expect(page.locator('main > section:visible')).toHaveCount(1);
+    await expect(page.locator(`main > section#${id}`)).toBeVisible();
+    await expect(page.locator('#toc a[aria-current]')).toHaveText(title);
+  }
+});
+
+test('los enlaces internos y los archivos enlazados existen, sin ids repetidos', async ({ page }) => {
+  const { ids, links } = await page.evaluate(() => ({
+    ids: [...document.querySelectorAll('[id]')].map((node) => node.id),
+    links: [...document.querySelectorAll('a[href], img[src], script[src], link[href]')]
+      .map((node) => node.getAttribute('href') ?? node.getAttribute('src')!),
+  }));
+  expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  const broken = links.filter((link) => {
+    if (link.startsWith('#')) {
+      return !ids.includes(link.slice(1));
+    }
+    if (/^(https?|data):/.test(link)) {
+      return false;
+    }
+    const target = fileURLToPath(new URL(link, site));
+    // Un enlace que sale del repositorio solo funcionaría en la máquina de quien lo escribió.
+    return !target.startsWith(repo + path.sep) || !existsSync(target);
+  });
+  expect(broken).toEqual([]);
+});
+
+test('todas las imágenes cargan y tienen texto alternativo', async ({ page }) => {
+  // Las secciones ocultas también cuentan: se muestran todas.
+  await page.evaluate(() => document.documentElement.classList.remove('js'));
+  const broken = await page.locator('main img').evaluateAll(async (nodes) => {
+    const bad: string[] = [];
+    for (const node of nodes as HTMLImageElement[]) {
+      await node.decode().catch(() => undefined);
+      if (node.naturalWidth === 0 || node.alt.trim() === '') {
+        bad.push(node.getAttribute('src')!);
+      }
+    }
+    return bad;
+  });
+  expect(broken).toEqual([]);
+});
+
+test('el buscador encuentra cada sección, sin tildes, y trata lo escrito como texto', async ({ page }) => {
+  const search = page.getByRole('searchbox');
+  const titles = await page.locator('main > section > h1').allTextContents();
+  for (const title of titles) {
+    await search.fill(title.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase());
+    await expect(page.locator('#results a').filter({ hasText: title }).first()).toBeVisible();
+  }
+
+  // Un término del cuerpo lleva a su apartado con el teclado.
+  await search.fill('git worktree remove');
+  await search.press('Enter');
+  await expect(page.locator('#stages')).toBeVisible();
+  await expect(page.locator('#results')).toBeHidden();
+
+  // XSS por el DOM: si el buscador usara innerHTML, esto crearía una imagen y correría el script.
+  await search.fill('<img src=x onerror=alert(1)>');
+  await expect(page.locator('#results')).toContainText('Sin resultados');
+  await expect(page.locator('#results img')).toHaveCount(0);
+});
+
+test('el tema sigue al sistema, cambia con el botón y se recuerda', async ({ page }) => {
+  const html = page.locator('html');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Modo claro' }).click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+});
+
+test('copiar entrega el comando exacto', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(`${site}#start-up`);
+  const box = page.locator('#start .code').filter({ hasText: '-- up' });
+  await box.getByRole('button').click();
+  await expect(box.getByRole('button')).toHaveText('Copiado');
+  expect(await page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('dotnet run --project tools/CryptoLab.Tool -- up');
+});
+
+test('sin JavaScript se lee el documento entero', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, offline: true });
+  const page = await context.newPage();
+  await page.goto(site);
+  const total = await page.locator('main > section').count();
+  await expect(page.locator('main > section:visible')).toHaveCount(total);
+  await context.close();
+});
+
+test('en una pantalla angosta nada desborda y el índice se abre con su botón', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const id of await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id))) {
+    await page.goto(`${site}#${id}`);
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(extra, `desborde en ${id}`).toBeLessThanOrEqual(0);
+  }
+  // La lista de resultados también tiene que caber: es más ancha que el campo.
+  await page.getByRole('searchbox').fill('passkey');
+  const box = (await page.locator('#results').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await page.getByRole('searchbox').press('Escape');
+  await page.getByRole('button', { name: 'Índice' }).click();
+  await expect(page.locator('#toc')).toBeVisible();
+});
+
+test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
+  const source = readFileSync(file, 'utf8');
+  expect(source).not.toMatch(/\/Users\/|~\/Documents|fuente-app/);
+  const mentions = await page.locator('main > section').evaluateAll((nodes) =>
+    nodes.filter((node) => /mailpit/i.test(node.textContent!)).map((node) => node.id));
+  expect(mentions).toEqual(['stages']);
+});
+
+test('las versiones son las que fija el repositorio', async ({ page }) => {
+  const stack = (await page.locator('#home table').first().textContent())!;
+  const read = (name: string): string => readFileSync(path.join(repo, name), 'utf8');
+  const versions = [
+    JSON.parse(read('global.json')).sdk.version as string,
+    ...[...read('Directory.Packages.props').matchAll(/<PackageVersion [^>]*Version="([^"]+)"/g)].map((match) => match[1]),
+    ...Object.values(JSON.parse(read('tests/e2e/package.json')).devDependencies as Record<string, string>),
+    read('.githooks/pre-commit').match(/gitleaks:v([\d.]+)@/)![1],
+    read('README.md').match(/semgrep\/semgrep:([\d.]+)@/)![1],
+  ];
+  expect(versions.length).toBeGreaterThan(10);
+  expect(versions.filter((version) => !stack.includes(version))).toEqual([]);
+});
