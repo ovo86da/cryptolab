@@ -1,16 +1,18 @@
 @page "/security"
-@* Passkeys y sesiones están en el servidor de identidad. El enlace es un GET de esta web
-   que redirige: data-enhance evita que el circuito trate el 302 como una página (T18c).
-   El cambio de estado sigue en los formularios de allá, con antiforgery (RS-53). *@
+@* Contraseña, códigos, passkeys y sesiones están en el servidor de identidad. El enlace
+   es un GET de esta web que redirige: data-enhance evita que el circuito trate el 302 como
+   una página (T18c). El cambio de estado sigue en los formularios de allá, con antiforgery (RS-53). *@
 @attribute [Authorize]
 
 <PageTitle>Seguridad</PageTitle>
 
 <h1>Seguridad</h1>
 <div class="panel panel-narrow">
-    <p>Las passkeys y las sesiones se administran en el servidor de identidad.</p>
+    <p>La contraseña, los códigos de recuperación, las passkeys y las sesiones se administran en el servidor de identidad.</p>
     <div class="form-actions">
         <a class="btn btn-primary btn-lg" href="/security/passkeys" data-enhance="false"><Icon Name="key" />Passkeys</a>
-        <a class="btn btn-outline-primary btn-lg" href="/security/sessions" data-enhance="false"><Icon Name="lock" />Sesiones</a>
+        <a class="btn btn-outline-primary btn-lg" href="/security/password" data-enhance="false"><Icon Name="lock" />Contraseña</a>
+        <a class="btn btn-outline-primary btn-lg" href="/security/recovery-codes" data-enhance="false"><Icon Name="movements" />Códigos de recuperación</a>
+        <a class="btn btn-outline-primary btn-lg" href="/security/sessions" data-enhance="false"><Icon Name="user" />Sesiones</a>
     </div>
 </div>

@@ -61,7 +61,7 @@ dotnet build                                              # compila la solución
 dotnet test                                               # pruebas unitarias y de integración
 (cd tests/e2e && npx playwright test)                     # pruebas E2E
 dotnet run --project tools/CryptoLab.Tool -- keys init    # crea las claves fuera del repositorio
-dotnet run --project tools/CryptoLab.Tool -- up           # Mailpit y los componentes
+dotnet run --project tools/CryptoLab.Tool -- up           # los componentes
 dotnet run --project tools/CryptoLab.Tool -- reset        # vuelve al estado inicial
 ```
 

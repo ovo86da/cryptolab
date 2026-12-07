@@ -8,7 +8,7 @@ const string Usage = """
 
     Comandos:
       keys init   Crea master.key, pepper.key y web-client.secret. No sobrescribe.
-      up          Levanta Mailpit y los componentes. Ctrl+C detiene todo.
+      up          Levanta los componentes. Ctrl+C detiene todo.
       reset       Borra las bases de data/ (estado inicial). No toca las claves.
 
     La carpeta de claves es, por orden: --keys-path, la variable CryptoLab__KeysPath

@@ -1,6 +1,7 @@
 # Threat model de CryptoLab
 
-- **Versión:** 0.5 · 5 de diciembre de 2026 (tarea S03)
+- **Versión:** 0.6 · 7 de diciembre de 2026. Se retira el buzón (A7, L7): ningún componente envía correo y `up` no usa Docker. T-79, T-81 y T-94 quedan fuera de alcance.
+- **Versión 0.5** · 5 de diciembre de 2026 (tarea S03)
 - **Estado:** aprobado por el instructor el 5 de diciembre de 2026, al cerrar S03. El subagente `threat-model-reviewer` revisó el primer borrador de la 0.5 (21 hallazgos: 1 alto, 11 medios y 9 bajos) y sus hallazgos están incorporados. Las decisiones del instructor están aplicadas en los [requisitos 1.4](requirements.md) y las [historias de usuario 1.2](user-stories.md); las correcciones son la tarea S04. La versión 0.4 se aprobó el 30 de noviembre de 2026, y sus decisiones están en los [requisitos 1.2](requirements.md) y las [historias de usuario 1.1](user-stories.md). 
 - **Método:** STRIDE por límite de confianza y por almacén, según la skill `threat-model` (`.claude/skills/threat-model/SKILL.md`).
 - **Fuentes:** [requisitos 1.4](requirements.md), [historias de usuario 1.2](user-stories.md) (al escribir la 0.5, 1.3 y 1.1), [ADR 0001](adr/0001-web-and-api-architecture.md), [ADR 0002](adr/0002-logout-propagation.md) (aceptado el 2026-11-30), [POC 0001](poc/0001-passkeys-openiddict.md), [registro del cliente OIDC](oidc-client-registration.md) §6, [bitácora](decision-log.md), [plan maestro](../CRYPTOLAB-MASTER-PLAN.md) §6, §9 y §12 y, desde la 0.5, la [revisión de seguridad 1.2](security-review.md) y el código de `main` después de S02 (`c8c1e34`).
@@ -74,7 +75,7 @@ Coincide con el ADR 0001 y el ADR 0002. Además de lo que nombra la skill, hay a
 | A4 ⚠ | `SessionStore` de la web | Un ticket por sesión con el usuario, el identificador de sesión y los tokens (access, refresh e ID). Vive en memoria (RS-19, desde la versión 1.2): `MemoryTicketStore`. | RS-19, ADR 0002 |
 | A5 ⚠ | Anillos de claves de Data Protection | Las claves que protegen la cookie del servidor de identidad, la de la web, los tokens antiforgery y la marca de `prompt=login` de la POC; según la documentación de ASP.NET Core, también los enlaces de confirmación y restablecimiento de Identity (**por verificar** para .NET 10). Efímero, en memoria (RS-57). | POC 0001 (comprobación 2), RS-57 |
 | A6 ⚠ | Claves de firma y cifrado de OpenIddict | Firman los ID tokens y los access tokens. Efímeras en el laboratorio, como en la POC (RS-58). Los access tokens van sin cifrar. | POC 0001 (entorno), RS-58 |
-| A7 | Mailpit | Todos los correos: confirmación, restablecimiento, avisos y el enlace del comando del instructor. | RNF-12, RF-19 |
+| A7 | Retirado (2026-12-07) | Ningún componente envía correo. La recuperación es con códigos y TOTP. No hay buzón. | RNF-12 |
 | A8 | Logs técnicos | Lo que escribe cada componente. | RS-39, RS-40 |
 | A9 ⚠ | Secreto del cliente OIDC de la web | El secreto con el que la web se presenta en el endpoint de token. Fuera de Git (RS-58), en `web-client.secret`, en la misma carpeta que los `.key`. | ADR 0001 (cliente confidencial), RS-58 |
 
@@ -86,7 +87,7 @@ Coincide con el ADR 0001 y el ADR 0002. Además de lo que nombra la skill, hay a
 
 ## 2. Diagrama de flujo de datos
 
-Todo corre en la misma Mac. Las zonas son procesos y contenedores distintos, no máquinas. Por eso los archivos `.key` y las bases comparten disco (RS-35) y los tres componentes comparten el sitio `localhost` (RS-43).
+Todo corre en la misma Mac. Las zonas son procesos distintos, no máquinas. Por eso los archivos `.key` y las bases comparten disco (RS-35) y los tres componentes comparten el sitio `localhost` (RS-43).
 
 ```mermaid
 flowchart LR
@@ -120,10 +121,6 @@ flowchart LR
     ADB[("A2 · SQLite API")]
   end
 
-  subgraph Z5["Z5 · Mailpit (Docker)"]
-    MP["Mailpit<br/>SMTP e interfaz web"]
-  end
-
   subgraph Z6["Z6 · Operador"]
     OP["Instructor"]
     TOOL["Herramienta local<br/>generación y rotación de claves,<br/>RF-19, RF-02"]
@@ -143,9 +140,6 @@ flowchart LR
   WEB -->|"L6"| DPW
   WEB -->|"L6"| CS
   API -->|"L6"| ADB
-  IDP -->|"L7 · SMTP"| MP
-  TOOL -->|"L7 · SMTP"| MP
-  BR -->|"L7 · interfaz de Mailpit"| MP
   OP -->|"L8 · terminal"| TOOL
   TOOL -->|"L8"| IDB
   TOOL -->|"L8 · crea y rota"| KEY
@@ -153,7 +147,6 @@ flowchart LR
   ATK -.->|"la víctima abre la página"| BR
   ATK -.->|"L12 · relay: pide el challenge<br/>y reenvía la respuesta"| IDP
   CLI -.->|"L10 · directo, sin pasar por la web"| API
-  CLI -.->|"L10 · si un puerto no está en 127.0.0.1"| MP
 ```
 
 ## 3. Límites de confianza
@@ -166,10 +159,10 @@ flowchart LR
 | L4 | Web → API | Access token JWT de vida corta, `Idempotency-Key` (RF-28), datos de la transferencia, prueba de reautenticación ligada a la operación (RS-18). | HTTPS; `Authorization: Bearer`; la API valida `iss`, `aud`, `exp`, firma y scopes (RS-20). |
 | L5 | API → servidor de identidad | Documento de discovery y claves públicas de firma (JWKS). | HTTPS. La API no consulta al servidor de identidad por cada token (RS-45). |
 | L6 | Componentes → sus almacenes en disco | Lectura y escritura de A1, A2, A4 a A6 y A9; lectura de A3. | Sistema de archivos local; permisos `600` en A3 (RS-35). |
-| L7 | Servidor de identidad y herramienta → Mailpit; navegador → interfaz de Mailpit | Correos con enlaces de confirmación, restablecimiento y del comando del instructor; avisos. | SMTP local sin cifrar; interfaz HTTP de Mailpit sin autenticación. Mailpit corre en Docker (RNF-10). |
+| L7 | Retirado el 2026-12-07 | Ningún componente envía correo. No hay buzón ni SMTP. La recuperación es con códigos y TOTP. | — |
 | L8 | Operador → herramienta local → almacenes | Comandos de generación y rotación de claves (crean y reescriben A3), RF-19 y RF-02 (escriben en A1 y A2). | Terminal de la Mac. |
 | L9 | Navegador ↔ autenticador | Challenge, RP ID, verificación del usuario y firma. | API WebAuthn del navegador y del sistema operativo. |
-| L10 | Cliente HTTP cualquiera → API y Mailpit | Peticiones que no pasan por la web: un proceso local, una prueba de integración o, si un puerto está publicado fuera de loopback, un equipo del aula. | Lo que exija cada servicio: la API exige un access token (RS-20); la interfaz de Mailpit no exige nada. |
+| L10 | Cliente HTTP cualquiera → API | Peticiones que no pasan por la web: un proceso local, una prueba de integración o, si un puerto está publicado fuera de loopback, un equipo del aula. | La API exige un access token (RS-20). |
 | L12 | Página de ataque → servidor de identidad | El relay pide las opciones de passkey (challenge y cookie de estado) y envía la respuesta que firmó la víctima con la cookie de estado y el token antiforgery. No pone header `Origin` (`PasskeyRelay.cs`): el `clientDataJSON.origin` es el de la página de ataque. Es T-21 hecho herramienta, sin la variante del header coincidente, que solo prueba la integración de US-02 ❌5. | HTTPS. El servidor de identidad rechaza el origin por RS-12. El destino del relay solo puede ser `https://localhost:7101` (S02). |
 
 **Límite que no existe por ahora.** Con el ADR 0002 no hay flujo servidor de identidad → web. Back-Channel Logout lo agregaría como L11 (sección 4.11). Por eso el límite nuevo de la 0.5 es L12.
@@ -242,7 +235,7 @@ Nombres de las categorías: **Suplantación** (autenticación), **Manipulación*
 | T-98 | L2 | Suplantación | **Adivinar la contraseña desde la sesión robada.** El atacante tiene la sesión de `ana` pero no su contraseña. Antes de S01 probaba contraseñas en el campo "contraseña actual" de la página de cambiarla o de la de borrar la cuenta, que no las contaban para el bloqueo; cuando acertaba, la cambiaba o borraba la cuenta (rev. H-03). Desde S01 la página compara la contraseña solo si hay una reautenticación vigente, que el atacante no puede hacer sin credenciales: el único camino que queda es con la reautenticación de la víctima (T-100), y ahí cada fallo cuenta. | RS-04 (cuentan los fallos de contraseña) y RS-14. Desde S01, `ChangePassword.razor` exige la reautenticación antes de comparar, y `CryptoLabSignInManager.CheckCurrentPasswordAsync` cuenta cada fallo con `AccessFailedAsync`; la página de borrar la cuenta se quitó | `ChangePassword_WithoutReauthentication_IsRejected` (sin reautenticación no se compara) y `ChangePassword_WrongCurrentPassword_CountsTowardLockout` (con reautenticación, cada fallo cuenta), de S01. US-08 ❌4 (desde la 1.2) | Imprescindible | Cubierta |
 | T-99 | L2 | Elevación de privilegios, Manipulación | **Páginas de la plantilla que nadie pidió.** El generador `blazor -au Individual` publica páginas que ningún requisito pide ni ninguna tarea revisó: borrar la cuenta solo con la contraseña, cambiar el correo, `SetPassword`, inicios externos, reenviar la confirmación y "Olvidé mi contraseña" sin segundo factor. Cada una es un camino que salta un control que el resto de la app respeta; de dos de ellas salieron T-95 y T-98 (rev. H-06, rev. H-08). | RS-63 (desde la 1.4). S01 quitó las páginas y los endpoints que ningún requisito pide, como antes `Disable2fa` y `ResetAuthenticator` (bitácora, 2026-12-05). S04 quita `/auth` | `RemovedTemplatePage_Returns404`, `RemovedTemplateEndpoint_DoesNotRun`, `AccountPages_DoNotLinkToRemovedPages` (S01). US-21 ❌8 (desde la 1.2) | Imprescindible | Cubierta |
 | T-100 | L2 | Elevación de privilegios, Denegación de servicio, Repudio | **Usar la reautenticación que hizo la víctima.** La reautenticación de T09 se guarda con el usuario y la hora, nada más: no está ligada a la acción para la que se pidió ni a la sesión que la hizo. El atacante tiene una sesión de `ana` (robada antes, o la copia que guardó el proxy) y la vigila: la página de passkeys muestra si hay una reautenticación vigente. Cuando `ana` se reautentica para agregar una passkey, en los 2 minutos siguientes el atacante la gasta antes que ella: regenera los códigos (no pide la contraseña), agrega **su** passkey, elimina una de `ana` o, con la contraseña capturada, la cambia. Cada una cierra las demás sesiones, también la de `ana`. Las páginas de passkeys, de cambiar la contraseña y de regenerar los códigos muestran si hay una reautenticación vigente (`canAdd`, `canChange`, `canGenerate`). **Variantes:** sin la contraseña, el atacante prueba contraseñas en la página de cambiarla mientras la reautenticación siga vigente, porque un fallo no la consume (`ChangePassword.razor`): no acierta antes del bloqueo de RS-04, pero bloquea a `ana` (Denegación de servicio). Y la auditoría anota la reautenticación con la acción que dice el `ReturnUrl` (`SecurityAudit.ReauthenticationAction`), no con la que la usó: dirá "agregar passkey" aunque se gastara en los códigos (Repudio, RS-38). RS-14 se cumple al pie de la letra (un solo uso, 2 minutos), pero el inicio de sesión robado vuelve a alcanzar. Las transferencias no tienen este problema: su *step-up* está ligado al desafío (T18b, T-102). | RS-14 desde la 1.4: la reautenticación queda ligada a la sesión y a la acción, y la auditoría anota la acción con la que se consumió. La copia exacta de la cookie es la misma sesión: limitación RS-64 | US-05 ❌10 y ❌11 (S04; las reproducciones pasan a ser pruebas del proyecto). Reproducido el 2026-12-05 con dos pruebas temporales que no se versionan, `R6_GrantForPasskey_UsedFromAnotherSessionForRecoveryCodes` y `R7_GrantForPasskey_UsedInTheSameSessionForRecoveryCodes` (diff en `security/reports/repro/S03-R6-R7-reauthentication-grant.diff.txt`, fuera de Git): una reautenticación pedida para passkeys regenera los códigos desde otra sesión de `ana` y desde la misma (10 códigos nuevos en las dos). Agregar o eliminar una passkey y las variantes, leyendo el código: usan la misma consulta | Imprescindible | Hueco hasta S04: el control está decidido (RS-14 1.4) y falta en el código. Lo de la copia de la cookie queda como limitación documentada (RS-64) |
-| T-101 | L2 | Manipulación, Divulgación | **Registro de la plantilla.** Según `RegisterConfirmation.razor` (leído en el código, como en rev. H-05; no se ejecutó), `RegisterConfirmation?email=X` responde 404 si el correo no tiene cuenta y, si la tiene, muestra en la pantalla un enlace de confirmación válido, porque el emisor de correos de la plantilla (`IdentityNoOpEmailSender`) no envía nada. El enlace sale para cualquier cuenta que exista, no solo para las que registró el atacante. El atacante registra el correo de otra persona y lo confirma él mismo, sin acceso al buzón, o confirma cualquier cuenta sin confirmar; y con la diferencia entre las dos respuestas sabe qué correos tienen cuenta (T-38). El alta acepta cualquier dominio, y RF-03 pide `.test` (rev. H-05). | RF-03 (el enlace llega por Mailpit; dominio `.test`), RS-32. Los dos son Si da el tiempo (T21), pero la página está publicada y la web la enlaza desde T18c | US-09 ❌6 (desde la 1.2; se implementa en T21) | Si da el tiempo | Hueco: pendiente de T21, por decisión del instructor del 2026-12-05 (rev. H-05). Ver la sección 5 |
+| T-101 | L2 | Manipulación, Divulgación | **Registro de la plantilla.** Según `RegisterConfirmation.razor` (leído en el código, como en rev. H-05; no se ejecutó), `RegisterConfirmation?email=X` responde 404 si el correo no tiene cuenta y, si la tiene, muestra en la pantalla un enlace de confirmación válido, porque el emisor de correos de la plantilla (`IdentityNoOpEmailSender`) no envía nada. El enlace sale para cualquier cuenta que exista, no solo para las que registró el atacante. El atacante registra el correo de otra persona y lo confirma él mismo, sin acceso al buzón, o confirma cualquier cuenta sin confirmar; y con la diferencia entre las dos respuestas sabe qué correos tienen cuenta (T-38). El alta acepta cualquier dominio, y RF-03 pide `.test` (rev. H-05). | RF-03 (ningún componente envía correo, 2026-12-07; dominio `.test`), RS-32. Los dos son Si da el tiempo (T21), pero la página está publicada y la web la enlaza desde T18c | US-09 ❌6 (desde la 1.2; se implementa en T21) | Si da el tiempo | Hueco: pendiente de T21, por decisión del instructor del 2026-12-05 (rev. H-05). Ver la sección 5 |
 | T-104 | L2 | Elevación de privilegios, Denegación de servicio | **Quedarse con la sesión robada y echar a la víctima.** Con una sesión de `ana` (la copia de su cookie o una sesión robada antes), el atacante pulsa "Cerrar las demás". El sello de seguridad cambia, la sesión del atacante se renueva con `RefreshSignInAsync` y la de `ana`, con el sello viejo, cae en su siguiente petición; también se revocan los refresh tokens (RS-22). La sesión robada queda como la única, y `ana` tiene que volver a entrar. No pide reautenticación: RS-14 no incluye "cerrar las demás". | RF-22 (Si da el tiempo; la página existe desde T10). RS-14 no lo cubre | — (`CloseOtherSessions_KeepsTheCurrentAndRejectsTheOther` prueba la función, no el abuso) | Si da el tiempo (RF-22) | Riesgo aceptado por el instructor el 2026-12-05 (H-22): "cerrar las demás" es una acción defensiva; pedir reautenticación frenaría a la víctima justo cuando tiene que echar a un intruso, y el atacante no gana más que la sesión que ya tenía |
 | T-105 | L2 | Divulgación | **Opciones de passkey por nombre de usuario.** `POST /Account/PasskeyRequestOptions?username=X` no exige sesión (sí el token antiforgery, que se obtiene de la página de inicio) y llama a `MakePasskeyRequestOptionsAsync` con el usuario que encuentra. Si la respuesta incluye `allowCredentials` con los ids de las passkeys del usuario, revela qué cuentas existen y los ids completos de sus credenciales (RS-39 los trunca en el log). Qué devuelve Identity en .NET 10 para un usuario existente y para uno que no existe: **por verificar**. | RS-60 (enumeración en el inicio de sesión, Solo documentado) | — | Solo documentado | Fuera de alcance (RS-60), decisión del instructor del 2026-12-05. El contenido de la respuesta sigue por verificar |
 
@@ -335,17 +328,18 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 - **A9, Manipulación, Repudio y Denegación de servicio:** no aplican: cambiar el secreto solo impide que la web canjee códigos (falla cerrada). **Divulgación y Elevación:** dentro de T-78.
 - **L8, Suplantación:** no aplica. Quien tiene una terminal en la Mac ya tiene las bases y los archivos `.key` (TM-S2). **Repudio:** cubierto; el comando del instructor queda en la auditoría (RF-19, US-11 punto 1). **Denegación de servicio:** T-92; RF-02 borra los datos a propósito y solo lo ejecuta el operador.
 
-### 4.9 A7 y L7 · Mailpit
+### 4.9 A7 y L7 · Buzón retirado
+
+El 2026-12-07 se quitó el buzón: ningún componente envía correo, la recuperación es con códigos y TOTP, y `up` no llama a Docker. T-79, T-80, T-81 y T-94 dejan de tener un almacén.
 
 | Id | Límite o almacén | STRIDE | Amenaza concreta en CryptoLab | Control (RS o RF) | Prueba | Prioridad del control | Estado |
 |---|---|---|---|---|---|---|---|
-| T-79 | A7, L10 | Divulgación, Elevación de privilegios | Un compañero en la red del aula abre la interfaz de Mailpit y usa el enlace del comando del instructor (RF-19), que no pide un segundo factor, para tomar la cuenta de `carla`. También lee los enlaces de restablecimiento (estos sí piden un segundo factor, RS-31). Si Docker publica en todas las interfaces cuando no se indica la IP ya no importa: la herramienta indica `127.0.0.1` en cada puerto (T02). | RNF-10 (puertos solo en `127.0.0.1`) | `RunArguments_PublishedPorts_OnlyOnLoopback` (T02): comprueba los argumentos de `docker run`, no que el puerto se niegue desde otra máquina. El script sigue sin negarse a arrancar (decisión del instructor) | Imprescindible | Cubierta (era Control sin prueba; rev. H-12) |
-| T-94 | A7, L10 | Manipulación | Desde la misma interfaz sin autenticación, alguien borra o marca como leídos los correos (por ejemplo, el aviso de un código de recuperación usado), o lee los de otra persona del curso. | RNF-10 (puertos solo en `127.0.0.1`) | `RunArguments_PublishedPorts_OnlyOnLoopback` (T02), la misma de T-79 | Imprescindible | Cubierta (era Control sin prueba; rev. H-12) |
-| T-80 | A7 | Divulgación | Los enlaces y tokens de los correos terminan en los logs de la app. | RS-39 | US-23 ❌4 | Imprescindible | Cubierta. La app todavía no envía correos (T21) |
-| T-81 | L7 | Divulgación | Un correo de la app sale a internet. | RNF-12 | US-21 ❌5 | Imprescindible | Cubierta |
+| T-79 | A7, L10 | Divulgación, Elevación de privilegios | Un compañero en la red del aula abría la interfaz del buzón y usaba el enlace del comando del instructor (RF-19) para tomar la cuenta de `carla`. | RNF-12 (no hay envío) | El componente y sus pruebas se eliminaron en el paso 11 | Imprescindible | Fuera de alcance |
+| T-94 | A7, L10 | Manipulación | Desde esa interfaz, alguien borraba o leía los mensajes de otra persona del curso. | RNF-12 | Igual que T-79 | Imprescindible | Fuera de alcance |
+| T-80 | A7 | Divulgación | Los enlaces y tokens de los correos terminan en los logs de la app. | RS-39 | US-23 ❌4. No hay correos que registrar | Imprescindible | Cubierta |
+| T-81 | L7 | Divulgación | Un correo de la app sale a internet. | RNF-12 | US-21 ❌5 ya no aplica: no hay envío | Imprescindible | Fuera de alcance |
 
-- **Suplantación:** no aplica. Cualquier proceso local puede dejar un correo en Mailpit, pero eso no da acceso a nada de la app.
-- **Repudio y Denegación de servicio:** no aplican. Mailpit es un buzón de laboratorio.
+- **Suplantación, repudio y denegación de servicio:** no aplican. No hay buzón.
 
 ### 4.10 A8 · Logs, L8 · Operador y L9 · Autenticador
 
@@ -556,7 +550,7 @@ Cómo quedó cada hallazgo de [`security-review.md`](security-review.md) en este
 | P-06 | `user-stories.md`, US-07 | Caso ❌ nuevo, **Regenerar sin reautenticación:** "Dado un atacante con la cookie de `ana`, cuando intenta regenerar los códigos sin reautenticarse, entonces se rechaza y los códigos no cambian". Ya lo prueba `GenerateRecoveryCodes_WithoutReauthentication_IsRejected`. | H-20 | T-96 |
 | P-07 | `user-stories.md`, US-08 | Caso ❌ nuevo, **Adivinar la contraseña actual:** "Dado un atacante con la cookie de `ana` y una reautenticación vigente, que no sabe la contraseña, cuando prueba contraseñas en el campo de la contraseña actual, entonces cada fallo cuenta para el bloqueo (RS-04)". Ya lo prueba `ChangePassword_WrongCurrentPassword_CountsTowardLockout`. | H-20 | T-98 |
 | P-08 | `user-stories.md`, US-19 | Caso ❌ nuevo, **Reautenticación de otra transferencia:** "Dado un desafío de *step-up* pendiente para una transferencia del atacante, cuando `ana` se reautentica para otra transferencia suya, entonces esa reautenticación no desbloquea el desafío del atacante". Ya lo prueba `CreateTransfer_WithReauthenticationOfAnotherOperation_DoesNotUnlockTheEarlierChallenge`. | H-20 | T-102 |
-| P-09 | `user-stories.md`, US-09 | Caso ❌ nuevo, para T21, **Confirmar una cuenta ajena:** "Dado que alguien registró el correo de `ana`, cuando abre la página que sigue al alta, entonces no ve ningún enlace de confirmación: el enlace solo llega por Mailpit". | H-20 | T-101 |
+| P-09 | `user-stories.md`, US-09 | Caso ❌ nuevo, para T21, **Confirmar una cuenta ajena:** "Dado que alguien registró el correo de `ana`, cuando abre la página que sigue al alta, entonces no ve ningún enlace de confirmación. Ningún componente envía correo". | H-20 | T-101 |
 | P-10 | `user-stories.md`, US-01 ❌10 | Precisar que vale también para `/login` de la web y para un `ReturnUrl` con caracteres de control (`/%09/sitio`). Ya lo prueba `Login_ReturnUrlWithControlCharacter_StaysOnThisHost`. | H-20 | T-29 |
 | P-11 | `requirements.md`, RF-14 y RF-17 (o la tarea T23) | Anotar que las páginas existen desde S01 con la reautenticación de RS-14 y el conteo de RS-04, y que T23 conserva lo que falta. Decidir si RS-01 (política de contraseñas) se adelanta a una tarea de corrección, porque la página de cambiarla está publicada. | H-21 | T-96, T-97, T-98 |
 | P-12 | `user-stories.md`, US-18 ❌11, o una historia del servidor de identidad | Caso ❌ (o ampliar ❌11): "Dado una página en otro puerto de `localhost`, cuando envía al servidor de identidad un POST que cambia estado (cambiar la contraseña, regenerar los códigos, cerrar las demás, cerrar sesión) sin el token antiforgery, entonces se rechaza". La prueba hay que escribirla. | H-20 | T-32 |
@@ -576,11 +570,11 @@ Cómo quedó cada hallazgo de [`security-review.md`](security-review.md) en este
 - **0.4 · 30 de noviembre de 2026:** el instructor simplifica y aprueba. H-07: anillo efímero. RS-58: access tokens sin cifrar. H-16: sin POC 0002; se aplica el plan B en RS-22. Windows sin comprobación de permisos. Sin CSP completa. RNF-10 sin comprobación en el script. No se agregan H-05i, H-05p, H-05s ni la prueba de reiniciar la web. H-05b y H-05d pasan a Si da el tiempo. H-17 con una sola prueba E2E. Estado nuevo "Control sin prueba". Requisitos 1.2 e historias 1.1 aplicados.
 - **0.3 · 30 de noviembre de 2026:** decisiones del instructor sobre la sección 6. H-04 se fuerza también en Development. H-06 aprobado con claves efímeras y el cifrado del access token por verificar. H-07 compara la ruta fija con un anillo efímero; decide el instructor. Se define el comportamiento en Windows para H-07, H-05o y H-05q. H-16 pasa a una mini-POC (0002), junto con H-05c, con un plan B acordado. H-17 agrega la comparación del `sub` en la web.
 - **0.2 · 30 de noviembre de 2026:** incorpora la revisión del subagente `threat-model-reviewer` (26 hallazgos: 1 alta, 14 medias, 11 bajas). Cambios:
-  - Amenazas nuevas: T-89 (reautenticación con otra cuenta, H-17), T-90 (`auth_time` y `amr`), T-91 (ID token inválido en la web), T-92 (la herramienta sobrescribe un `.key`), T-93 (tabla de tokens de OpenIddict) y T-94 (manipulación en Mailpit).
-  - Límite nuevo: L10, cliente directo a la API y a Mailpit. El límite hipotético de Back-Channel Logout pasa a L11.
+  - Amenazas nuevas: T-89 (reautenticación con otra cuenta, H-17), T-90 (`auth_time` y `amr`), T-91 (ID token inválido en la web), T-92 (la herramienta sobrescribe un `.key`), T-93 (tabla de tokens de OpenIddict) y T-94 (manipulación del buzón, retirado el 2026-12-07).
+  - Límite nuevo: L10, cliente directo a la API. El buzón que también citaba L10 se retiró el 2026-12-07. El límite hipotético de Back-Channel Logout pasa a L11.
   - Estados corregidos: T-02, T-21, T-56 y T-73 pasan a Hueco de prueba; T-50 pasa a Hueco (H-16); T-72 y H-15 pasan a H-05r.
   - Pruebas: regla única para contar un criterio como prueba; T-24 cita la prueba de integración de RS-10; T-34 corrige la razón.
   - Afirmaciones sobre el framework sin fuente marcadas como por verificar.
   - Líneas de STRIDE que faltaban en A3 a A9, A8, L5, L8 y L9.
-  - H-09 se justifica por los componentes, no solo por Mailpit. H-08 pasa de supuesto a decisión.
+  - H-09 se justifica por los componentes, no solo por el buzón. H-08 pasa de supuesto a decisión.
 - **0.1 · 30 de noviembre de 2026:** primer borrador.

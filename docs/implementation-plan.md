@@ -27,7 +27,7 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 | Margen de renovación de la web | 60 segundos | 15 segundos | 7 |
 | Refresh token | 8 horas, rotativo | Igual | 7 |
 | Sesión de la web y del servidor de identidad | 15 minutos de inactividad, 8 horas absolutas | Igual | 7, RS-19 |
-| Puertos | Identidad 7101, web 7102, API 7103, página de ataque 7199 (y `127.0.0.1:7198`), Mailpit 1025 y 8025 | Igual | 8 |
+| Puertos | Identidad 7101, web 7102, API 7103, página de ataque 7199 (y `127.0.0.1:7198`) | Igual | 8 |
 | Consulta del titular | 10 por minuto por usuario, ventana fija | Igual | 15 |
 | Ventana del TOTP | Pasos −1, 0 y +1, cada uno una sola vez y nunca uno anterior al último aceptado | Igual | 14, RS-06 |
 
@@ -70,9 +70,9 @@ Las respuestas a las preguntas abiertas están en [`requirements.md`](requiremen
 - **Leer:** RS-35, RS-58, RNF-10, RNF-12, RF-02; US-21 ❌5; US-22 ❌12, ❌13; `oidc-client-registration.md` §1 (puertos) y §3 (secreto del cliente).
 - **Qué hace:** `tools/CryptoLab.Tool`, en C#, para que el mismo comando funcione en macOS, Windows y Linux (RNF-10):
   - `keys init`: crea en `<KeysPath>` (por defecto `~/.cryptolab/keys`) `master.key`, `pepper.key` y `web-client.secret`. Se niega a sobrescribir un archivo existente. Usa `600` en macOS y Linux (`File.SetUnixFileMode`).
-  - `up`: levanta Mailpit (`axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e`) publicando solo en `127.0.0.1`, y los tres proyectos y la página de ataque en sus puertos.
+  - `up`: levanta los tres proyectos y la página de ataque en sus puertos. No usa Docker: ningún componente envía correo (2026-12-07).
   - `reset`: borra las bases de `data/`. Al arrancar en Development, cada componente crea el esquema con `EnsureCreated` (como la POC, sin `dotnet-ef`) y carga el *seed*. No toca los `.key`.
-- **Casos ❌:** US-21 ❌5; US-22 ❌12, ❌13 (`git check-ignore`, en una prueba xUnit que corre en local).
+- **Casos ❌:** US-22 ❌12, ❌13 (`git check-ignore`, en una prueba xUnit que corre en local). US-21 ❌5 ya no aplica: ningún componente envía correo (2026-12-07).
 - **Hecho cuando:** después de `keys init`, `up` y `reset`, la app vuelve al estado inicial de RF-01 y RF-24.
 
 ### T03 · Base común: configuración, claves, errores y cabeceras
@@ -360,7 +360,7 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
 
 | Tarea | Requisitos | Casos ❌ |
 |---|---|---|
-| **T21 · Registro y alta.** Registro abierto, confirmación por Mailpit, activación del TOTP, cuentas iniciales y oferta de passkey. | RF-03, RF-04, RF-05, RS-01, RS-32 | US-09 ❌3, ❌4, ❌5; US-21 ❌5, la parte del correo: es la primera tarea que envía un correo real, y comprueba que queda en Mailpit (T02 solo probó la configuración de Mailpit). |
+| **T21 · Registro y alta.** Registro abierto, activación del TOTP, cuentas iniciales y oferta de passkey. Ningún componente envía correo (2026-12-07). | RF-03, RF-04, RF-05, RS-01, RS-32 | US-09 ❌3, ❌4, ❌5. US-21 ❌5 ya no aplica: no hay envío de correo. |
 | **T22 · Códigos de recuperación y contraseña olvidada.** Inicio de sesión con código (con el enlace corregido de RF-09), aviso y regeneración; restablecimiento con segundo factor. Los fallos de ese segundo factor pasan por `AccessFailedAsync`: cuentan para el bloqueo (RS-04). | RF-09, RF-13, RF-14, RF-18, RS-17, RS-31 | US-07 ❌5, ❌6, ❌7; US-10 ❌3, ❌4, ❌5, ❌6 |
 | **T23 · Reconfigurar el TOTP y cambiar la contraseña.** Reconfigurar el TOTP debe llamar a `SessionRevocation.RevokeOtherSessionsAsync` (RS-22). | RF-15, RF-17, RS-01 | US-06 ❌3, ❌4, ❌6; US-08 ❌2, ❌3 |
 | **T24 · Comando del instructor y rotación de claves.** `user recover` y `keys rotate` en la herramienta. El comando del instructor debe llamar a `SessionRevocation.RevokeAllSessionsAsync`, que no renueva la cookie. | RF-19, RS-36, RS-37 | US-11 ❌2, ❌3; US-22 ❌7, ❌8, ❌9 |
@@ -371,7 +371,7 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
 
 - AGENTS.md, rules, hooks y MCP: paso 6 del recorrido y §13 del plan maestro.
 - Devcontainer y README de instalación nativa: plan maestro §13, punto 10.
-- La guía del instructor, que debe advertir que reiniciar el servidor de identidad cierra las sesiones e invalida los enlaces pendientes en Mailpit (RS-57, RS-58).
+- La guía del instructor, que debe advertir que reiniciar el servidor de identidad cierra las sesiones (RS-57, RS-58).
 
 ## Cobertura
 

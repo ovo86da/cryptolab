@@ -1,5 +1,6 @@
-// Herramienta local (T02): "up" levanta Mailpit en Docker y los cuatro componentes en sus
-// puertos fijos, con un solo comando que funciona en macOS, Windows y Linux (RNF-10).
+// Herramienta local (T02): "up" levanta los cuatro componentes en sus puertos fijos,
+// con un solo comando que funciona en macOS, Windows y Linux (RNF-10). No llama a
+// Docker: ningún componente envía correo (decisión del 2026-12-07).
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -28,23 +29,11 @@ public static class UpCommand
 
         Directory.CreateDirectory(layout.DataPath);
 
-        // Un contenedor anterior con el mismo nombre impediría arrancar; se descarta junto
-        // con sus correos, que son solo de la demostración.
-        await RunToCompletionAsync("docker", Mailpit.RemoveArguments(), layout.Root, quiet: true);
-        if (await RunToCompletionAsync("docker", Mailpit.RunArguments(), layout.Root) != 0)
-        {
-            Console.Error.WriteLine("No se pudo arrancar Mailpit. ¿Está Docker en ejecución?");
-            return 1;
-        }
-
-        Console.WriteLine($"Mailpit: SMTP 127.0.0.1:{Mailpit.SmtpPort}, interfaz http://127.0.0.1:{Mailpit.HttpPort}");
-
         // Se compila una vez antes de arrancar: cuatro "dotnet run" que compilan en paralelo
         // se pisan en las carpetas obj/ de CryptoLab.Common.
         if (await RunToCompletionAsync("dotnet", ["build", layout.SolutionPath], layout.Root) != 0)
         {
             Console.Error.WriteLine("La compilación falló; no se arrancó ningún componente.");
-            await StopMailpitAsync(layout);
             return 1;
         }
 
@@ -58,9 +47,8 @@ public static class UpCommand
             stopping.TrySetResult(true);
         };
 
-        // SIGTERM (un "kill" o cerrar la terminal) también detiene todo, para que Mailpit no
-        // quede corriendo con los correos de la demostración. En Windows, .NET lo asocia al
-        // cierre de la consola.
+        // SIGTERM (un "kill" o cerrar la terminal) también detiene los componentes. En
+        // Windows, .NET lo asocia al cierre de la consola.
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
         {
             context.Cancel = true;
@@ -94,7 +82,6 @@ public static class UpCommand
             }
         }
 
-        await StopMailpitAsync(layout);
         return stoppedByOperator ? 0 : 1;
     }
 
@@ -135,9 +122,6 @@ public static class UpCommand
             writer.WriteLine($"[{name}] {line}");
         }
     }
-
-    private static Task StopMailpitAsync(RepositoryLayout layout) =>
-        RunToCompletionAsync("docker", ["stop", Mailpit.ContainerName], layout.Root, quiet: true);
 
     private static async Task<int> RunToCompletionAsync(
         string fileName, IReadOnlyList<string> arguments, string workingDirectory, bool quiet = false)

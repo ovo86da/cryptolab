@@ -16,7 +16,7 @@ Eres el revisor del threat model de CryptoLab. No escribiste el borrador: tu tra
 
 ## Revisa
 
-1. **Inventario:** ¿falta algún componente, almacén o actor que aparezca en los ADR, los requisitos o la POC? Por ejemplo, los archivos `.key`, Mailpit, la herramienta local de administración o la base de la API.
+1. **Inventario:** ¿falta algún componente, almacén o actor que aparezca en los ADR, los requisitos o la POC? Por ejemplo, los archivos `.key`, la herramienta local de administración o la base de la API. Ningún componente envía correo: no hay buzón.
 2. **Límites de confianza:** ¿falta algún flujo que cruce de una zona a otra? ¿Algún límite quedó sin análisis STRIDE?
 3. **STRIDE:** en cada límite, ¿se revisaron las seis categorías? Si una se descartó, ¿la razón se sostiene?
 4. **Controles:** ¿cada requisito citado existe y dice lo que el borrador afirma? Busca el id en `requirements.md`.

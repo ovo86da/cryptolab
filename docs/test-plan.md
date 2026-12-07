@@ -1,6 +1,7 @@
 # Plan de pruebas de CryptoLab
 
-- **Versión:** 1.1 · 5 de diciembre de 2026 (S04: inventario con los casos de las historias 1.2). La 1.0 es del paso 9 del recorrido.
+- **Versión:** 1.2 · 7 de diciembre de 2026. Se retira el buzón: US-21 ❌5 ya no aplica y no hay pruebas que lean correos. Se agregan los E2E de navegación de la cuenta (paso 11).
+- **Versión 1.1** · 5 de diciembre de 2026 (S04: inventario con los casos de las historias 1.2). La 1.0 es del paso 9 del recorrido.
 - **Alcance:** las pruebas que existen al cerrar las tareas Imprescindibles (T01 a T20, con T18b, T18c y T18d). Las tareas Si da el tiempo (T21 a T26) agregan sus pruebas cuando se hagan.
 - **Fuentes:** [historias de usuario 1.2](user-stories.md) (casos ❌), [plan de tareas](implementation-plan.md) (qué tarea cubre cada caso) y las pruebas de `tests/`.
 
@@ -17,7 +18,7 @@ Pruebas unitarias y de integración. Las de integración levantan cada component
 | `Web/` | Web (BFF): sesión, renovación y cierre, antiforgery, callback del step-up, formato de montos, cabeceras contra el *framing*. El servidor de identidad se simula con `FakeAuthority.cs`. |
 | `Hosting/` | Lo común a los tres componentes: validación de la configuración y de las claves al arrancar, página de error genérica, cabeceras, appsettings por componente. |
 | `Logs/` | Secretos en los logs de los tres componentes con los niveles de log que se entregan (RS-41). |
-| `Seed/`, `Tool/` | Datos iniciales solo en Development; herramienta local: `keys init`, Mailpit en `127.0.0.1`, `reset`, `.gitignore` de las claves. |
+| `Seed/`, `Tool/` | Datos iniciales solo en Development; herramienta local: `keys init`, `reset`, `.gitignore` de las claves. `up` no usa Docker. |
 
 ### Playwright (`tests/e2e`, TypeScript)
 
@@ -30,6 +31,7 @@ Pruebas de punta a punta en Chromium, que es el único navegador con el autentic
 | `passkeys.spec.ts` | Lo que decide el navegador: UV en 0 y RP ID imposible en una IP. |
 | `transfers.spec.ts` | Reautenticarse con otra cuenta y el doble clic en "Confirmar". |
 | `identity-forms.spec.ts` | Los formularios del servidor de identidad desde el navegador (antiforgery duplicado, RS-53). |
+| `account-navigation.spec.ts` | "Continuar al banco" tras activar el TOTP, y los enlaces de contraseña y códigos en Seguridad (paso 11). |
 
 ## Cómo se corre
 
@@ -161,7 +163,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-20 ❌7 | `Api/TransfersApiTests.cs` · `CreateTransfer_ParallelRequests_StopAtTheDailyLimit` | Cubierto |
 | US-20 ❌8 | `Api/TransfersApiTests.cs` · `CreateTransfer_ParallelRequests_LetAtMostOneThroughWithoutStepUp` | Cubierto |
 | US-21 ❌4 | `Hosting/CryptoLabStartupTests.cs` · `Ensure_DailyLimitNotAboveThreshold_RefusesAndLogsTheReason`, `Ensure_AnaCheckingBelowDemoTransfer_RefusesAndLogsTheReason` | Cubierto |
-| US-21 ❌5 | `Tool/MailpitTests.cs` · `RunArguments_PublishedPorts_OnlyOnLoopback`, `RunArguments_NoRelayConfigured_MailStaysInMailpit`, que cubren la configuración de Mailpit (T02). La app todavía no envía correos: el envío real se prueba en T21, la primera tarea que envía uno | Si da el tiempo (T21) |
+| US-21 ❌5 | — | No aplica (2026-12-07: ningún componente envía correo) |
 | US-21 ❌6 | `Seed/DevelopmentSeedTests.cs` · `Start_EnvironmentOtherThanDevelopment_DoesNotCreateLabUsers` | Cubierto |
 | US-21 ❌7 | `Hosting/CryptoLabPipelineTests.cs` · `Throw_Development_ReturnsGenericPageWithServerCorrelationId`, `Throw_ApiInDevelopment_ReturnsProblemWithoutTheTrace` | Cubierto |
 | US-21 ❌8 | `Hosting/PublishedRoutesTests.cs` · `Identity_PublishedRoutes_AreExactlyTheExpectedOnes`, `Web_PublishedRoutes_AreExactlyTheExpectedOnes`; `Identity/TemplatePagesTests.cs` · `RemovedTemplatePage_Returns404` (con `/auth`), `AccountPages_DoNotLinkToRemovedPages` (S04) | Cubierto |
@@ -186,15 +188,15 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 |---|---|
 | Cubierto | 92 |
 | Manual | 0 |
-| Si da el tiempo (T21 a T26) | 21 |
+| Si da el tiempo (T21 a T26) | 20 |
 | Sin prueba | 0 |
-| No aplica (ADR 0002) | 1 |
+| No aplica (ADR 0002, y US-21 ❌5 desde el 2026-12-07) | 2 |
 | **Total de casos ❌ en las historias 1.2** | **114** |
 
 - Ningún caso Imprescindible quedó sin prueba. Los cuatro casos *(Si)* dentro de tareas Imprescindibles que ya se hicieron (US-01 ❌11, US-03 ❌10, US-18 ❌9, US-19 ❌11) están cubiertos, igual que US-22 ❌8; US-22 ❌9 no se hizo en T03 y queda para T24.
 - Ningún caso ❌ depende solo de una prueba manual. Las pruebas manuales de arriba complementan casos ya cubiertos (US-02 ❌6 en Safari) o puntos que no son ❌.
 - Las historias 1.2 agregaron 8 casos (US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8) y volvieron Imprescindibles US-08 ❌2 a ❌4, que ya no esperan a T23. US-01 ❌10 y US-24 ❌7 se ampliaron con la misma fila.
-- US-21 ❌5 cuenta como pendiente de T21: la configuración de Mailpit está cubierta (T02), pero la app todavía no envía correos, así que el caso completo se comprueba cuando T21 envíe el primero.
+- US-21 ❌5 ya no aplica: el 2026-12-07 se decidió que ningún componente envía correo, y se quitaron el buzón y sus pruebas.
 
 ## Última corrida completa
 

@@ -1,6 +1,7 @@
 # Registro del cliente OIDC y configuración del servidor de identidad
 
-- **Versión:** 1.0 · 30 de noviembre de 2026 (paso 5)
+- **Versión:** 1.1 · 7 de diciembre de 2026. Se quita el buzón de la tabla de puertos: ningún componente envía correo y `up` no usa Docker.
+- **Versión 1.0** · 30 de noviembre de 2026 (paso 5)
 - **Requisitos:** RS-14, RS-18, RS-19, RS-20, RS-21, RS-22, RS-23, RS-57, RS-58 y RF-21 de los [requisitos 1.3](requirements.md).
 - **Relacionado:** [ADR 0001](adr/0001-web-and-api-architecture.md), [ADR 0002](adr/0002-logout-propagation.md), [POC 0001](poc/0001-passkeys-openiddict.md), [threat model 0.4](threat-model.md), [`openapi.yaml`](../openapi.yaml), [plan de tareas](implementation-plan.md).
 
@@ -16,7 +17,6 @@ Puertos fijos en `localhost` (pregunta 8). El script los publica solo en `127.0.
 | Web (`CryptoLab.Web`) | `https://localhost:7102` | Cliente OIDC confidencial y BFF. |
 | API (`CryptoLab.Api`) | `https://localhost:7103` | Recurso `cryptolab-api`. |
 | Página de ataque (`tools/CryptoLab.AttackPage`) | `https://localhost:7199` y `http://127.0.0.1:7198` | Solo para la demostración de RS-12, RS-53 y RS-54. Nunca está en una lista de permitidos. |
-| Mailpit | SMTP `127.0.0.1:1025`, interfaz `http://127.0.0.1:8025` | En Docker (RNF-10). |
 
 ## 2. Servidor de identidad (OpenIddict 7.10.0)
 

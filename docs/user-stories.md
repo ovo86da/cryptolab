@@ -1,6 +1,7 @@
 # Historias de usuario de CryptoLab
 
-- **Versión:** 1.2 · 5 de diciembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.5, aprobados por el instructor al cerrar S03: US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8; amplía US-01 ❌10 y US-24 ❌7. US-07 ❌8 y US-08 ❌2 a ❌4 son Imprescindibles aunque la historia sea Si da el tiempo, porque las páginas están publicadas.
+- **Versión:** 1.3 · 7 de diciembre de 2026. Ningún componente envía correo (decisión del 2026-12-07). Los criterios que pedían un buzón pasan a decir que no hay envío. US-21 ❌5 ya no aplica.
+- **Versión 1.2** · 5 de diciembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.5, aprobados por el instructor al cerrar S03: US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8; amplía US-01 ❌10 y US-24 ❌7. US-07 ❌8 y US-08 ❌2 a ❌4 son Imprescindibles aunque la historia sea Si da el tiempo, porque las páginas están publicadas.
 - **Versión 1.1** · 30 de noviembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.4 y ajusta US-02, US-04, US-14, US-21, US-22 y US-23 a los [requisitos](requirements.md) 1.2. Los casos marcados *Si da el tiempo* tienen esa prioridad aunque la historia sea Imprescindible.
 - **Estado:** aprobadas por el instructor el 30 de noviembre de 2026, junto con los [requisitos](requirements.md) (etapa `stage-01-requirements`). Los cambios de la 1.2, el 5 de diciembre de 2026, junto con los requisitos 1.4.
 - **Origen:** entrevista de requisitos, con el prompt [`prompts/01-requirements-interview.md`](../prompts/01-requirements-interview.md).
@@ -69,7 +70,7 @@ Como cliente, quiero registrar una passkey en mi cuenta, para poder entrar con T
 
 1. Dado que `ana` inició sesión y abre "Passkeys" en la gestión de la cuenta, cuando elige "Agregar passkey", entonces se le pide reautenticarse antes de crear la credencial, y la passkey se ofrece primero si ya tiene otra.
 2. Dado que `ana` se reautenticó hace menos de 2 minutos, cuando confirma con Touch ID, entonces la passkey queda en la lista con un nombre sugerido (o "Passkey N" si no se reconoce el autenticador), su fecha de creación y, si da el tiempo, la fecha del último uso y si está sincronizada.
-3. Dado que la passkey se agregó, entonces queda en la auditoría, se cierran las demás sesiones de `ana` (en la web, también la actual vuelve a pasar por el servidor de identidad, RS-22) y, si da el tiempo, le llega un aviso por correo a Mailpit.
+3. Dado que la passkey se agregó, entonces queda en la auditoría y se cierran las demás sesiones de `ana` (en la web, también la actual vuelve a pasar por el servidor de identidad, RS-22). No hay aviso por correo: ningún componente envía correo.
 4. Dado un usuario recién registrado, cuando se le ofrece registrar una passkey, entonces también se le pide reautenticación, y si la hace con TOTP necesita el código siguiente al que usó para activar la cuenta.
 5. ❌ **Sesión recién robada.** Dado un atacante con la sesión de `ana` recién iniciada (por ejemplo, con un phishing con proxy), cuando intenta agregar su propia passkey sin reautenticarse, entonces se rechaza: el inicio de sesión no cuenta como reautenticación.
 6. ❌ **Reautenticación vencida.** Dado que `ana` se reautenticó hace más de 2 minutos, cuando intenta agregar la passkey, entonces se rechaza y se le pide reautenticarse otra vez.
@@ -175,12 +176,12 @@ Como cliente, quiero cambiar mi contraseña, para sacar de mi cuenta a quien la 
 
 Como persona nueva, quiero abrir una cuenta en CryptoLab, para tener mis propias cuentas y probar las transferencias.
 
-1. Dado un correo `@cryptolab.test` nuevo y una contraseña que cumple la política, cuando me registro, entonces la pantalla dice "te enviamos un correo para confirmar tu cuenta" y el enlace llega a Mailpit.
+1. Dado un correo `@cryptolab.test` nuevo y una contraseña que cumple la política, cuando me registro, entonces la pantalla pide activar el TOTP. Ningún componente envía correo.
 2. Dado que confirmé el correo, cuando activo el TOTP con un código válido, entonces recibo los 10 códigos de recuperación, la cuenta queda activa, se crean una cuenta corriente con USD 2.000 y una de ahorro con USD 0, y se me ofrece registrar una passkey.
-3. ❌ **Enumeración en el registro.** Dado un correo que ya tiene cuenta, cuando alguien intenta registrarse con él, entonces la pantalla es igual que con un correo nuevo, no se crea nada, y el dueño recibe un correo que avisa que ya tiene cuenta, con un enlace para restablecer la contraseña.
+3. ❌ **Enumeración en el registro.** Dado un correo que ya tiene cuenta, cuando alguien intenta registrarse con él, entonces la pantalla es igual que con un correo nuevo y no se crea nada. No se envía un aviso: ningún componente envía correo.
 4. ❌ **Cuenta sin TOTP.** Dado que confirmé el correo pero no activé el TOTP, cuando intento iniciar sesión, entonces no tengo acceso a la app hasta terminar la activación.
 5. ❌ **Correo sin confirmar.** Dado que no confirmé el correo, cuando intento continuar el alta, entonces no se puede.
-6. ❌ **Confirmar una cuenta ajena.** Dado que alguien registró un correo que no es suyo, cuando ve la página que sigue al alta, entonces no ve ningún enlace de confirmación: el enlace solo llega por Mailpit al dueño del correo.
+6. ❌ **Confirmar una cuenta ajena.** Dado que alguien registró un correo que no es suyo, cuando ve la página que sigue al alta, entonces no ve ningún enlace de confirmación. Ningún componente envía correo.
 
 ### US-10: Restablecer una contraseña olvidada
 
@@ -188,7 +189,7 @@ Como persona nueva, quiero abrir una cuenta en CryptoLab, para tener mis propias
 
 Como cliente que olvidó su contraseña, quiero restablecerla con un enlace por correo y mi segundo factor, para volver a entrar sin que el correo solo baste.
 
-1. Dado que `ana` pide "Olvidé mi contraseña", entonces la pantalla responde lo mismo que para cualquier correo, y el enlace llega a Mailpit.
+1. Dado que `ana` pide "Olvidé mi contraseña", entonces la pantalla responde lo mismo que para cualquier correo. No se envía un enlace: ningún componente envía correo. Quien conserva un segundo factor se recupera con TOTP, un código o una passkey.
 2. Dado que `ana` abre el enlace antes de 15 minutos, cuando presenta un TOTP, un código de recuperación o una passkey, y luego una contraseña nueva, entonces la contraseña cambia y se cierran todas sus sesiones.
 3. ❌ **Enumeración.** Dado un correo registrado y otro que no existe, cuando se pide "Olvidé mi contraseña" con cada uno, entonces la respuesta en pantalla es la misma.
 4. ❌ **Solo el correo.** Dado un atacante que controla el buzón de `ana`, cuando abre el enlace pero no presenta un segundo factor, entonces no puede fijar la contraseña, y sus fallos cuentan para el bloqueo.
@@ -201,7 +202,7 @@ Como cliente que olvidó su contraseña, quiero restablecerla con un enlace por 
 
 Como instructor, quiero restablecer los factores de un usuario que perdió la passkey, el TOTP y los códigos, para devolverle el acceso sin llegar a conocer su credencial.
 
-1. Dado que `carla` lo perdió todo, cuando el instructor ejecuta el comando local, entonces se eliminan sus passkeys, su semilla TOTP y sus códigos de recuperación, se cierran sus sesiones, queda en la auditoría y le llega a Mailpit un enlace de un solo uso para configurar de nuevo la contraseña y el TOTP.
+1. Dado que `carla` lo perdió todo, cuando el instructor ejecuta el comando local, entonces se eliminan sus passkeys, su semilla TOTP y sus códigos de recuperación, se cierran sus sesiones y queda en la auditoría. No se envía un enlace: ningún componente envía correo.
 2. ❌ **El instructor conoce la credencial.** Dado el comando, cuando termina, entonces no fijó ni mostró ninguna contraseña ni ninguna semilla.
 3. ❌ **Enlace reutilizado.** Dado que `carla` usó el enlace, cuando se vuelve a abrir, entonces se rechaza.
 
@@ -343,11 +344,11 @@ Como cliente, quiero que un doble clic, un reintento o varias peticiones simult�
 
 Como instructor, quiero levantar todo con un comando y volver al estado inicial cuando quiera, para que la demostración salga igual en cada ensayo y en clase, aunque no haya internet.
 
-1. Dado un repositorio recién clonado con las dependencias restauradas, cuando ejecuto el script en macOS, Windows o Linux, entonces arrancan Mailpit (en Docker, con la imagen fijada por digest) y los tres proyectos en sus puertos fijos, publicados solo en `127.0.0.1`.
+1. Dado un repositorio recién clonado con las dependencias restauradas, cuando ejecuto el script en macOS, Windows o Linux, entonces arrancan los proyectos en sus puertos fijos, publicados solo en `127.0.0.1`. `up` no usa Docker.
 2. Dado que hice transferencias durante un ensayo, cuando vuelvo al estado inicial, entonces `ana`, `bruno` y `carla` tienen los saldos de referencia.
 3. Dado que la máquina no tiene internet, cuando uso la app, entonces todo funciona: no hay CDN, fuentes externas ni servicios en la nube.
 4. ❌ **Configuración incoherente.** Dado un límite diario menor que el umbral de reautenticación, o saldos que no alcanzan para la demostración de USD 2.000, cuando la app arranca, entonces se niega a iniciar y lo explica en el log del operador.
-5. ❌ **Correo que sale.** Dado cualquier correo de la app, cuando se envía, entonces queda en Mailpit y no sale de la máquina.
+5. ❌ **Correo que sale.** Ya no aplica (2026-12-07): ningún componente envía correo, así que no hay un mensaje que pueda salir de la máquina.
 6. ❌ **Usuarios de laboratorio fuera del laboratorio.** Dado un entorno distinto de Development, cuando la app arranca, entonces el *seed* no crea usuarios.
 7. ❌ **Traza de un error.** Dado el entorno en Development, como en la demostración, cuando una petición provoca una excepción, entonces la respuesta es una página de error genérica con el id de correlación, sin la traza; la traza queda en el log del operador.
 8. ❌ **Páginas sin requisito.** Dado una página o un endpoint de una plantilla que ningún requisito pide (RS-63), cuando se abre, entonces responde 404 y ninguna página lo enlaza.

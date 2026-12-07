@@ -4,6 +4,7 @@
    Exige la reautenticación de un solo uso de T09 y la consume con la regeneración (RF-14,
    RS-14, H-02): con una sesión robada no se obtienen códigos para entrar sin TOTP. *@
 @page "/Account/Manage/GenerateRecoveryCodes"
+@layout AccountLayout
 
 @using Microsoft.AspNetCore.Identity
 @using CryptoLab.Identity.Data
@@ -15,7 +16,7 @@
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<GenerateRecoveryCodes> Logger
 
-<PageTitle>Generate two-factor authentication (2FA) recovery codes</PageTitle>
+<PageTitle>Códigos de recuperación</PageTitle>
 
 @if (recoveryCodes is not null)
 {
@@ -23,19 +24,12 @@
 }
 else
 {
-    <h3>Generate two-factor authentication (2FA) recovery codes</h3>
-    <div class="alert alert-warning" role="alert">
-        <p>
-            <span class="glyphicon glyphicon-warning-sign"></span>
-            <strong>Put these codes in a safe place.</strong>
-        </p>
-        <p>
-            If you lose your device and don't have the recovery codes you will lose access to your account.
-        </p>
-        <p>
-            Generating new recovery codes does not change the keys used in authenticator apps.
-        </p>
-    </div>
+    <h1>Códigos de recuperación</h1>
+    <Notice Kind="warning">
+        <p><strong>Guarda estos códigos en un lugar seguro.</strong></p>
+        <p>Si pierdes el dispositivo y no tienes los códigos, pierdes el acceso a la cuenta.</p>
+        <p>Generar códigos nuevos no cambia la clave de la app autenticadora.</p>
+    </Notice>
     @* El formulario se pinta siempre: en SSR, un POST cuyo formulario no está en la página
        no llega al manejador, y el rechazo sin reautenticación tiene que ocurrir ahí (RS-14). *@
     <div>
@@ -43,7 +37,7 @@ else
             <AntiforgeryToken />
             @if (canGenerate)
             {
-                <button class="btn btn-danger" type="submit">Generate Recovery Codes</button>
+                <button class="btn btn-danger" type="submit">Generar códigos de recuperación</button>
             }
             else
             {
@@ -79,7 +73,7 @@ else
         var isTwoFactorEnabled = await UserManager.GetTwoFactorEnabledAsync(user);
         if (!isTwoFactorEnabled)
         {
-            throw new InvalidOperationException("Cannot generate recovery codes for user because they do not have 2FA enabled.");
+            throw new InvalidOperationException("No se pueden generar códigos de recuperación porque el TOTP no está activo.");
         }
 
         canGenerate = await Reauthentication.HasFreshAsync(user, HttpContext.User, SecurityAudit.ActionRegenerateRecoveryCodes);
@@ -124,7 +118,7 @@ else
             SecurityAudit.Success,
             userId,
             Action: SecurityAudit.ActionRecoveryCodes));
-        message = "You have generated new recovery codes.";
+        message = "Generaste códigos de recuperación nuevos.";
 
         Logger.LogInformation("User with ID '{UserId}' has generated new 2FA recovery codes.", userId);
     }

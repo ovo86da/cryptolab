@@ -32,7 +32,7 @@ Lista los componentes, los almacenes de datos y los actores a partir de los docu
 
 - **Actores:** cliente legítimo, atacante externo, atacante con una sesión robada, operador (instructor).
 - **Componentes:** navegador, web Blazor (BFF), servidor de identidad (OpenIddict con ASP.NET Core Identity), API de cuentas y transferencias, herramienta local de administración (comando del instructor, rotación y generación de claves).
-- **Almacenes:** base SQLite del servidor de identidad, base SQLite de la API, archivos `.key` (clave maestra y pepper), Mailpit.
+- **Almacenes:** base SQLite del servidor de identidad, base SQLite de la API, archivos `.key` (clave maestra y pepper). Ningún componente envía correo: no hay buzón.
 - **Externos:** el autenticador (Touch ID con iCloud Keychain, autenticador virtual en las pruebas).
 
 Si el inventario no coincide con los ADR, detente y pregunta.
@@ -47,7 +47,6 @@ Dibuja un diagrama Mermaid (`flowchart`) con un `subgraph` por zona de confianza
 - web → API (access token JWT);
 - servidor de identidad y API → sus bases;
 - aplicaciones → archivos `.key`;
-- aplicaciones → Mailpit;
 - operador → herramienta local.
 
 ### 3. STRIDE por límite

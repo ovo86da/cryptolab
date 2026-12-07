@@ -126,7 +126,7 @@ Las rutas de las pruebas son relativas a `tests/CryptoLab.Tests/`; "E2E" es `tes
 | T-62 | — | — | No se comprueba (RS-45) |
 | T-63 | `RequireHttpsMetadata = true` y emisor fijo | `Api/AccountsApiTests.cs` · `InvalidToken_DoesNotReturnAccounts` | Cumple |
 
-### 2.5 Almacenes, claves, Mailpit, logs y operador
+### 2.5 Almacenes, claves, logs y operador
 
 | Id | Control comprobado | Prueba (archivo · nombre) | Resultado |
 |---|---|---|---|
@@ -145,9 +145,9 @@ Las rutas de las pruebas son relativas a `tests/CryptoLab.Tests/`; "E2E" es `tes
 | T-76 | `CryptoLabDataProtection.cs` · `MemoryXmlRepository` | `Hosting/CryptoLabPipelineTests.cs` · `InMemoryKeyRing_CookieRoundTripsAndDoesNotWriteKeys`, `InMemoryKeyRing_SameRepositoryAndDifferentApplicationName_DoesNotUnprotect` | Cumple (ya tiene prueba, H-12) |
 | T-77 | `AddEphemeralSigningKey`, `AddEphemeralEncryptionKey` | `Identity/OpenIddictTokenTests.cs` · `EphemeralKeys_DoNotWriteCertificateFiles` | Cumple (ya tiene prueba, H-12) |
 | T-78 | Secreto leído de `web-client.secret` (`CryptoLabStartup.ReadWebClientSecret`); no está en ningún `appsettings*.json` | Gitleaks; `Tool/GitIgnoreTests.cs` | Cumple sin prueba propia |
-| T-79, T-94 | `tools/CryptoLab.Tool/Mailpit.cs` publica en `127.0.0.1`; los componentes escuchan en `localhost` | `Tool/MailpitTests.cs` · `RunArguments_PublishedPorts_OnlyOnLoopback` | Cumple (ya tiene prueba, H-12) |
-| T-80 | RS-39 en los logs | `Logs/LogSecretsTests.cs` (tres pruebas) | Cumple. La app todavía no envía correos (T21) |
-| T-81 | `Mailpit.cs` sin relay | `Tool/MailpitTests.cs` · `RunArguments_NoRelayConfigured_MailStaysInMailpit` | Pendiente (T21: US-21 ❌5 completo) |
+| T-79, T-94 | El buzón se retiró el 2026-12-07: ningún componente envía correo y `up` no publica un puerto de correo | — | Fuera de alcance desde el paso 11. En la revisión del 2026-12-05 el control era la publicación en `127.0.0.1` |
+| T-80 | RS-39 en los logs | `Logs/LogSecretsTests.cs` (tres pruebas) | Cumple. Ningún componente envía correo (2026-12-07) |
+| T-81 | No hay envío de correo | — | Fuera de alcance (2026-12-07). US-21 ❌5 ya no aplica |
 | T-82 | RS-39 y RS-41 | `Logs/LogSecretsTests.cs`; `Identity/AuditTests.cs` · `Login_UnknownUser_LogAndAuditSayUsuarioDesconocido`, `Login_WrongPasswordAndTotp_LogOmitsTheSecrets` | Cumple |
 | T-83 | Parámetros estructurados | `Identity/AuditTests.cs` · `Audit_UserAgentWithForgedLine_StaysOneParameter`; `Api/TransferAuditTests.cs` · ídem | Cumple |
 | T-84 | — | US-11 ❌2 | Pendiente (T24) |
@@ -318,7 +318,7 @@ Gravedad: **Alta** (un atacante obtiene un secreto o salta un control Imprescind
 - **Descripción:**
   - El flujo de la plantilla restablece la contraseña solo con el enlace, sin el segundo factor de RF-18 y RS-31, y con la vida por defecto del token (1 día; RS-31 pide 15 minutos).
   - Hoy no se puede explotar: `IdentityNoOpEmailSender` no envía el enlace.
-  - Si se conecta Mailpit antes de terminar T22, T-27 queda abierto.
+  - No hay un buzón que conectar: ningún componente envía correo (2026-12-07).
 - **Propuesta:** en T22, no conectar el envío de correos sin cambiar a la vez `ResetPassword` y `TokenLifespan`. Mientras tanto, quitar el enlace a "Olvidé mi contraseña".
 
 ### H-09 · Informativa · El circuito interactivo de Blazor no valida el `Origin`
