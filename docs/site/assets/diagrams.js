@@ -7,13 +7,13 @@
   var links = {
     browser: ['web', 'identity'],
     web: ['browser', 'identity', 'api', 'keys'],
-    identity: ['browser', 'web', 'api', 'idpdb', 'keys'],
+    identity: ['browser', 'web', 'api', 'idpdb', 'keys', 'attack'],
     api: ['web', 'identity', 'apidb'],
     idpdb: ['identity'],
     apidb: ['api'],
     keys: ['web', 'identity', 'tool'],
     tool: ['keys'],
-    attack: ['web']
+    attack: ['web', 'identity']
   };
 
   function connected(id, other) {
@@ -74,6 +74,14 @@
         event.preventDefault();
         moveNode(button, -1);
       }
+    });
+    // Las cajas del dibujo hacen lo mismo que los botones. No entran en el orden del
+    // teclado: los botones ya lo cubren y repetirlas duplicaría cada parada.
+    document.querySelectorAll('.arch-svg').forEach(function (svg) {
+      svg.addEventListener('click', function (event) {
+        var node = event.target.closest('[data-node]');
+        if (node) { selectNode(node.getAttribute('data-node')); }
+      });
     });
     var initial = picker.querySelector('[aria-checked="true"]') || picker.querySelector('[data-node]');
     if (initial) { selectNode(initial.getAttribute('data-node')); }

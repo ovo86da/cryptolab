@@ -171,6 +171,66 @@ test('cada componente de la arquitectura se recorre con el teclado', async ({ pa
   }
 });
 
+test('las cajas del diagrama de arquitectura responden al clic', async ({ page }) => {
+  for (const [width, svg] of [[1280, '.arch-wide'], [390, '.arch-narrow']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${site}#architecture`);
+    const ids = await page.locator(`${svg} .node`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-node')!));
+    expect(ids).toHaveLength(9);
+    for (const id of ids) {
+      await page.locator(`${svg} [data-node="${id}"]`).click();
+      await expect(page.locator('#architecture-detail article:visible')).toHaveAttribute('data-node', id);
+      await expect(page.locator(`#architecture-picker [data-node="${id}"]`)).toHaveAttribute('aria-checked', 'true');
+    }
+  }
+});
+
+// Una flecha que termina en otra caja enseña un flujo que no existe. Se comprueba la
+// geometría: cada extremo toca el borde de la caja que nombra y el trazo no cruza otras.
+for (const [section, svg] of [['architecture', '.arch-wide'], ['threats', '.dfd']] as const) {
+  test(`las flechas de ${svg} unen las cajas que dicen unir`, async ({ page }) => {
+    await page.goto(`${site}#${section}`);
+    const wrong = await page.locator(svg).evaluate((root) => {
+      const boxes = new Map([...root.querySelectorAll('[data-node]')].map((node) =>
+        [node.getAttribute('data-node')!, (node.querySelector('.card') as SVGRectElement).getBBox()]));
+      const inside = (box: DOMRect, point: DOMPoint, margin: number): boolean =>
+        point.x > box.x - margin && point.x < box.x + box.width + margin
+        && point.y > box.y - margin && point.y < box.y + box.height + margin;
+      const touches = (box: DOMRect | undefined, point: DOMPoint): boolean =>
+        box !== undefined && inside(box, point, 1) && !inside(box, point, -1);
+      const bad: string[] = [];
+      for (const edge of root.querySelectorAll<SVGPathElement>('.edge')) {
+        const [a, b] = [edge.dataset.a!, edge.dataset.b!];
+        const length = edge.getTotalLength();
+        if (!touches(boxes.get(a), edge.getPointAtLength(0))) { bad.push(`${a} → ${b}: no sale de ${a}`); }
+        if (!touches(boxes.get(b), edge.getPointAtLength(length))) { bad.push(`${a} → ${b}: no llega a ${b}`); }
+        for (const [id, box] of boxes) {
+          for (let at = 0; at <= length; at += 2) {
+            if (inside(box, edge.getPointAtLength(at), -2)) { bad.push(`${a} → ${b}: atraviesa ${id}`); break; }
+          }
+        }
+      }
+      return bad;
+    });
+    expect(wrong).toEqual([]);
+  });
+}
+
+test('el flujo de datos tiene los límites del threat model, en su dirección', async ({ page }) => {
+  // threat-model.md, secciones 2 y 3. L6 y L8 unen varios almacenes; L7 y L11 no existen.
+  const expected: Record<string, string> = {
+    L1: 'browser>web', L2: 'browser>identity', L3: 'web>identity', L4: 'web>api', L5: 'api>identity',
+    L9: 'browser>authenticator', L10: 'client>api', L12: 'attack>identity',
+  };
+  const edges = await page.locator('.dfd .edge').evaluateAll((nodes) =>
+    (nodes as SVGPathElement[]).map((node) => [node.dataset.limit!, `${node.dataset.a}>${node.dataset.b}`]));
+  for (const [limit, route] of Object.entries(expected)) {
+    expect(edges.filter(([id]) => id === limit).map(([, found]) => found), limit).toEqual([route]);
+  }
+  const rows = await page.locator('#threats-dfd ~ .table').first().locator('tbody td:first-child').allTextContents();
+  expect([...new Set(edges.map(([id]) => id).filter((id) => id !== '—'))].sort()).toEqual([...rows].sort());
+});
+
 test('cada flujo se recorre de principio a fin con el teclado', async ({ page }) => {
   const flows = ['flow-passkey', 'flow-totp', 'flow-activate', 'flow-register', 'flow-transfer', 'flow-logout'];
   for (const id of flows) {
@@ -187,6 +247,8 @@ test('cada flujo se recorre de principio a fin con el teclado', async ({ page })
       await expect(buttons.nth(index)).toHaveAttribute('aria-current', 'step');
       const why = buttons.nth(index).locator('xpath=following-sibling::p[1]');
       expect((await why.innerText()).trim().length).toBeGreaterThan(20);
+      // El dibujo sigue a la vista: si no, el paso cambiaría sin que se note.
+      await expect(page.locator(`h2#${id} + .flow .flow-svg`)).toBeInViewport({ ratio: 0.9 });
     }
     await expect(buttons.last()).toHaveAttribute('aria-current', 'step');
   }

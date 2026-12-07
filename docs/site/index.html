@@ -258,11 +258,11 @@ git worktree remove ../cryptolab-stage-07</code></pre>
 <section id="architecture">
 <h1>Arquitectura</h1>
 <p class="lead">Tres procesos y dos bases. El navegador solo recibe una cookie; los tokens no salen del servidor de la web.</p>
-<p>Elige un componente con el ratón o, con el teclado, entra en la lista y muévete con las flechas. El recuadro y el texto de abajo describen lo mismo: qué hace, en qué dirección vive y con quién habla.</p>
+<p><strong>Haz clic en una caja del diagrama</strong>, o en su botón de abajo, para ver qué hace, en qué dirección vive y con quién habla. Sus conexiones se resaltan. Con el teclado, entra en los botones con Tab y muévete con las flechas.</p>
 
 <h2 id="architecture-diagram">El diagrama</h2>
 <figure>
-<svg class="arch-svg arch-wide" viewBox="0 0 980 420" role="img" aria-labelledby="architecture-wide-title">
+<svg class="arch-svg arch-wide" viewBox="0 -28 980 448" role="img" aria-labelledby="architecture-wide-title">
   <title id="architecture-wide-title">Componentes de CryptoLab y sus conexiones</title>
   <defs>
     <marker id="arch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -273,13 +273,15 @@ git worktree remove ../cryptolab-stage-07</code></pre>
   <path class="edge" data-a="browser" data-b="web" d="M220 87 H280" marker-end="url(#arch-arrow)"/>
   <path class="edge" data-a="web" data-b="identity" d="M490 87 H560" marker-end="url(#arch-arrow)"/>
   <path class="edge" data-a="identity" data-b="idpdb" d="M760 87 H800" marker-end="url(#arch-arrow)"/>
-  <path class="edge" data-a="identity" data-b="api" d="M660 126 V196" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="api" data-b="identity" d="M660 196 V126" marker-end="url(#arch-arrow)"/>
   <path class="edge" data-a="api" data-b="apidb" d="M760 235 H800" marker-end="url(#arch-arrow)"/>
   <path class="edge" data-a="web" data-b="keys" d="M310 126 V196" marker-end="url(#arch-arrow)"/>
   <path class="edge" data-a="web" data-b="api" d="M450 126 V160 H530 V235 H560" marker-end="url(#arch-arrow)"/>
-  <path class="edge" data-a="keys" data-b="identity" d="M490 220 C525 220, 530 126, 560 126" marker-end="url(#arch-arrow)"/>
-  <path class="edge" data-a="tool" data-b="keys" d="M220 372 H310 V268" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="identity" data-b="keys" d="M580 126 V178 H470 V196" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="tool" data-b="keys" d="M220 372 H330 V268" marker-end="url(#arch-arrow)"/>
   <path class="edge reject" data-a="attack" data-b="web" d="M120 200 C120 162, 240 162, 280 126" marker-end="url(#arch-arrow)"/>
+  <path class="edge reject" data-a="attack" data-b="identity" d="M20 236 H8 V-4 H700 V48" marker-end="url(#arch-arrow)"/>
+  <text class="etag" x="390" y="-11" text-anchor="middle" font-size="12">relay de passkey · rechazado</text>
   <text class="etag" x="390" y="20" text-anchor="middle" font-size="12">OIDC · WebAuthn</text>
   <text class="etag" x="226" y="78" font-size="11">cookie</text>
   <text class="etag" x="496" y="78" font-size="11">/token</text>
@@ -288,7 +290,7 @@ git worktree remove ../cryptolab-stage-07</code></pre>
   <text class="etag" x="768" y="226" font-size="11">EF</text>
   <text class="etag" x="318" y="166" font-size="11">secreto</text>
   <text class="etag" x="468" y="152" font-size="11">Bearer</text>
-  <text class="etag" x="500" y="176" font-size="11">.key</text>
+  <text class="etag" x="540" y="172" font-size="11">.key</text>
   <text class="etag" x="228" y="364" font-size="11">keys init</text>
   <text class="etag" x="136" y="154" font-size="11">rechazado</text>
   <g class="node" data-node="browser"><rect class="card" x="20" y="48" width="200" height="78" rx="12"/><rect class="swatch-muted" x="32" y="64" width="8" height="46" rx="3"/><text class="name" x="50" y="80" font-size="16">Navegador</text><text class="meta" x="50" y="102" font-size="12">Chrome o Safari</text></g>
@@ -313,7 +315,7 @@ git worktree remove ../cryptolab-stage-07</code></pre>
   <g class="node" data-node="tool"><rect class="card" x="174" y="230" width="158" height="62" rx="10"/><text class="name" x="186" y="256" font-size="14">Herramienta</text><text class="meta" x="186" y="276" font-size="11">sin puerto</text></g>
   <g class="node" data-node="attack"><rect class="card" x="8" y="304" width="158" height="62" rx="10"/><text class="name" x="20" y="330" font-size="14">Ataque</text><text class="meta" x="20" y="350" font-size="11">:7199 · :7198</text></g>
 </svg>
-<figcaption>En una pantalla angosta los mismos componentes van en columna. Las flechas están en el diagrama ancho; al elegir uno se marcan sus vecinos.</figcaption>
+<figcaption>Cada flecha va de quien inicia la comunicación a quien la recibe. En una pantalla angosta los mismos componentes van en columna. Las flechas están en el diagrama ancho; al elegir uno se marcan sus vecinos.</figcaption>
 </figure>
 <div class="picker" id="architecture-picker" role="radiogroup" aria-label="Componentes">
   <button type="button" role="radio" data-node="browser" aria-checked="true">Navegador</button>
@@ -343,7 +345,7 @@ git worktree remove ../cryptolab-stage-07</code></pre>
     <h3>Servidor de identidad</h3>
     <p><strong>Función.</strong> OpenIddict 7.10.0 y ASP.NET Core Identity. Comprueba la passkey, la contraseña y el TOTP, y emite los tokens. El emisor es <code>https://localhost:7101/</code>. El RP ID de las passkeys es <code>localhost</code>.</p>
     <p><strong>Dirección.</strong> <code>https://localhost:7101</code>. Cookie <code>__Host-cryptolab-idp</code>.</p>
-    <p><strong>Conexiones.</strong> El navegador llega aquí redirigido por la web. La web canjea el código por el canal de servidor a servidor. Publica el JWKS para que la API verifique la firma. Lee las tres claves y escribe <code>identity.db</code>.</p>
+    <p><strong>Conexiones.</strong> El navegador llega aquí redirigido por la web. La web canjea el código por el canal de servidor a servidor. Publica el JWKS, que la API descarga para verificar la firma. Lee las tres claves y escribe <code>identity.db</code>.</p>
   </article>
   <article data-node="api">
     <h3>API</h3>
@@ -379,7 +381,7 @@ git worktree remove ../cryptolab-stage-07</code></pre>
     <h3>Página de ataque</h3>
     <p><strong>Función.</strong> La demostración de CSRF, clickjacking y una passkey pedida desde otro origen. No es parte del banco.</p>
     <p><strong>Dirección.</strong> Mismo sitio, <code>https://localhost:7199</code>. Otro sitio, <code>http://127.0.0.1:7198</code>, porque el certificado de desarrollo no cubre la IP.</p>
-    <p><strong>Conexiones.</strong> Intenta hablar con la web y el navegador la rechaza: el antiforgery, <code>frame-ancestors 'none'</code> y el origin fijo de las passkeys (<code>https://localhost:7101</code>). No está en ninguna lista de redirect.</p>
+    <p><strong>Conexiones.</strong> Contra la web lanza el CSRF, que frena el token antiforgery, y el clickjacking, que frena el navegador por <code>frame-ancestors 'none'</code>. Contra identidad reenvía la firma de una passkey, que se rechaza porque el origin no es <code>https://localhost:7101</code>. No está en ninguna lista de redirect.</p>
   </article>
 </div>
 
@@ -545,7 +547,7 @@ sqlite3 data/api.db .schema</code></pre>
 <tr><td><code>lab-dora</code></td><td><code>dora@cryptolab.test</code></td><td>No</td><td><code>pep1:1:…</code> (159 caracteres)</td></tr>
 </tbody></table></div>
 <p>Ana, Bruno y Carla tienen una fila en <code>AspNetUserTokens</code>: proveedor <code>[AspNetUserStore]</code>, nombre <code>AuthenticatorKey</code>, valor <code>totp1:1:…</code> (88 caracteres). Dora no tiene esa fila y <code>TwoFactorEnabled</code> es 0. Nadie tiene <code>RecoveryCodes</code> hasta activar o regenerar. <code>TotpDataKeys</code> es la versión 1 y 60 bytes. El cliente <code>cryptolab-web</code> es confidencial, con consentimiento implícito, PKCE obligatorio, redirect <code>https://localhost:7102/signin-oidc</code> y un <code>ClientSecret</code> que empieza por <code>AQAAAAEA…</code> (84 caracteres): es un hash.</p>
-<p>El sello de seguridad también está en la fila del usuario. No se copia aquí: con él se fabrican cookies.</p>
+<p>El sello de seguridad también está en la fila del usuario. No se copia aquí. Identidad lo compara con el de tu cookie en cada petición: al cambiarlo, las sesiones anteriores dejan de servir.</p>
 
 <h2 id="data-api">api.db</h2>
 <figure class="er-scroll">
@@ -730,7 +732,7 @@ sqlite3 data/api.db .schema</code></pre>
 <p class="lead">El log técnico es para quien opera el proceso. La auditoría es una tabla a la que solo se agregan filas.</p>
 
 <h2 id="audit-channels">Dos canales</h2>
-<p>Cada proceso escribe un log en su consola. Ahí va una línea por evento, con huecos con nombre, para buscar sin leer una frase armada a mano. La tabla <code>AuditEvents</code> es otra cosa: vive en la base de quien emitió el hecho. Identidad anota inicios, fallos, bloqueos, reautenticaciones, cambios de credencial y cierres. La API anota transferencias aceptadas y rechazadas. No comparten filas. Comparten las columnas y, cuando la petición cruza los dos, el id de correlación es el <code>TraceIdentifier</code> de cada proceso, no un valor que mande el cliente.</p>
+<p>Cada proceso escribe un log en su consola. Ahí va una línea por evento, con huecos con nombre, para buscar sin leer una frase armada a mano. La tabla <code>AuditEvents</code> es otra cosa: vive en la base de quien emitió el hecho. Identidad anota inicios, fallos, bloqueos, reautenticaciones, cambios de credencial y cierres. La API anota transferencias aceptadas y rechazadas. Las dos tablas tienen las mismas columnas, pero no comparten filas. El id de correlación es el <code>TraceIdentifier</code> que cada proceso da a su petición, no un valor que mande el cliente: une la fila de auditoría con el log de ese mismo proceso.</p>
 
 <h2 id="audit-format">Formato</h2>
 <p>La fila guarda la fecha UTC, el id del usuario, el tipo, el resultado (<code>success</code> o <code>failure</code>), la IP de la conexión, el User-Agent (como máximo 512 caracteres) y el id de correlación. La IP la pone el servidor, no un encabezado elegido por quien llama.</p>
@@ -803,11 +805,11 @@ END;</code></pre>
 <section id="flows">
 <h1>Flujos</h1>
 <p class="lead">Seis caminos, del clic al efecto. En cada paso está el porqué, no solo la llamada.</p>
-<p>Entra en la lista de un flujo con Tab y recórrelo con las flechas. El diagrama muestra de quién a quién va el paso actual; el texto de debajo es el mismo contenido.</p>
+<p>Haz clic en un paso, o entra en la lista con Tab y recórrela con las flechas. El diagrama muestra de quién a quién va el paso actual; el texto de debajo es el mismo contenido.</p>
 
 <h2 id="flow-passkey">Entrar con passkey</h2>
 <div class="flow" id="flow-passkey-steps">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-passkey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -885,7 +887,7 @@ END;</code></pre>
 
 <h2 id="flow-totp">Entrar con contraseña y TOTP</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-totp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -956,7 +958,7 @@ END;</code></pre>
 
 <h2 id="flow-activate">Activar el TOTP</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-activate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -1013,7 +1015,7 @@ END;</code></pre>
 
 <h2 id="flow-register">Registrar una passkey</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-register" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -1084,7 +1086,7 @@ END;</code></pre>
 
 <h2 id="flow-transfer">Transferir con step-up</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-transfer" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -1155,7 +1157,7 @@ END;</code></pre>
 
 <h2 id="flow-logout">Cerrar sesión</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
   <defs><marker id="flow-arrow-logout" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
   <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
   <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
@@ -1282,7 +1284,6 @@ END;</code></pre>
 </figure>
 <p><strong>Por qué.</strong> Una sesión recién creada se puede robar con un phishing que va de intermediario. Por eso el inicio de sesión no cuenta como reautenticación: agregar una passkey es otra acción, de un solo uso, y vence a los 2 minutos. La passkey resiste ese intermediario porque la firma incluye el origen <code>https://localhost:7101</code>.</p>
 <p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «ana registra una passkey…», con el autenticador virtual. El diálogo de Touch ID no se repitió al escribir esta guía. Requisitos <a href="../requirements.md">RF-08</a>, RF-10 y RS-14.</p>
-<p>El menú lateral del servidor de identidad mezcla español e inglés: «Passkeys» y «Cerrar las demás sesiones» están en español; «Profile», «Password» y «Two-factor authentication» siguen en inglés. El contenido de cada página está en español, y hay un enlace «Volver al banco».</p>
 
 <h3 id="practice-dora" data-req="RF-12 RS-08 RS-09">Activar el TOTP de Dora</h3>
 <p><strong>Objetivo.</strong> Ver el alta del segundo factor, y que los códigos de recuperación se muestran una sola vez.</p>
@@ -1671,79 +1672,77 @@ docker run --rm --network none \
 
 <h2 id="threats-dfd">Flujo de datos y límites de confianza</h2>
 <p>Todo corre en la misma Mac. Las zonas son procesos distintos, no máquinas. Por eso las claves y las bases comparten disco, y los tres componentes comparten el sitio <code>localhost</code>.</p>
-<figure>
-<svg class="dfd" viewBox="0 0 880 500" role="img" aria-labelledby="threats-dfd-title">
-  <title id="threats-dfd-title">Zonas de confianza: el atacante y el navegador fuera, y la web, identidad y la API dentro, con los límites L1 a L12</title>
+<figure class="dfd-scroll" tabindex="0" role="group" aria-label="Diagrama de flujo de datos; en una pantalla angosta se desplaza">
+<svg class="dfd" viewBox="0 0 1104 684" role="img" aria-labelledby="threats-dfd-title">
+  <title id="threats-dfd-title">Flujo de datos de CryptoLab, con las zonas de confianza y los límites L1 a L12 que describe la tabla</title>
   <defs>
-    <marker id="dfd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="dfd-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
     </marker>
   </defs>
-  <rect class="zone" x="16" y="16" width="250" height="168" rx="14"/>
-  <text class="etag" x="28" y="36">Z0 · fuera de la confianza</text>
-  <rect class="card" x="32" y="52" width="218" height="52" rx="10"/>
-  <rect class="swatch-attack" x="44" y="64" width="8" height="28" rx="2"/>
-  <text class="name" x="62" y="76" font-size="15">Página de ataque</text>
-  <text class="meta" x="62" y="94" font-size="12">:7199 y :7198</text>
-  <rect class="card" x="32" y="116" width="218" height="52" rx="10"/>
-  <rect class="swatch-attack" x="44" y="128" width="8" height="28" rx="2"/>
-  <text class="name" x="62" y="140" font-size="15">Cliente HTTP</text>
-  <text class="meta" x="62" y="158" font-size="12">directo a la API</text>
-
-  <rect class="zone" x="300" y="16" width="250" height="168" rx="14"/>
-  <text class="etag" x="312" y="36">Z1 · navegador</text>
-  <rect class="card" x="316" y="70" width="218" height="80" rx="10"/>
-  <rect class="swatch-muted" x="328" y="86" width="8" height="48" rx="2"/>
-  <text class="name" x="346" y="102" font-size="15">Chrome o Safari</text>
-  <text class="meta" x="346" y="122" font-size="12">cookie, nunca tokens</text>
-  <text class="meta" x="346" y="138" font-size="12">Touch ID en la Mac</text>
-
-  <rect class="zone" x="16" y="210" width="268" height="150" rx="14"/>
-  <text class="etag" x="28" y="230">Z2 · web, el BFF</text>
-  <rect class="card" x="32" y="248" width="236" height="90" rx="10"/>
-  <rect class="swatch-web" x="44" y="266" width="8" height="54" rx="2"/>
-  <text class="name" x="62" y="284" font-size="15">CryptoLab.Web</text>
-  <text class="meta" x="62" y="304" font-size="12">localhost:7102</text>
-  <text class="meta" x="62" y="320" font-size="12">tickets en memoria</text>
-
-  <rect class="zone" x="306" y="210" width="268" height="150" rx="14"/>
-  <text class="etag" x="318" y="230">Z3 · identidad</text>
-  <rect class="card" x="322" y="248" width="236" height="90" rx="10"/>
-  <rect class="swatch-identity" x="334" y="266" width="8" height="54" rx="2"/>
-  <text class="name" x="352" y="284" font-size="15">CryptoLab.Identity</text>
-  <text class="meta" x="352" y="304" font-size="12">localhost:7101</text>
-  <text class="meta" x="352" y="320" font-size="12">identity.db y las claves</text>
-
-  <rect class="zone" x="596" y="210" width="268" height="150" rx="14"/>
-  <text class="etag" x="608" y="230">Z4 · API</text>
-  <rect class="card" x="612" y="248" width="236" height="90" rx="10"/>
-  <rect class="swatch-api" x="624" y="266" width="8" height="54" rx="2"/>
-  <text class="name" x="642" y="284" font-size="15">CryptoLab.Api</text>
-  <text class="meta" x="642" y="304" font-size="12">localhost:7103</text>
-  <text class="meta" x="642" y="320" font-size="12">api.db</text>
-
-  <rect class="zone" x="16" y="386" width="268" height="98" rx="14"/>
-  <text class="etag" x="28" y="406">Z6 · quien opera la Mac</text>
-  <rect class="card" x="32" y="418" width="236" height="50" rx="10"/>
-  <rect class="swatch-muted" x="44" y="430" width="8" height="26" rx="2"/>
-  <text class="name" x="62" y="448" font-size="15">Herramienta local</text>
-
-  <path class="edge" d="M425 150 V210" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="432" y="186" font-size="12">L1</text>
-  <path class="edge" d="M534 96 H590 V248" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="548" y="88" font-size="12">L2</text>
-  <path class="edge" d="M268 290 H306" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="274" y="282" font-size="12">L3</text>
-  <path class="edge" d="M250 292 H268 V360 H612" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="400" y="352" font-size="12">L4 · Bearer</text>
-  <path class="edge" d="M574 270 H612" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="578" y="262" font-size="12">L5</text>
-  <path class="edge out" d="M250 78 H300 V110" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="252" y="70" font-size="12">L12</text>
-  <path class="edge out" d="M141 168 V468 H612" marker-end="url(#dfd-arrow)"/>
-  <text class="etag" x="150" y="400" font-size="12">L10</text>
+  <rect class="zone" x="16" y="16" width="270" height="110" rx="14"/>
+  <text class="etag" x="28" y="36" font-size="12">Z0 · fuera de la confianza</text>
+  <rect class="zone" x="16" y="160" width="270" height="170" rx="14"/>
+  <text class="etag" x="28" y="180" font-size="12">Z1 · navegador</text>
+  <rect class="zone" x="16" y="364" width="270" height="170" rx="14"/>
+  <text class="etag" x="28" y="384" font-size="12">Z2 · web, el BFF</text>
+  <rect class="zone" x="16" y="568" width="270" height="100" rx="14"/>
+  <text class="etag" x="28" y="588" font-size="12">Z0 · fuera de la confianza</text>
+  <rect class="zone" x="400" y="16" width="460" height="314" rx="14"/>
+  <text class="etag" x="412" y="36" font-size="12">Z3 · servidor de identidad</text>
+  <rect class="zone" x="490" y="380" width="370" height="114" rx="14"/>
+  <text class="etag" x="502" y="400" font-size="12">Z4 · API</text>
+  <rect class="zone" x="930" y="250" width="158" height="114" rx="14"/>
+  <text class="etag" x="942" y="270" font-size="12">Z6 · operador</text>
+  <g data-node="attack"><rect class="card" x="32" y="46" width="238" height="66" rx="10"/><rect class="swatch-attack" x="42" y="58" width="7" height="42" rx="2"/><text class="name" x="58" y="75.5" font-size="14">Página de ataque</text><text class="meta" x="58" y="92.5" font-size="11">:7199 y :7198</text></g>
+  <g data-node="browser"><rect class="card" x="32" y="190" width="238" height="54" rx="10"/><rect class="swatch-muted" x="42" y="202" width="7" height="30" rx="2"/><text class="name" x="58" y="213.5" font-size="14">Chrome o Safari</text><text class="meta" x="58" y="230.5" font-size="11">cookies, nunca tokens</text></g>
+  <g data-node="authenticator"><rect class="card" x="32" y="272" width="168" height="46" rx="10"/><rect class="swatch-muted" x="42" y="284" width="7" height="22" rx="2"/><text class="name" x="58" y="291.5" font-size="14">Autenticador</text><text class="meta" x="58" y="308.5" font-size="11">Touch ID</text></g>
+  <g data-node="web"><rect class="card" x="32" y="394" width="238" height="54" rx="10"/><rect class="swatch-web" x="42" y="406" width="7" height="30" rx="2"/><text class="name" x="58" y="417.5" font-size="14">CryptoLab.Web</text><text class="meta" x="58" y="434.5" font-size="11">localhost:7102</text></g>
+  <g data-node="webstores"><rect class="card" x="32" y="476" width="238" height="46" rx="10"/><rect class="swatch-data" x="42" y="488" width="7" height="22" rx="2"/><text class="name" x="58" y="495.5" font-size="14">Tickets y secreto</text><text class="meta" x="58" y="512.5" font-size="11">tokens en memoria</text></g>
+  <g data-node="client"><rect class="card" x="32" y="598" width="238" height="56" rx="10"/><rect class="swatch-attack" x="42" y="610" width="7" height="32" rx="2"/><text class="name" x="58" y="622.5" font-size="14">Cliente HTTP</text><text class="meta" x="58" y="639.5" font-size="11">sin pasar por la web</text></g>
+  <g data-node="identity"><rect class="card" x="420" y="46" width="180" height="266" rx="10"/><rect class="swatch-identity" x="430" y="58" width="7" height="242" rx="2"/><text class="name" x="446" y="175.5" font-size="14">CryptoLab.Identity</text><text class="meta" x="446" y="192.5" font-size="11">localhost:7101</text></g>
+  <g data-node="idpdb"><rect class="card" x="680" y="46" width="160" height="70" rx="10"/><rect class="swatch-data" x="690" y="58" width="7" height="46" rx="2"/><text class="name" x="706" y="77.5" font-size="14">identity.db</text><text class="meta" x="706" y="94.5" font-size="11">usuarios, auditoría</text></g>
+  <g data-node="keys"><rect class="card" x="680" y="144" width="160" height="70" rx="10"/><rect class="swatch-data" x="690" y="156" width="7" height="46" rx="2"/><text class="name" x="706" y="175.5" font-size="14">Archivos .key</text><text class="meta" x="706" y="192.5" font-size="11">maestra y pepper</text></g>
+  <g data-node="memory"><rect class="card" x="680" y="242" width="160" height="70" rx="10"/><rect class="swatch-data" x="690" y="254" width="7" height="46" rx="2"/><text class="name" x="706" y="273.5" font-size="14">En memoria</text><text class="meta" x="706" y="290.5" font-size="11">claves de firma</text></g>
+  <g data-node="api"><rect class="card" x="510" y="410" width="160" height="70" rx="10"/><rect class="swatch-api" x="520" y="422" width="7" height="46" rx="2"/><text class="name" x="536" y="441.5" font-size="14">CryptoLab.Api</text><text class="meta" x="536" y="458.5" font-size="11">localhost:7103</text></g>
+  <g data-node="apidb"><rect class="card" x="730" y="410" width="110" height="70" rx="10"/><rect class="swatch-data" x="740" y="422" width="7" height="46" rx="2"/><text class="name" x="756" y="441.5" font-size="14">api.db</text><text class="meta" x="756" y="458.5" font-size="11">cuentas</text></g>
+  <g data-node="tool"><rect class="card" x="944" y="284" width="130" height="60" rx="10"/><rect class="swatch-muted" x="954" y="296" width="7" height="36" rx="2"/><text class="name" x="970" y="310.5" font-size="14">Herramienta</text><text class="meta" x="970" y="327.5" font-size="11">local</text></g>
+  <path class="edge out" data-a="attack" data-b="browser" data-limit="—" d="M151 112 V190" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="160" y="147" font-size="12">la persona la abre</text>
+  <path class="edge out" data-a="attack" data-b="identity" data-limit="L12" d="M270 79 H420" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="330" y="71" font-size="12">L12</text>
+  <path class="edge" data-a="browser" data-b="identity" data-limit="L2" d="M270 217 H420" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="330" y="209" font-size="12">L2</text>
+  <path class="edge" data-a="browser" data-b="authenticator" data-limit="L9" d="M116 244 V272" marker-start="url(#dfd-arrow)" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="124" y="263" font-size="12">L9</text>
+  <path class="edge" data-a="browser" data-b="web" data-limit="L1" d="M236 244 V394" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="244" y="350" font-size="12">L1</text>
+  <path class="edge" data-a="web" data-b="identity" data-limit="L3" d="M270 408 H440 V312" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="330" y="400" font-size="12">L3</text>
+  <path class="edge" data-a="web" data-b="api" data-limit="L4" d="M270 436 H510" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="330" y="455" font-size="12">L4</text>
+  <path class="edge" data-a="api" data-b="identity" data-limit="L5" d="M580 410 V312" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="588" y="358" font-size="12">L5</text>
+  <path class="edge" data-a="web" data-b="webstores" data-limit="L6" d="M116 448 V476" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="124" y="467" font-size="12">L6</text>
+  <path class="edge" data-a="identity" data-b="idpdb" data-limit="L6" d="M600 81 H680" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="632" y="73" font-size="12">L6</text>
+  <path class="edge" data-a="identity" data-b="keys" data-limit="L6" d="M600 179 H680" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="632" y="171" font-size="12">L6</text>
+  <path class="edge" data-a="identity" data-b="memory" data-limit="L6" d="M600 277 H680" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="632" y="269" font-size="12">L6</text>
+  <path class="edge" data-a="api" data-b="apidb" data-limit="L6" d="M670 445 H730" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="692" y="437" font-size="12">L6</text>
+  <path class="edge" data-a="tool" data-b="idpdb" data-limit="L8" d="M1060 284 V81 H840" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="880" y="73" font-size="12">L8</text>
+  <path class="edge" data-a="tool" data-b="keys" data-limit="L8" d="M1060 284 V179 H840" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="880" y="171" font-size="12">L8</text>
+  <path class="edge" data-a="tool" data-b="apidb" data-limit="L8" d="M1060 344 V445 H840" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="880" y="437" font-size="12">L8</text>
+  <path class="edge out" data-a="client" data-b="api" data-limit="L10" d="M270 626 H590 V480" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="330" y="618" font-size="12">L10</text>
 </svg>
-<figcaption>Las flechas continuas son los canales del banco. Las punteadas salen de quien no es de confianza. El mismo contenido está en la tabla.</figcaption>
+<figcaption>Cada flecha va de quien inicia la comunicación a quien la recibe. Las rojas punteadas salen de quien no es de confianza. Z0 aparece dos veces: es la misma zona, con la página de ataque arriba y el cliente HTTP abajo. La numeración salta L7 y L11 porque esos límites no existen en esta versión.</figcaption>
 </figure>
 <div class="table"><table>
 <thead><tr><th>Límite</th><th>De → a</th><th>Qué cruza</th></tr></thead>
@@ -1753,7 +1752,7 @@ docker run --rm --network none \
 <tr><td>L3</td><td>Web → identidad</td><td>Canje del código con PKCE y el secreto del cliente, renovación y revocación.</td></tr>
 <tr><td>L4</td><td>Web → API</td><td>Access token, la clave de idempotencia y la prueba de reautenticación ligada a la operación.</td></tr>
 <tr><td>L5</td><td>API → identidad</td><td>El documento de descubrimiento y las claves públicas. La API no pregunta por cada token.</td></tr>
-<tr><td>L6</td><td>Cada componente → su disco</td><td>Las bases, los tickets en memoria y la lectura de las claves. En el dibujo queda dentro de cada zona.</td></tr>
+<tr><td>L6</td><td>Cada componente → su disco</td><td>Las bases, los tickets en memoria y la lectura de las claves.</td></tr>
 <tr><td>L8</td><td>Quien opera → la herramienta</td><td><code>keys init</code>, <code>up</code> y <code>reset</code>. No hay rol de administrador en la app.</td></tr>
 <tr><td>L9</td><td>Navegador ↔ autenticador</td><td>La ceremonia WebAuthn. La clave privada no sale del autenticador.</td></tr>
 <tr><td>L10</td><td>Cualquier cliente → API</td><td>Una petición que no pasa por la web. Hace falta un access token válido.</td></tr>
@@ -1994,7 +1993,7 @@ docker run --rm --network none \
 <!-- ============================== Referencias ============================== -->
 <section id="references">
 <h1>Referencias</h1>
-<p class="lead">De dónde sale lo que cuenta este sitio. Los enlaces del repositorio son relativos. Los de fuera solo están en esta sección.</p>
+<p class="lead">De dónde sale lo que cuenta este sitio. Los enlaces del repositorio son relativos y funcionan sin internet; los de fuera la necesitan.</p>
 
 <h2 id="references-repo">En el repositorio</h2>
 <div class="table"><table>
