@@ -92,6 +92,8 @@ public class PublishedRoutesTests
             "GET,POST /movements",                               // movimientos
             "GET,POST /security",                                // seguridad de la cuenta
             "GET /security/passkeys",                            // lleva a las passkeys del servidor de identidad
+            "GET /security/password",                            // lleva a cambiar la contraseña (RF-17)
+            "GET /security/recovery-codes",                      // lleva a regenerar los códigos (RF-14)
             "GET /security/sessions",                            // lleva a "cerrar las demás" (RF-22)
             "GET,POST /transfers/new",                           // elegir el tipo de transferencia
             "GET,POST /transfers/own",                           // transferencia entre cuentas propias

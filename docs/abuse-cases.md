@@ -1,6 +1,7 @@
 # Casos de abuso de CryptoLab
 
-- **Versión:** 0.5 · 5 de diciembre de 2026 (tarea S03)
+- **Versión:** 0.6 · 7 de diciembre de 2026. AC-39 deja de tener un buzón que abrir: ningún componente envía correo.
+- **Versión 0.5** · 5 de diciembre de 2026 (tarea S03)
 - **Estado:** aprobado por el instructor el 5 de diciembre de 2026, junto con el [threat model](threat-model.md) 0.5 (S03). Las pruebas citadas son las de las [historias de usuario 1.2](user-stories.md). Desde la 0.5 se cita también el nombre de la prueba.
 - **Fuentes:** [requisitos 1.4](requirements.md), [historias de usuario 1.2](user-stories.md), [ADR 0002](adr/0002-logout-propagation.md), [POC 0001](poc/0001-passkeys-openiddict.md) y, desde la 0.5, la [revisión de seguridad](security-review.md) del paso 10. "rev. H-nn" es un hallazgo de esa revisión.
 
@@ -375,13 +376,13 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Prueba:** US-23 ❌4, ❌5, ❌6; US-01 ❌7, ❌8; US-24 ❌7. Amenazas T-36, T-51, T-80, T-82 y T-83.
 - **En la demostración:** no.
 
-### AC-39: Leer Mailpit desde la red del aula
+### AC-39: Leer el buzón desde la red del aula
 
 - **Atacante y punto de partida:** un equipo en la misma red que la Mac del instructor.
-- **Pasos:** abre `http://<ip de la Mac>:<puerto de Mailpit>`, busca el correo del comando del instructor para `carla` y usa el enlace.
-- **Qué debe pasar:** la conexión se rechaza, porque Mailpit solo escucha en `127.0.0.1`.
-- **Requisitos:** RNF-10 (puertos solo en `127.0.0.1`).
-- **Prueba:** `RunArguments_PublishedPorts_OnlyOnLoopback` (T02) comprueba que la herramienta publica cada puerto en `127.0.0.1`. No prueba la conexión desde otra máquina, y la herramienta no se niega a arrancar (decisión del instructor). Amenazas T-79 y T-94.
+- **Pasos:** busca un buzón en la Mac del instructor para leer el enlace del comando del instructor para `carla`.
+- **Qué debe pasar:** no hay buzón. Ningún componente envía correo (2026-12-07) y `up` no publica un puerto de correo.
+- **Requisitos:** RNF-12.
+- **Prueba:** US-21 ❌5 ya no aplica: no hay envío. Amenazas T-79 y T-94, fuera de alcance desde el 2026-12-07.
 - **En la demostración:** no.
 
 ### AC-40: Usuarios de laboratorio fuera del laboratorio
@@ -527,7 +528,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 
 - **Atacante y punto de partida:** el correo de alguien, sin acceso a su buzón.
 - **Pasos:** se registra con ese correo y abre `RegisterConfirmation`, que muestra el enlace; o compara la respuesta con un correo que no existe.
-- **Qué debe pasar (T21):** el enlace solo llega por Mailpit y la pantalla responde igual exista o no la cuenta. **Hoy no se cumple:** pendiente de T21 por decisión del instructor (rev. H-05).
+- **Qué debe pasar (T21):** la pantalla no muestra un enlace de confirmación y responde igual exista o no la cuenta. Ningún componente envía correo (2026-12-07). **Hoy no se cumple:** pendiente de T21 por decisión del instructor (rev. H-05).
 - **Requisitos:** RF-03, RS-32.
 - **Prueba:** US-09 ❌3, ❌6 (T21). Amenazas T-101 y T-38.
 - **En la demostración:** no.

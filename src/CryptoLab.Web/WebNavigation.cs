@@ -52,6 +52,12 @@ public static class IdentityLinks
     /// <summary>Lista de passkeys.</summary>
     public const string Passkeys = Origin + "/Account/Manage/Passkeys";
 
+    /// <summary>Cambio de contraseña.</summary>
+    public const string ChangePassword = Origin + "/Account/Manage/ChangePassword";
+
+    /// <summary>Regeneración de los códigos de recuperación.</summary>
+    public const string RecoveryCodes = Origin + "/Account/Manage/GenerateRecoveryCodes";
+
     /// <summary>Cierre de las demás sesiones.</summary>
     public const string Sessions = Origin + "/Account/Manage/CloseOtherSessions";
 }

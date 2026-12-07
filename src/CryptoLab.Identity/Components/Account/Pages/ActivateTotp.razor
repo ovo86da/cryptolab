@@ -18,6 +18,15 @@
 @if (recoveryCodes is not null)
 {
     <ShowRecoveryCodes RecoveryCodes="recoveryCodes" StatusMessage="@message" />
+    @* La casilla no es un control de seguridad: los códigos ya están en pantalla. Evita
+       salir sin verlos. El botón sigue el ReturnUrl de este inicio, el mismo destino al
+       que iría un inicio que ya terminó (el /connect/authorize pendiente). La cookie de
+       sesión ya la escribió FinishPasswordAndTotpSignInAsync; aquí no se abre otra. *@
+    <div class="form-check mb-3 mt-4">
+        <input class="form-check-input" type="checkbox" id="codes-saved" />
+        <label class="form-check-label" for="codes-saved">Ya guardé mis códigos</label>
+    </div>
+    <button type="button" id="continue-to-bank" class="w-100 btn btn-lg btn-primary" data-continue-href="@SafeReturnUrl" disabled>Continuar al banco</button>
 }
 else if (user is not null)
 {

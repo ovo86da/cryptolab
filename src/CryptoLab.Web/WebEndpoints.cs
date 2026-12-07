@@ -19,6 +19,10 @@ public static class WebEndpoints
         app.MapGet("/register", () => Results.Redirect(IdentityLinks.Register));
         app.MapGet("/security/passkeys", () => Results.Redirect(IdentityLinks.Passkeys))
             .RequireAuthorization();
+        app.MapGet("/security/password", () => Results.Redirect(IdentityLinks.ChangePassword))
+            .RequireAuthorization();
+        app.MapGet("/security/recovery-codes", () => Results.Redirect(IdentityLinks.RecoveryCodes))
+            .RequireAuthorization();
         app.MapGet("/security/sessions", () => Results.Redirect(IdentityLinks.Sessions))
             .RequireAuthorization();
 
