@@ -13,6 +13,9 @@
   --muted: #52616d;
   --link: #0b5c70;
   --accent: #0e4a5a;
+  --title: #0b6478;
+  --subtitle: #2a56a8;
+  --topic: #9a4a06;
   --on-accent: #ffffff;
   --code-bg: #f0f4f5;
   --note-bg: #e3eff2;
@@ -42,6 +45,9 @@
   --muted: #a3b4bd;
   --link: #7fd0e2;
   --accent: #7fd0e2;
+  --title: #6fd3e8;
+  --subtitle: #a8c5ff;
+  --topic: #f2bd72;
   --on-accent: #0b1a20;
   --code-bg: #1b2830;
   --note-bg: #17313a;
@@ -126,8 +132,10 @@ main > section > figure > figcaption { max-width: var(--measure); margin-inline:
 /* Con JavaScript se ve una sección a la vez; sin él, el documento entero. */
 .js main > section:not(.current) { display: none; }
 h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.5rem; }
-h2 { font-size: 1.4rem; line-height: 1.3; margin: 2.75rem 0 0.75rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
-h3 { font-size: 1.1rem; margin: 1.9rem 0 0.5rem; }
+/* Un color por nivel: sección, apartado y título de párrafo. Así no se confunden entre sí. */
+h2 { color: var(--title); font-size: 1.4rem; line-height: 1.3; margin: 2.75rem 0 0.75rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+h3 { color: var(--subtitle); font-size: 1.1rem; margin: 1.9rem 0 0.5rem; }
+.topic { color: var(--topic); }
 .lead { font-size: 1.12rem; color: var(--muted); margin-top: 0; }
 li + li { margin-top: 0.3rem; }
 .pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
@@ -195,12 +203,15 @@ main > section > .term > figcaption, .term > figcaption { max-width: none; margi
 .cards.three, .cards.layers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .cards > * { margin: 0; }
 .card-box { --c: var(--muted); padding: 1rem 1.15rem; background: var(--panel); border: 1px solid var(--border); border-top: 4px solid var(--c); border-radius: 10px; }
-.card-box h3 { margin: 0 0 0.4rem; color: var(--c); }
+.card-box :is(h3, h4) { margin: 0 0 0.4rem; color: var(--c); font-size: 1.1rem; }
 .card-box p { margin: 0.3rem 0; }
 .card-box ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
 .k-web { --c: var(--web); }
 .k-identity { --c: var(--identity); }
-.k-api { --c: var(--api); }
+.k-api, .k-yes { --c: var(--api); }
+.k-no { --c: var(--attack); }
+.k-part { --c: var(--data); }
+.cards.zones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .never > li { padding: 0.85rem 1.05rem; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--attack); border-radius: 8px; }
 .never strong, .layers strong { display: block; margin-bottom: 0.2rem; }
 .never strong::before { content: "✕ "; color: var(--attack); }
@@ -326,7 +337,11 @@ main > section > .term > figcaption, .term > figcaption { max-width: none; margi
 /* Diagrama de flujo de datos (D03). data-a y data-b dicen qué une cada flecha; site.spec.ts lo comprueba. */
 .dfd-scroll { overflow-x: auto; max-width: 100%; }
 .dfd { display: block; width: 100%; min-width: 52rem; height: auto; }
-.dfd .zone { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
+.dfd .trust-no { --c: var(--attack); }
+.dfd .trust-part { --c: var(--data); }
+.dfd .trust-yes { --c: var(--api); }
+.dfd .zone { fill: var(--c); fill-opacity: 0.07; stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.dfd .ztag { fill: var(--c); font-family: var(--mono); font-weight: 700; }
 .dfd .card { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
 .dfd .name { fill: var(--text); font-family: system-ui, sans-serif; font-weight: 700; }
 .dfd .meta, .dfd .etag { fill: var(--muted); font-family: var(--mono); }

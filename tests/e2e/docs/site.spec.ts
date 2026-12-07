@@ -336,6 +336,33 @@ test('la auditoría del sitio nombra los eventos, causas y acciones que declara 
   }
 });
 
+test('cada zona del diagrama tiene su explicación, con el mismo nivel de confianza', async ({ page }) => {
+  await page.goto(`${site}#threats`);
+  const drawn = await page.locator('.dfd .ztag').allTextContents();
+  const cards = page.locator('.zones [data-zone]');
+  const zones = await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-zone')!));
+  // Las zonas son las que declara el threat model, sin otras y sin que falte una.
+  const model = readFileSync(path.join(repo, 'docs/threat-model.md'), 'utf8');
+  expect(zones).toEqual([...model.matchAll(/subgraph (Z\d+)\[/g)].map(([, id]) => id));
+  expect([...new Set(drawn.map((text) => text.split(' · ')[0]))].sort()).toEqual([...zones].sort());
+  for (const text of drawn) {
+    const [id, trust] = text.split(' · ');
+    const card = page.locator(`.zones [data-zone="${id}"]`);
+    expect((await card.locator('.pill').innerText()).toLowerCase()).toBe(trust.toLowerCase());
+    await expect(card).toContainText('Por qué.');
+  }
+});
+
+test('los títulos se distinguen por color en los dos temas', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${site}#practice`);
+    const colors = await page.locator('#practice').evaluate((section) =>
+      ['h1', 'h2', 'h3', 'p > .topic'].map((selector) => getComputedStyle(section.querySelector(selector)!).color));
+    expect(new Set(colors).size, colorScheme).toBe(4);
+  }
+});
+
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
   const source = readFileSync(file, 'utf8');
   expect(source).not.toMatch(/\/Users\/|~\/Documents|fuente-app/);
