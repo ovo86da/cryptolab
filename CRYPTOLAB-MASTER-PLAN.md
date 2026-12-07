@@ -57,7 +57,7 @@ Explicar hash, KDF, cifrado simétrico/asimétrico, firmas, TLS y gestión de cl
 | SQLite, EF Core | SQLite propuesto: no requiere servidor en ningún sistema operativo |
 | Pruebas | xUnit para unitarias e integración; Playwright con TypeScript para E2E, con autenticador virtual. bUnit opcional |
 | Git y GitHub | Base de trabajo; configurar repositorio dedicado |
-| Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La POC usa el .NET 10 instalado en la Mac; si la demostración corre en un devcontainer (validando también Cursor) o con el SDK instalado se decide después de la POC. Mailpit corre siempre en Docker |
+| Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La aplicación corre con el .NET 10 instalado en la Mac; el devcontainer queda documentado como pendiente. Sin Mailpit: ningún componente envía correo (2026-12-07) |
 | Entorno de los estudiantes | Devcontainer recomendado, que funciona igual en los tres sistemas; README con instalación nativa para Windows, macOS y Linux, sin verificar en cada sistema |
 | CI | Sin CI en el laboratorio: todo corre en local y el repositorio solo guarda el código. La CI se explica en la teoría |
 
