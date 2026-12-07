@@ -401,7 +401,7 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 - **Pasos:** busca en la salida de RF-19 una contraseña o una semilla; vuelve a ejecutar una rotación interrumpida esperando perder datos.
 - **Qué debe pasar:** el comando no fija ni muestra credenciales, y no envía ningún enlace; la rotación termina sin perder datos y no retira la versión anterior mientras quede algo cifrado con ella.
 - **Requisitos:** RF-19, RS-37.
-- **Prueba:** US-11 ❌2, ❌3; US-22 ❌7, pendientes de T24. Amenazas T-84 y T-85, fuera de alcance hasta T24.
+- **Prueba:** US-11 ❌2 y US-22 ❌7, pendientes de T24. US-11 ❌3 ya no aplica: no hay enlace. Amenazas T-84 y T-85, fuera de alcance hasta T24.
 - **En la demostración:** no.
 
 ## Casos agregados en la revisión

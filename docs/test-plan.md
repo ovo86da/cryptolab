@@ -1,6 +1,6 @@
 # Plan de pruebas de CryptoLab
 
-- **Versión:** 1.2 · 7 de diciembre de 2026. Se retira el buzón: US-21 ❌5 ya no aplica y no hay pruebas que lean correos. Se agregan los E2E de navegación de la cuenta (paso 11).
+- **Versión:** 1.2 · 7 de diciembre de 2026. Se retira el buzón: US-21 ❌5 y US-11 ❌3 ya no aplican y no hay pruebas que lean correos. Se agregan los E2E de navegación de la cuenta (paso 11).
 - **Versión 1.1** · 5 de diciembre de 2026 (S04: inventario con los casos de las historias 1.2). La 1.0 es del paso 9 del recorrido.
 - **Alcance:** las pruebas que existen al cerrar las tareas Imprescindibles (T01 a T20, con T18b, T18c y T18d). Las tareas Si da el tiempo (T21 a T26) agregan sus pruebas cuando se hagan.
 - **Fuentes:** [historias de usuario 1.2](user-stories.md) (casos ❌), [plan de tareas](implementation-plan.md) (qué tarea cubre cada caso) y las pruebas de `tests/`.
@@ -123,7 +123,7 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 | US-10 ❌5 | — | Si da el tiempo (T22) |
 | US-10 ❌6 | — | Si da el tiempo (T22) |
 | US-11 ❌2 | — | Si da el tiempo (T24) |
-| US-11 ❌3 | — | Si da el tiempo (T24) |
+| US-11 ❌3 | — | No aplica (2026-12-07: ningún componente envía correo) |
 | US-12 ❌4 | `Web/WebBffTests.cs` · `StolenCookie_AfterLogout_IsRejectedEvenIfRevocationFails` | Cubierto |
 | US-12 ❌5 | `Identity/OpenIddictTokenTests.cs` · `RefreshToken_AfterRevocation_IsRejected` | Cubierto |
 | US-12 ❌6 | `Identity/OpenIddictTokenTests.cs` · `EndSession_UnregisteredPostLogoutRedirectUri_DoesNotRedirectThere` | Cubierto |
@@ -188,15 +188,15 @@ Estados: **Cubierto** (hay una prueba automática que lo comprueba), **Manual** 
 |---|---|
 | Cubierto | 92 |
 | Manual | 0 |
-| Si da el tiempo (T21 a T26) | 20 |
+| Si da el tiempo (T21 a T26) | 19 |
 | Sin prueba | 0 |
-| No aplica (ADR 0002, y US-21 ❌5 desde el 2026-12-07) | 2 |
+| No aplica (ADR 0002, y US-21 ❌5 y US-11 ❌3 desde el 2026-12-07) | 3 |
 | **Total de casos ❌ en las historias 1.2** | **114** |
 
 - Ningún caso Imprescindible quedó sin prueba. Los cuatro casos *(Si)* dentro de tareas Imprescindibles que ya se hicieron (US-01 ❌11, US-03 ❌10, US-18 ❌9, US-19 ❌11) están cubiertos, igual que US-22 ❌8; US-22 ❌9 no se hizo en T03 y queda para T24.
 - Ningún caso ❌ depende solo de una prueba manual. Las pruebas manuales de arriba complementan casos ya cubiertos (US-02 ❌6 en Safari) o puntos que no son ❌.
 - Las historias 1.2 agregaron 8 casos (US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8) y volvieron Imprescindibles US-08 ❌2 a ❌4, que ya no esperan a T23. US-01 ❌10 y US-24 ❌7 se ampliaron con la misma fila.
-- US-21 ❌5 ya no aplica: el 2026-12-07 se decidió que ningún componente envía correo, y se quitaron el buzón y sus pruebas.
+- US-21 ❌5 y US-11 ❌3 ya no aplican: el 2026-12-07 se decidió que ningún componente envía correo, y se quitaron el buzón y sus pruebas. US-11 ❌3 probaba el enlace del comando del instructor, que ya no existe.
 
 ## Última corrida completa
 

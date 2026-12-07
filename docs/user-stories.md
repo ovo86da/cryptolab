@@ -1,6 +1,6 @@
 # Historias de usuario de CryptoLab
 
-- **Versión:** 1.3 · 7 de diciembre de 2026. Ningún componente envía correo (decisión del 2026-12-07). Los criterios que pedían un buzón pasan a decir que no hay envío. US-21 ❌5 ya no aplica.
+- **Versión:** 1.3 · 7 de diciembre de 2026. Ningún componente envía correo (decisión del 2026-12-07). Los criterios que pedían un buzón pasan a decir que no hay envío. US-21 ❌5 y US-11 ❌3 ya no aplican.
 - **Versión 1.2** · 5 de diciembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.5, aprobados por el instructor al cerrar S03: US-05 ❌10 a ❌12, US-07 ❌8, US-08 ❌4, US-09 ❌6, US-19 ❌12 y US-21 ❌8; amplía US-01 ❌10 y US-24 ❌7. US-07 ❌8 y US-08 ❌2 a ❌4 son Imprescindibles aunque la historia sea Si da el tiempo, porque las páginas están publicadas.
 - **Versión 1.1** · 30 de noviembre de 2026. Agrega los casos negativos que pidió el [threat model](threat-model.md) 0.4 y ajusta US-02, US-04, US-14, US-21, US-22 y US-23 a los [requisitos](requirements.md) 1.2. Los casos marcados *Si da el tiempo* tienen esa prioridad aunque la historia sea Imprescindible.
 - **Estado:** aprobadas por el instructor el 30 de noviembre de 2026, junto con los [requisitos](requirements.md) (etapa `stage-01-requirements`). Los cambios de la 1.2, el 5 de diciembre de 2026, junto con los requisitos 1.4.
@@ -204,7 +204,7 @@ Como instructor, quiero restablecer los factores de un usuario que perdió la pa
 
 1. Dado que `carla` lo perdió todo, cuando el instructor ejecuta el comando local, entonces se eliminan sus passkeys, su semilla TOTP y sus códigos de recuperación, se cierran sus sesiones y queda en la auditoría. No se envía un enlace: ningún componente envía correo.
 2. ❌ **El instructor conoce la credencial.** Dado el comando, cuando termina, entonces no fijó ni mostró ninguna contraseña ni ninguna semilla.
-3. ❌ **Enlace reutilizado.** Dado que `carla` usó el enlace, cuando se vuelve a abrir, entonces se rechaza.
+3. ❌ **Enlace reutilizado.** Ya no aplica (2026-12-07): ningún componente envía correo, así que el comando no envía un enlace que se pueda reutilizar.
 
 ---
 
