@@ -354,6 +354,91 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
 - **Casos ❌:** US-05 ❌10, ❌11, ❌12; US-08 ❌2; US-21 ❌8.
 - **Notas:** el inventario de `test-plan.md` se actualiza con los casos nuevos de las historias 1.2. Si la lista de contraseñas prohibidas necesita una dependencia, se pide aprobación antes (regla 3 de `AGENTS.md`).
 
+## Sitio de documentación para los estudiantes (paso 11)
+
+Aprobado por el instructor el 7 de diciembre de 2026, después de `v1.0.0`. Al cerrar D03, el instructor pone la etiqueta `v1.1.0`; `v1.0.0` no se mueve. Es una sola tarea en tres partes, D01 a D03, una por sesión y en este orden: las tres editan el mismo `index.html`. Los ids empiezan con D porque T21 y T22 ya nombran dos cosas: las filas de la Fase 6 y, en la bitácora, los trabajos de la entrega. Rama de cada parte: `task/D01-site-base`, `task/D02-site-internals` y `task/D03-site-practice`.
+
+**Qué produce:** `docs/site/`, un sitio estático que se abre con doble clic en `docs/site/index.html`, sin servidor y sin internet.
+
+```text
+docs/site/
+  index.html              # todas las secciones, cada una en su <section id="...">
+  assets/site.css         # modo claro y oscuro, índice fijo, impresión
+  assets/site.js          # índice, buscador, tema y botón de copiar
+  assets/diagrams.js      # arquitectura y flujos interactivos (D02)
+  img/                    # capturas de Playwright; touch-id-*.png las aporta el instructor
+tests/e2e/docs/           # capture.spec.ts (capturas) y site.spec.ts (comprobación del sitio)
+tests/e2e/playwright.capture.config.ts
+tests/e2e/playwright.site.config.ts
+```
+
+**Reglas de las tres partes:**
+
+- **Contenido.** Sale del repositorio en la etiqueta `v1.0.0`. Si un documento y el código no coinciden, vale el código, y la diferencia va en el reporte de la tarea. No se cambia código funcional ni documentos aprobados. Lo que no se ejecutó se marca como no verificado.
+- **Lector.** El estudiante, en español y de tú. Sin notas del instructor, guion de clase, tiempos ni rutas personales. Los comandos se ejecutan desde la raíz del repositorio.
+- **Formato.** Documentación, no diapositivas: índice fijo a la izquierda, modo claro y oscuro (el del sistema, con botón), buscador, botón de copiar en los comandos y, a la vista, la fecha y la etiqueta que documenta.
+- **Sin dependencias nuevas.** HTML, CSS y JavaScript escritos a mano, sin CDN, fuentes externas ni generador. Como se abre con `file://`, los scripts son clásicos: sin módulos ES y sin `fetch`. Los enlaces a archivos del repositorio son relativos; solo "Referencias" y la descarga de herramientas enlazan a internet.
+- **Diagramas.** SVG dentro de la página, con colores de variables CSS. Cada diagrama interactivo tiene el mismo contenido en texto y se maneja con el teclado.
+- **JavaScript sin `innerHTML` con texto variable**, ni `eval`: el sitio también pasa por Semgrep.
+- **Entorno.** CryptoLab se levanta en local en una Mac. Otros sistemas operativos no están verificados, y se dice así. El devcontainer, con la frase de los demás documentos: no entra en `v1.0.0`; queda como mejora futura. Mailpit solo se nombra en "Recorrer las etapas".
+- **Secretos.** Los usuarios y las semillas del laboratorio ya son públicos en el README. Las filas de ejemplo salen de un laboratorio recién creado, con hashes, cifrados e ids recortados. Nunca se muestra el contenido de un `.key` ni de `web-client.secret`.
+- **Lectura.** La línea "Leer:" autoriza en D03 el threat model y los casos de abuso: es documentación, no implementación.
+- **Casos ❌:** ninguno; no cambia el comportamiento de la aplicación. En su lugar, `site.spec.ts` comprueba el sitio y cada parte la deja pasando.
+
+| Parte | Secciones |
+|---|---|
+| D01 | Inicio, Empezar, Recorrer las etapas, Decisiones, Cómo se construyó con IA, Problemas comunes |
+| D02 | Arquitectura, Datos, Claves y secretos, Registros y auditoría, Flujos |
+| D03 | Guía práctica, Pruebas y herramientas, Threat model, Glosario, Referencias |
+
+El índice conserva el orden que pidió el instructor: inicio, empezar, etapas, arquitectura, datos, claves, registros, flujos, guía práctica, pruebas, threat model, decisiones, IA, glosario, problemas comunes y referencias. Una sección sin escribir no aparece en el índice.
+
+### D01 · Base del sitio y secciones de entrada
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** `v1.0.0`
+- **Leer:** `README.md`; `global.json`, `Directory.Packages.props` y `tests/e2e/package.json`; plan maestro §5, §6, §7 y §9; ADR 0001 y 0002; "Dónde estamos en el proceso" de la bitácora; los títulos de este plan; "Problemas conocidos" de `instructor-guide.md`; `.claude/agents/`, `.claude/skills/`, `.claude/rules/` y `.githooks/pre-commit`; `tools/CryptoLab.Tool`; los mensajes de las etiquetas (`git tag -n9`) y `git diff --stat` entre etiquetas consecutivas.
+- **Qué hace:**
+  - La base: `index.html`, `site.css`, `site.js` y `site.spec.ts` con su configuración.
+  - **Inicio:** qué es CryptoLab y qué demuestra; que corre en local en una Mac; el stack con las versiones exactas de los archivos; las decisiones de arquitectura principales; y cómo se construyó: 11 pasos y tareas pequeñas, una por una (T01 a T20, las correcciones S01 a S04 y las de la entrega, sin sus ids repetidos).
+  - **Empezar:** qué instalar y con qué versión, incluido Docker solo para el hook de Gitleaks y Semgrep; certificado, `keys init`, `up` y `reset`; direcciones y usuarios de prueba.
+  - **Recorrer las etapas:** qué contiene cada etiqueta, de `stage-00-initial` a `v1.0.0`; `git worktree add`, `git diff` entre etiquetas y `git worktree remove`. Cuidados: un solo `up` a la vez (mismos puertos), un `data/` por worktree, claves de `~/.cryptolab/keys` compartidas, cookies y passkeys de `localhost` compartidas por el navegador, y Docker para el `up` de `stage-04-scaffolding` a `stage-07-security`, que todavía levanta el buzón.
+  - **Decisiones:** los dos ADR resumidos (contexto, decisión, alternativas y consecuencias), con enlace al original.
+  - **Cómo se construyó con IA:** los agentes y sus límites, `AGENTS.md`, la skill, las rules, el hook y la lista de tareas, con una tarea real como ejemplo.
+  - **Problemas comunes:** síntoma, causa y solución.
+- **Por verificar:**
+  - El recorrido con worktrees, ejecutado: crear uno de `stage-07-security`, correr su `up` con las claves existentes, comprobar que crea su propio `data/`, compararlo con `v1.0.0` y quitarlo. Si `git worktree remove` pide `--force` por los archivos generados, se documenta.
+  - Que copiar y recordar el tema funcionen con `file://` en Chrome y Safari. Si el navegador no lo permite, el sitio sigue funcionando sin eso. Safari lo comprueba el instructor.
+- **Hecho cuando:** `site.spec.ts` pasa, abriendo el sitio con `file://` y sin red: ninguna petición fuera de `file:`, ningún error de consola, todos los enlaces internos y relativos existen, todas las imágenes cargan, el buscador encuentra un término de cada sección, el tema cambia, copiar entrega el comando exacto, no hay rutas personales y "Mailpit" solo aparece en "Recorrer las etapas". Las versiones coinciden con los archivos del repositorio y los comandos de "Empezar" y "Recorrer las etapas" se ejecutaron, con su salida en el reporte.
+
+### D02 · CryptoLab por dentro
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** D01
+- **Requisitos que explica:** RS-03, RS-07, RS-09, RS-14, RS-18 a RS-22, RS-35, RS-38 a RS-41, RS-46, RS-57, RS-58.
+- **Leer:** esos requisitos; `oidc-client-registration.md`; ADR 0002; en el código, `Data/` de identidad y de la API, `LabKeys`, `CryptoLabDataProtection`, `StepUpBinding`, los protectores y hashers de identidad, `CryptoLabSignInManager`, `ReauthenticationGrantStore`, `OpenIddictEndpoints`, `SecurityAudit`, `TransferAudit`, `TransferService`, `SessionRevocation`, y la sesión, la renovación, las transferencias y el cierre de la web; `tests/CryptoLab.Tests/Logs/LogSecretsTests.cs`. Como referencia de diseño, fuera del repositorio: `~/Documents/Curso/fuente-app/src/arch.py` y `flujos.py`. Están desactualizados (antes de S01 a S04 y del retiro de Mailpit): cada paso se comprueba contra el código.
+- **Qué hace:**
+  - **Arquitectura:** diagrama interactivo (al elegir un componente se ven su función, su puerto y sus conexiones), tabla de componentes y puertos, y por qué la web es un BFF.
+  - **Datos:** un diagrama entidad-relación por base (`identity.db` y `api.db`); las tablas importantes, qué guardan, cómo se protege cada columna sensible y filas de ejemplo.
+  - **Claves y secretos:** `master.key`, `pepper.key`, `web-client.secret` y las claves efímeras: qué protege cada una, dónde vive, quién la lee y qué pasa si se pierde o se roba.
+  - **Registros y auditoría:** qué va al log técnico y qué a la tabla de auditoría de cada base, el formato, el catálogo de eventos que el código emite, lo que nunca se registra, cómo se evita la inyección en el log y la prueba de RS-41.
+  - **Flujos:** los seis de la referencia, paso a paso y con el porqué de cada paso: entrar con passkey, entrar con contraseña y TOTP, activar el TOTP, registrar una passkey (con la reautenticación ligada de S04), transferir con step-up y cerrar sesión.
+- **Nota:** la auditoría se explica como la dejó RS-46 en los requisitos 1.6: la protegen la aplicación y los triggers `AuditEvents_NoUpdate` y `AuditEvents_NoDelete`, y quien tiene acceso directo a la base puede saltárselos.
+- **Hecho cuando:** `site.spec.ts` pasa, ampliada para recorrer cada componente y cada flujo de principio a fin con el teclado; las tablas y columnas coinciden con el esquema real (`sqlite3 … .schema` sobre bases recién creadas); cada evento de auditoría listado existe en el código; y el reporte lista las diferencias con `arch.py` y `flujos.py`.
+
+### D03 · Guía práctica, pruebas, threat model y cierre
+
+- **Prioridad:** Imprescindible · **Rol:** Frontend Tester · **Depende de:** D02
+- **Leer:** "Demostración en clase" y "Limitaciones del laboratorio que se documentan" de los requisitos; `test-plan.md` sin el inventario; `tests/e2e/support/` y las specs `demo`, `attack-page` y `account-navigation`; "Ataques" de `instructor-guide.md`; "Semgrep" del README; `security-review.md`, resumen, estado de los hallazgos y §5; `threat-model.md` §1, §2, §3, §6 y §7, y de §4 solo las amenazas que se citen; los títulos de `abuse-cases.md` y los casos que se citen. Como lista de ejercicios, fuera del repositorio: `~/Documents/Curso/guia-prueba-manual.md`, anterior al paso 11 y con notas del instructor, que no se copian.
+- **Qué hace:**
+  - **Capturas:** `capture.spec.ts` recorre cada pantalla con el laboratorio y los ayudantes que ya usan las E2E, y guarda los PNG en `docs/site/img/` con nombre y tamaño fijos. No entra en la corrida normal de `npx playwright test`.
+  - **Guía práctica:** demostración principal, gestión de la cuenta, transferencias, ataques, sesión, mirar por dentro y pruebas automáticas. Cada ejercicio lleva objetivo, pasos, qué deberías ver (con captura), por qué y requisito. Lo que se mira en DevTools, la terminal o la base va como texto, no como captura.
+  - **Pruebas y herramientas:** xUnit, Playwright con autenticador virtual, Gitleaks y Semgrep: cómo se ejecutan, qué cubren y dónde entran en el flujo de trabajo. Lo que solo está en la teoría (CI, SCA, SBOM, triage local y lo demás de §9 y §10 del plan maestro que no se hizo) va marcado "solo teoría".
+  - **Threat model:** diagrama de flujo de datos con los límites de confianza, STRIDE con una amenaza real por categoría, casos de abuso elegidos con su prueba, y riesgos aceptados.
+  - **Glosario** y **Referencias** de todo el sitio.
+  - **Cierre:** enlace al sitio en el README; corregir en el README y en `instructor-guide.md` las frases que dicen que `v1.0.0` podría no existir; fecha final y lectura completa del sitio como estudiante.
+- **Capturas que aporta el instructor**, ya entregadas en `~/Documents/Curso/capturas/` y revisadas (solo muestran `localhost` y `ana@cryptolab.test`). Se copian a `docs/site/img/`: `touch-id-register.png` (registrar la passkey), `touch-id-login.png` (entrar con ella) y `touch-id-step-up.png` (confirmar los USD 2.000).
+- **Si no cabe en la sesión:** se detiene con la guía práctica y las pruebas terminadas, y el threat model, el glosario, las referencias y el cierre pasan a D04, con la aprobación del instructor.
+- **Hecho cuando:** las 16 secciones están en el índice; `capture.spec.ts` regenera todas las capturas desde un laboratorio nuevo; `site.spec.ts` pasa; cada ejercicio cita un requisito que existe y se comprobó con una E2E o a mano, y lo que no se comprobó se dice; `dotnet build`, `dotnet test` y `npx playwright test` pasan, y las cantidades de pruebas del sitio son las de esa corrida; Gitleaks y la corrida de Semgrep del README terminan sin hallazgos; y `git diff v1.0.0 -- src tools openapi.yaml global.json Directory.Packages.props` sale vacío: el sitio describe la misma aplicación que la etiqueta.
+
 ## Fase 6 · Si da el tiempo
 
 **Leer:** los requisitos y casos ❌ de su fila. T22 y T23, además, RS-14 y RS-22; T25, `listActivity` de `openapi.yaml`.
