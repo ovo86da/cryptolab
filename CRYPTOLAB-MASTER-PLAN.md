@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
 **Versión:** 0.7 · 3 de diciembre de 2026  
-**Estado:** pasos 1 a 10 hechos (etiqueta `stage-07-security`): la aplicación está completa, probada y revisada. Sigue la entrega (paso 11, etiqueta `v1.0.0`) y la preparación de la clase. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
+**Estado:** pasos 1 a 11 hechos (etiqueta `v1.0.0`): la aplicación está completa, probada, revisada y documentada (README y `docs/instructor-guide.md`). Sigue la preparación de la clase. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -58,7 +58,7 @@ Explicar hash, KDF, cifrado simétrico/asimétrico, firmas, TLS y gestión de cl
 | Pruebas | xUnit para unitarias e integración; Playwright con TypeScript para E2E, con autenticador virtual. bUnit opcional |
 | Git y GitHub | Base de trabajo; configurar repositorio dedicado |
 | Entorno del instructor | macOS Apple Silicon, con las herramientas de desarrollo en contenedores cuando sea posible. La aplicación corre con el .NET 10 instalado en la Mac; el devcontainer queda documentado como pendiente. Sin Mailpit: ningún componente envía correo (2026-12-07) |
-| Entorno de los estudiantes | Devcontainer recomendado, que funciona igual en los tres sistemas; README con instalación nativa para Windows, macOS y Linux, sin verificar en cada sistema |
+| Entorno de los estudiantes | README con instalación nativa para Windows, macOS y Linux, sin verificar en cada sistema. El devcontainer es una mejora futura (2026-12-07) |
 | CI | Sin CI en el laboratorio: todo corre en local y el repositorio solo guarda el código. La CI se explica en la teoría |
 
 **Mini app de passkeys (generación en vivo).** Se genera en clase con tres prompts mientras el instructor explica. Muestra que con IA una app así sale en minutos; CryptoLab muestra lo que le falta para un banco.
@@ -126,7 +126,6 @@ cryptolab/
   AGENTS.md
   .editorconfig
   global.json                   # fija el SDK de .NET 10
-  .devcontainer/
   docs/
     decision-log.md
     principles.md
@@ -179,7 +178,7 @@ Pruebas positivas y negativas: challenge consumido/replay, origin/RP ID incorrec
 7. POC Docker MCP, credenciales dedicadas, permisos y aislamiento; seleccionar servidores reales.
 8. POC hooks y escaneo asíncrono por SHA; definir cola y reportes.
 9. POC Ollama/LM Studio y triage; seleccionar modelo y script.
-10. Implementar por tareas aprobadas, revisar y probar; devcontainer y README de instalación nativa.
+10. Implementar por tareas aprobadas, revisar y probar; README de instalación nativa.
 11. Mini app de passkeys: punto de partida, prompts, ensayo con tiempos medidos y etiquetas `demo-inicio` y `demo-final`.
 12. Revisar la presentación: ajustar el bloque 3 con la evidencia real, decidir qué diapositivas quedan como consulta, ensayar la clase y preparar el examen de 20 preguntas y su solucionario.
 
