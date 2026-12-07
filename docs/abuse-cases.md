@@ -1,6 +1,6 @@
 # Casos de abuso de CryptoLab
 
-- **Versión:** 0.6 · 7 de diciembre de 2026. AC-39 deja de tener un buzón que abrir: ningún componente envía correo.
+- **Versión:** 0.6 · 7 de diciembre de 2026. AC-39 deja de tener un buzón que abrir: ningún componente envía correo. AC-41 queda pendiente de T24: sus dos comandos no están implementados en `v1.0.0`.
 - **Versión 0.5** · 5 de diciembre de 2026 (tarea S03)
 - **Estado:** aprobado por el instructor el 5 de diciembre de 2026, junto con el [threat model](threat-model.md) 0.5 (S03). Las pruebas citadas son las de las [historias de usuario 1.2](user-stories.md). Desde la 0.5 se cita también el nombre de la prueba.
 - **Fuentes:** [requisitos 1.4](requirements.md), [historias de usuario 1.2](user-stories.md), [ADR 0002](adr/0002-logout-propagation.md), [POC 0001](poc/0001-passkeys-openiddict.md) y, desde la 0.5, la [revisión de seguridad](security-review.md) del paso 10. "rev. H-nn" es un hallazgo de esa revisión.
@@ -396,11 +396,12 @@ Cada caso está escrito desde el atacante. Hay uno por cada amenaza del threat m
 
 ### AC-41: El comando del instructor y la rotación
 
+- **Estado:** pendiente de T24. `user recover` (RF-19) y `keys rotate` (RS-37) no están implementados en `v1.0.0`; el caso describe el diseño y hoy no se puede ejecutar.
 - **Atacante y punto de partida:** la salida del comando del instructor, o una rotación que se cortó.
 - **Pasos:** busca en la salida de RF-19 una contraseña o una semilla; vuelve a ejecutar una rotación interrumpida esperando perder datos.
-- **Qué debe pasar:** el comando no fija ni muestra credenciales, y su enlace sirve una sola vez; la rotación termina sin perder datos y no retira la versión anterior mientras quede algo cifrado con ella.
+- **Qué debe pasar:** el comando no fija ni muestra credenciales, y no envía ningún enlace; la rotación termina sin perder datos y no retira la versión anterior mientras quede algo cifrado con ella.
 - **Requisitos:** RF-19, RS-37.
-- **Prueba:** US-11 ❌2, ❌3; US-22 ❌7. Amenazas T-84 y T-85.
+- **Prueba:** US-11 ❌2, ❌3; US-22 ❌7, pendientes de T24. Amenazas T-84 y T-85, fuera de alcance hasta T24.
 - **En la demostración:** no.
 
 ## Casos agregados en la revisión
