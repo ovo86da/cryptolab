@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
 **Versión:** 0.7 · 3 de diciembre de 2026  
-**Estado:** pasos 1 a 8 hechos (etiqueta `stage-05-implementation`): la aplicación está completa y probada. Siguen las pruebas (paso 9), la revisión de seguridad (paso 10) y la entrega (paso 11). El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
+**Estado:** pasos 1 a 10 hechos (etiqueta `stage-07-security`): la aplicación está completa, probada y revisada. Sigue la entrega (paso 11, etiqueta `v1.0.0`) y la preparación de la clase. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
