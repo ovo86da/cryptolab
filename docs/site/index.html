@@ -805,19 +805,10 @@ END;</code></pre>
 <section id="flows">
 <h1>Flujos</h1>
 <p class="lead">Seis caminos, del clic al efecto. En cada paso está el porqué, no solo la llamada.</p>
-<p>Haz clic en un paso, o entra en la lista con Tab y recórrela con las flechas. El diagrama muestra de quién a quién va el paso actual; el texto de debajo es el mismo contenido.</p>
+<p>Cada columna es un participante y cada flecha, un mensaje; el orden va de arriba abajo. Pulsa <strong>Reproducir</strong> para ver el recorrido, o haz clic en cualquier fila del diagrama para leer su porqué. Con el teclado, usa los botones, o las flechas cuando el foco está en el paso.</p>
 
 <h2 id="flow-passkey">Entrar con passkey</h2>
 <div class="flow" id="flow-passkey-steps">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-passkey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-passkey)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-passkey)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
     <button type="button" aria-current="step" data-label="GET /login" aria-describedby="flow-passkey-1">
@@ -834,7 +825,7 @@ END;</code></pre>
     <p class="why" id="flow-passkey-2">El <code>code_verifier</code> no sale de la web: a identidad va su hash SHA-256, el <code>code_challenge</code>. <code>state</code> ata la respuesta a esta petición y <code>nonce</code> ata el ID token. Las cookies de correlación y de nonce viven en <code>/signin-oidc</code> y no llevan <code>__Host-</code>, porque ese prefijo exige <code>Path=/</code>.</p>
   </li>
   <li>
-    <button type="button" data-label="/connect/authorize" aria-describedby="flow-passkey-3">
+    <button type="button" data-label="302 | /connect/authorize" aria-describedby="flow-passkey-3">
       <span class="route">Web → Navegador → Identidad</span>
       <span class="act">Redirección con el challenge</span>
     </button>
@@ -848,22 +839,22 @@ END;</code></pre>
     <p class="why" id="flow-passkey-4">Todavía no hay cookie de identidad. <code>ReturnUrl</code> solo acepta una ruta local, para que el login no sirva de redirección a otro sitio. Arriba está la passkey; debajo, el correo y la contraseña.</p>
   </li>
   <li>
-    <button type="button" data-label="credentials.get" aria-describedby="flow-passkey-5">
-      <span class="route">Navegador → Autenticador</span>
+    <button type="button" data-label="credentials.get | la firma" aria-describedby="flow-passkey-5">
+      <span class="route">Navegador → Autenticador → Navegador</span>
       <span class="act">Ceremonia WebAuthn</span>
     </button>
     <p class="why" id="flow-passkey-5">Identidad genera un challenge de un solo uso, con RP ID <code>localhost</code> y <code>userVerification: required</code>. Touch ID o el PIN ocurren en el equipo: la huella y la clave privada no viajan. El navegador escribe el origin real en <code>clientDataJSON</code>. Un script no lo puede cambiar.</p>
   </li>
   <li>
-    <button type="button" data-label="verifica" aria-describedby="flow-passkey-6">
-      <span class="route">Identidad</span>
-      <span class="act">Verifica la assertion</span>
+    <button type="button" data-label="envía la firma" aria-describedby="flow-passkey-6">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Recibe la firma y la verifica</span>
     </button>
     <p class="why" id="flow-passkey-6">Comprueba el origin <code>https://localhost:7101</code>, el flag UV, la firma con la clave pública y que el challenge no se haya usado. Ese registro vive en memoria. Una cuenta bloqueada tampoco entra con passkey. En localhost todos los puertos comparten el RP ID: sin la lista fija, una firma pedida desde otro puerto serviría. La base solo tiene la clave pública.</p>
   </li>
   <li>
-    <button type="button" data-label="amr = hwk" aria-describedby="flow-passkey-7">
-      <span class="route">Identidad → Navegador</span>
+    <button type="button" data-label="cookie + código | /signin-oidc" aria-describedby="flow-passkey-7">
+      <span class="route">Identidad → Navegador → Web</span>
       <span class="act">Cookie de identidad y el código</span>
     </button>
     <p class="why" id="flow-passkey-7">La cookie es <code>__Host-cryptolab-idp</code>, con <code>amr = hwk</code> y <code>auth_time</code>. El código de autorización vuelve a la web, sirve una vez y dura cinco minutos. Sin el verifier no se canjea.</p>
@@ -887,19 +878,10 @@ END;</code></pre>
 
 <h2 id="flow-totp">Entrar con contraseña y TOTP</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-totp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-totp)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-totp)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
-    <button type="button" aria-current="step" data-label="el mismo OIDC" aria-describedby="flow-totp-1">
-      <span class="route">Web → Identidad</span>
+    <button type="button" aria-current="step" data-label="302 | /connect/authorize" aria-describedby="flow-totp-1">
+      <span class="route">Web → Navegador → Identidad</span>
       <span class="act">El mismo comienzo</span>
     </button>
     <p class="why" id="flow-totp-1">Hasta <code>/Account/Login</code> es el flujo de la passkey. La web no elige cómo te vas a autenticar.</p>
@@ -912,22 +894,22 @@ END;</code></pre>
     <p class="why" id="flow-totp-2">Van por HTTPS solo a identidad, con el token antiforgery. La web no los ve y el log no los escribe.</p>
   </li>
   <li>
-    <button type="button" data-label="pepper" aria-describedby="flow-totp-3">
+    <button type="button" data-label="lee el hash" aria-describedby="flow-totp-3">
       <span class="route">Identidad → identity.db</span>
       <span class="act">Quita el pepper y verifica el hash</span>
     </button>
     <p class="why" id="flow-totp-3">AES-GCM con <code>pepper.key</code> y dato asociado <code>id|versión</code>, y después PBKDF2 de 220.000 iteraciones. Un fallo suma. Al quinto, la cuenta se bloquea 1, 5, 15 y 60 minutos. Una copia de la base, sin el pepper, no alcanza para atacar los hashes.</p>
   </li>
   <li>
-    <button type="button" data-label="falta el segundo" aria-describedby="flow-totp-4">
+    <button type="button" data-label="pide el código" aria-describedby="flow-totp-4">
       <span class="route">Identidad → Navegador</span>
       <span class="act">La contraseña correcta no abre sesión</span>
     </button>
     <p class="why" id="flow-totp-4">Con TOTP ya activado vas a <code>/Account/LoginWith2fa</code>, con una cookie temporal de dos pasos. Sin TOTP, como dora, vas a activarlo. Este paso intermedio no se anota como inicio.</p>
   </li>
   <li>
-    <button type="button" data-label="6 dígitos" aria-describedby="flow-totp-5">
-      <span class="route">App TOTP → Identidad</span>
+    <button type="button" data-label="6 dígitos | envía el código" aria-describedby="flow-totp-5">
+      <span class="route">App TOTP → Navegador → Identidad</span>
       <span class="act">El código de seis dígitos</span>
     </button>
     <p class="why" id="flow-totp-5">La semilla guardada es <code>totp1</code>. Se descifra con la clave de datos, que a su vez está envuelta con <code>master.key</code>. El id del usuario es el dato asociado: el cifrado de otra fila no abre.</p>
@@ -940,8 +922,8 @@ END;</code></pre>
     <p class="why" id="flow-totp-6">Acepta el paso de 30 segundos anterior, el actual o el siguiente, y solo si es posterior al último que ya aceptó. Un código capturado no se reutiliza. Un fallo suma al mismo bloqueo que la contraseña.</p>
   </li>
   <li>
-    <button type="button" data-label="amr = mfa" aria-describedby="flow-totp-7">
-      <span class="route">Identidad → Web</span>
+    <button type="button" data-label="cookie + código | /signin-oidc | canje del código" aria-describedby="flow-totp-7">
+      <span class="route">Identidad → Navegador → Web → Identidad</span>
       <span class="act">Sesión y los mismos tokens</span>
     </button>
     <p class="why" id="flow-totp-7">La cookie de identidad lleva <code>amr = mfa</code>. El código, el canje y la cookie de la web son los de la passkey. El método exacto queda en la auditoría, no dentro de <code>amr</code>.</p>
@@ -949,7 +931,7 @@ END;</code></pre>
   <li>
     <button type="button" data-label="código reenviado" aria-describedby="flow-totp-8">
       <span class="route">Atacante → Identidad</span>
-      <span class="act">Lo que el TOTP no frena: un proxy usa el código primero</span>
+      <span class="act">Un proxy reenvía el código: el TOTP no lo frena</span>
     </button>
     <p class="why" id="flow-totp-8">El TOTP protege una contraseña robada o adivinada. No frena a quien reenvía en vivo lo que escribes. La passkey sí ata la firma al origin del sitio.</p>
   </li>
@@ -958,15 +940,6 @@ END;</code></pre>
 
 <h2 id="flow-activate">Activar el TOTP</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-activate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-activate)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-activate)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
     <button type="button" aria-current="step" data-label="contraseña de dora" aria-describedby="flow-activate-1">
@@ -1004,8 +977,8 @@ END;</code></pre>
     <p class="why" id="flow-activate-5">La auditoría dice <code>credential_change</code> / <code>totp_enabled</code>, sin la semilla. Los diez códigos de recuperación se muestran una vez y se guardan con hash <code>rc1</code>: HMAC-SHA256, sal, y una subclave HKDF que no es la clave AES de la semilla. Identity, tal como viene, los guardaría en claro.</p>
   </li>
   <li>
-    <button type="button" data-label="ahora sí hay sesión" aria-describedby="flow-activate-6">
-      <span class="route">Identidad → Web</span>
+    <button type="button" data-label="cookie + código | /signin-oidc" aria-describedby="flow-activate-6">
+      <span class="route">Identidad → Navegador → Web</span>
       <span class="act">Sesión, y sigue el authorize</span>
     </button>
     <p class="why" id="flow-activate-6">Recién aquí hay cookie de identidad, con <code>amr = mfa</code>. Si recargas, los diez códigos no vuelven a aparecer. El resto del ingreso es un inicio normal.</p>
@@ -1015,15 +988,6 @@ END;</code></pre>
 
 <h2 id="flow-register">Registrar una passkey</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-register" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-register)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-register)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
     <button type="button" aria-current="step" data-label="Passkeys" aria-describedby="flow-register-1">
@@ -1054,15 +1018,15 @@ END;</code></pre>
     <p class="why" id="flow-register-4">Guarda tu id, el id de sesión <code>cryptolab_session</code>, la acción <code>add_passkey</code> y la hora. Dura dos minutos y se usa una vez. Otra sesión del mismo usuario, u otra acción, no la consume. La copia exacta de la cookie es la misma sesión: ese límite está documentado aparte.</p>
   </li>
   <li>
-    <button type="button" data-label="credentials.create" aria-describedby="flow-register-5">
-      <span class="route">Navegador → Autenticador</span>
+    <button type="button" data-label="credentials.create | clave pública" aria-describedby="flow-register-5">
+      <span class="route">Navegador → Autenticador → Navegador</span>
       <span class="act">Crea el par de claves</span>
     </button>
     <p class="why" id="flow-register-5">Challenge nuevo, RP ID <code>localhost</code>, verificación de usuario obligatoria y <code>attestation: none</code>: no se pide la marca del dispositivo. Como máximo diez passkeys. El origin tiene que ser <code>https://localhost:7101</code>. Al servidor llega la clave pública. En una Mac el llavero puede sincronizarla; CryptoLab no interviene en eso.</p>
   </li>
   <li>
-    <button type="button" data-label="la misma transacción" aria-describedby="flow-register-6">
-      <span class="route">Identidad → identity.db</span>
+    <button type="button" data-label="clave pública | una transacción" aria-describedby="flow-register-6">
+      <span class="route">Navegador → Identidad → identity.db</span>
       <span class="act">Consume la prueba y guarda</span>
     </button>
     <p class="why" id="flow-register-6">Las dos cosas van juntas. Si la prueba venció o ya se usó, la passkey no se inserta. El formulario lleva antiforgery: otra página en otro puerto no puede enviarlo.</p>
@@ -1086,18 +1050,9 @@ END;</code></pre>
 
 <h2 id="flow-transfer">Transferir con step-up</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-transfer" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-transfer)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-transfer)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
-    <button type="button" aria-current="step" data-label="revisar" aria-describedby="flow-transfer-1">
+    <button type="button" aria-current="step" data-label="número y monto | GET /v1/recipients" aria-describedby="flow-transfer-1">
       <span class="route">Navegador → Web → API</span>
       <span class="act">Revisar el destino</span>
     </button>
@@ -1118,22 +1073,22 @@ END;</code></pre>
     <p class="why" id="flow-transfer-3">Dueño, monto en centavos, destino, límites y saldo. Si lo enviado a terceros sin reautenticarte en 24 horas, más este monto, pasa de USD 1.000, hace falta reautenticarse. Partir el monto no lo evita. Lo que ya usó step-up no suma a ese umbral. Entre cuentas propias no se pide. Más de USD 5.000 de una vez, o más de USD 10.000 en el día, se rechaza.</p>
   </li>
   <li>
-    <button type="button" data-label="401" aria-describedby="flow-transfer-4">
+    <button type="button" data-label="401 + step_up_id" aria-describedby="flow-transfer-4">
       <span class="route">API → Web</span>
       <span class="act">401 y el desafío</span>
     </button>
     <p class="why" id="flow-transfer-4">Guarda usuario, clave, hash de origen, destino y monto, la hora y un id. Responde <code>insufficient_user_authentication</code>, <code>max_age=0</code> y <code>step_up_id</code>. Ese 401 todavía no es una fila de auditoría: la transferencia no está decidida.</p>
   </li>
   <li>
-    <button type="button" data-label="prompt=login" aria-describedby="flow-transfer-5">
-      <span class="route">Web → Identidad</span>
+    <button type="button" data-label="302 | prompt=login" aria-describedby="flow-transfer-5">
+      <span class="route">Web → Navegador → Identidad</span>
       <span class="act">Obliga a entrar otra vez</span>
     </button>
     <p class="why" id="flow-transfer-5"><code>prompt=login</code>, <code>max_age=0</code> y el <code>step_up_id</code>. Identidad anota la hora en <code>cryptolab_reauth</code>, protegida y ligada a esta petición. El código solo sale si <code>auth_time</code> es de esa hora o posterior. Volver a la URL sin autenticarse no emite nada.</p>
   </li>
   <li>
-    <button type="button" data-label="auth_time nuevo" aria-describedby="flow-transfer-6">
-      <span class="route">Navegador → Identidad → Web</span>
+    <button type="button" data-label="passkey | código | /signin-oidc | canje del código" aria-describedby="flow-transfer-6">
+      <span class="route">Navegador → Identidad → Navegador → Web → Identidad</span>
       <span class="act">Tokens con el id del desafío</span>
     </button>
     <p class="why" id="flow-transfer-6">Si tienes passkey, es la primera opción. El access token nuevo trae el <code>auth_time</code> de ahora y el <code>step_up_id</code>, y solo porque esta autorización pedía autenticación fresca. Un authorize normal que arrastre el id no lo copia.</p>
@@ -1146,7 +1101,7 @@ END;</code></pre>
     <p class="why" id="flow-transfer-7">Si alguien con la sesión de ana se reautentica como bruno, la web va a <code>/signin-rejected</code>, no cambia el ticket y revoca el refresh nuevo. No hay llamada a la API.</p>
   </li>
   <li>
-    <button type="button" data-label="201" aria-describedby="flow-transfer-8">
+    <button type="button" data-label="token nuevo | mueve el dinero" aria-describedby="flow-transfer-8">
       <span class="route">Web → API → api.db</span>
       <span class="act">La misma clave, el token nuevo</span>
     </button>
@@ -1157,15 +1112,6 @@ END;</code></pre>
 
 <h2 id="flow-logout">Cerrar sesión</h2>
 <div class="flow">
-<svg class="flow-svg" viewBox="0 0 520 112" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-  <defs><marker id="flow-arrow-logout" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <g class="hop"><rect class="card" y="40" height="58" rx="10"/><text y="74" text-anchor="middle" font-size="15"></text></g>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-logout)"/>
-  <path class="arrow" d="" marker-end="url(#flow-arrow-logout)"/>
-  <text class="arrow-label" y="26" text-anchor="middle" font-size="13"></text>
-</svg>
 <ol>
   <li>
     <button type="button" aria-current="step" data-label="POST /logout" aria-describedby="flow-logout-1">
@@ -1189,7 +1135,7 @@ END;</code></pre>
     <p class="why" id="flow-logout-3">Una cookie copiada queda apuntando a una entrada que ya no está. Por eso se borra el ticket aunque la revocación no haya respondido.</p>
   </li>
   <li>
-    <button type="button" data-label="/connect/endsession" aria-describedby="flow-logout-4">
+    <button type="button" data-label="302 | /connect/endsession" aria-describedby="flow-logout-4">
       <span class="route">Web → Navegador → Identidad</span>
       <span class="act">Cierre de OpenID Connect</span>
     </button>
@@ -1205,7 +1151,7 @@ END;</code></pre>
   <li>
     <button type="button" data-label="aún acepta el token" aria-describedby="flow-logout-6">
       <span class="route">API</span>
-      <span class="act">El access token ya emitido sigue vivo hasta que vence</span>
+      <span class="act">El access token vive hasta que vence</span>
     </button>
     <p class="why" id="flow-logout-6">La API no pregunta a identidad en cada petición, así que lo acepta hasta que vence: un minuto en la demostración, cinco en el perfil normal. Nunca estuvo en el navegador: solo importa si se filtró del servidor. La web se entera de una revocación hecha en otro dispositivo cuando falla la renovación, no al instante. Ese retraso está en <a href="#decisions-0002">ADR 0002</a>.</p>
   </li>

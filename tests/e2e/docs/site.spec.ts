@@ -247,20 +247,60 @@ test('cada flujo se recorre de principio a fin con el teclado', async ({ page })
       await expect(buttons.nth(index)).toHaveAttribute('aria-current', 'step');
       const why = buttons.nth(index).locator('xpath=following-sibling::p[1]');
       expect((await why.innerText()).trim().length).toBeGreaterThan(20);
-      // El dibujo muestra los mismos participantes que el texto del paso.
+      // La fila resaltada del diagrama une los mismos participantes que el texto del paso.
       const route = (await buttons.nth(index).locator('.route').innerText()).split(' → ');
-      const svg = page.locator(`h2#${id} + .flow .flow-svg`);
-      expect(await svg.locator('.hop:visible text').allTextContents()).toEqual(route);
-      // Una línea horizontal tiene alto cero y Playwright la da por invisible: se mide su largo.
-      const arrows = await svg.locator('.arrow').evaluateAll((nodes) => (nodes as SVGPathElement[])
-        .filter((node) => getComputedStyle(node).display !== 'none').map((node) => node.getTotalLength()));
-      expect(arrows).toHaveLength(route.length - 1);
-      expect(arrows.every((length) => length > 30)).toBe(true);
-      // El dibujo sigue a la vista: si no, el paso cambiaría sin que se note.
-      await expect(page.locator(`h2#${id} + .flow .flow-svg`)).toBeInViewport({ ratio: 0.9 });
+      const row = page.locator(`h2#${id} + .flow .seq .row.on`);
+      await expect(row.locator('.number')).toHaveText(String(index + 1));
+      const hops = await row.locator('.hop').evaluateAll((nodes) => (nodes as SVGGElement[]).map((node) => {
+        const line = node.querySelector<SVGPathElement>('.line')!;
+        const head = (name: string): number => {
+          const box = node.ownerSVGElement!.querySelector<SVGRectElement>(`[data-actor="${name}"] rect`)!.getBBox();
+          return box.x + box.width / 2;
+        };
+        // Cada extremo cae sobre la columna de quien dice el paso.
+        const touches = Math.abs(line.getPointAtLength(0).x - head(node.dataset.from!)) < 3
+          && Math.abs(line.getPointAtLength(line.getTotalLength()).x - head(node.dataset.to!)) < 3;
+        return `${node.dataset.from}>${node.dataset.to}:${touches}`;
+      }));
+      expect(hops).toEqual(route.length === 1
+        ? [`${route[0]}>${route[0]}:true`]
+        : route.slice(1).map((to, at) => `${route[at]}>${to}:true`));
+      // Ninguna flecha queda sin decir qué lleva.
+      const messages = await row.locator('.msg').allTextContents();
+      expect(messages.filter((text) => text.trim() !== '')).toHaveLength(hops.length);
+      // La fila y su explicación quedan a la vez en pantalla, sin que el panel tape la fila.
+      await expect(why).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const band = (await page.locator(`h2#${id} + .flow .band.on`).boundingBox())!;
+        const dock = (await page.locator(`h2#${id} + .flow .seq-dock`).boundingBox())!;
+        const names = (await page.locator(`h2#${id} + .flow .seq-head`).boundingBox())!;
+        return names.y >= 55 && band.y >= names.y + names.height - 2 && band.y + band.height <= dock.y + 1;
+      }, { message: `${id}, paso ${index + 1}` }).toBe(true);
     }
     await expect(buttons.last()).toHaveAttribute('aria-current', 'step');
   }
+});
+
+test('un flujo se reproduce, se pausa y responde al clic en sus filas', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`${site}#flow-transfer`);
+  const flow = page.locator('h2#flow-transfer + .flow');
+  const status = flow.getByRole('status');
+  await flow.getByRole('button', { name: 'Reproducir' }).click();
+  await expect(status).toHaveText('Paso 1 de 8');
+  await page.clock.runFor(6100);
+  await expect(status).toHaveText('Paso 2 de 8');
+  await flow.getByRole('button', { name: 'Pausar' }).click();
+  await page.clock.runFor(20000);
+  await expect(status).toHaveText('Paso 2 de 8');
+  await flow.locator('.seq .row').nth(3).click();
+  await expect(status).toHaveText('Paso 4 de 8');
+  await expect(flow.locator('li:visible')).toHaveCount(1);
+  await expect(flow.locator('li:visible')).toContainText('401 y el desafío');
+  await flow.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(status).toHaveText('Paso 5 de 8');
+  await flow.getByRole('button', { name: 'Ver todo el texto' }).click();
+  await expect(flow.locator('li:visible')).toHaveCount(8);
 });
 
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {

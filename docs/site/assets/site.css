@@ -199,23 +199,61 @@ summary { cursor: pointer; font-weight: 600; }
 .er .opt { fill: var(--bg); stroke: var(--text); stroke-width: 1.35; }
 .er .group { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
 .er .glabel { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
-/* Fijo bajo la cabecera: si no, al elegir un paso de más abajo el dibujo cambia fuera de la vista. */
-.flow-svg { display: none; position: sticky; top: var(--header); z-index: 2; width: 100%; height: 7rem; margin: 0.5rem 0 1rem; background: var(--bg); border-bottom: 1px solid var(--border); }
-.flow button { scroll-margin-top: calc(var(--header) + 8rem); }
-.diagrams .flow-svg { display: block; }
-.flow-svg .card { fill: var(--panel); stroke: var(--accent); stroke-width: 1.75; }
-.flow-svg text { fill: var(--text); font-family: system-ui, sans-serif; }
-.flow-svg .arrow { fill: none; stroke: var(--accent); stroke-width: 2; }
+/* Flujos: diagrama de secuencia. Lo dibuja diagrams.js desde la lista de pasos. */
+.seq-scroll { overflow-x: auto; max-width: 100%; margin-top: 1rem; }
+.seq { display: block; width: 100%; min-width: 47rem; height: auto; font-family: system-ui, sans-serif; }
+.seq .c-web { --c: var(--web); }
+.seq .c-identity { --c: var(--identity); }
+.seq .c-api { --c: var(--api); }
+.seq .c-data { --c: var(--data); }
+.seq .c-attack { --c: var(--attack); }
+.seq .c-muted { --c: var(--muted); }
+.seq .actor rect { fill: var(--bg); stroke: var(--c); stroke-width: 1.75; transition: fill 0.25s; }
+.seq .actor text { fill: var(--text); font-size: 13.5px; font-weight: 700; }
+.seq .actor.on rect { fill: var(--c); }
+.seq .actor.on text { fill: var(--bg); }
+.seq .life { stroke: var(--c); stroke-width: 1.25; stroke-dasharray: 3 5; opacity: 0.55; }
+.seq .band { fill: transparent; transition: fill 0.25s; }
+.seq .band.on { fill: var(--panel-2); }
+.seq .hit { fill: transparent; }
+.seq .cover { fill: var(--bg); }
+.seq .row { cursor: pointer; }
+.seq .row:not(.on):hover .badge { fill: var(--panel-2); }
+.seq .badge { fill: var(--bg); stroke: var(--muted); stroke-width: 1.25; }
+.seq .number { fill: var(--text); font-size: 12px; font-weight: 700; }
+.seq .on .badge { fill: var(--accent); stroke: var(--accent); }
+.seq .on .number { fill: var(--on-accent); }
+.seq .act-name { fill: var(--text); font-size: 13px; }
+.seq .on .act-name { font-weight: 700; }
+/* El borde del color del fondo separa el mensaje de las líneas que cruza. */
+.seq .msg { fill: var(--text); font-family: var(--mono); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.seq .on .msg { stroke: var(--panel-2); font-weight: 700; }
+.seq .line { fill: none; stroke: var(--c); stroke-width: 1.75; }
+.seq .tip, .seq .start { fill: var(--c); }
+.seq .on .line { stroke-width: 3; }
+.seq .dot { display: none; fill: var(--c); stroke: var(--bg); stroke-width: 2; }
+.seq .dot.on { display: inline; }
+.seq-dock { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.9rem 0.9rem; margin-top: 0.5rem; }
+.flow:not(.all) .seq-dock { position: sticky; bottom: 0.5rem; z-index: 2; box-shadow: 0 -6px 20px rgb(0 0 0 / 0.12); }
+.seq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.seq-bar .seq-play { background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-width: 7.5rem; }
+.seq-bar [aria-disabled="true"] { border-style: dashed; color: var(--muted); cursor: default; }
+.seq-status { color: var(--muted); font-size: 0.88rem; }
+.seq-all { margin-left: auto; }
 .flow ol { list-style: none; padding: 0; margin: 0; }
 .flow li { margin: 0.35rem 0 0.85rem; }
-.flow button {
+.flow ol button {
   display: block; width: 100%; text-align: left;
   background: var(--panel); border: 1px solid var(--border); padding: 0.55rem 0.8rem;
 }
-.flow button[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
+.flow ol button[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
 .flow .route { display: block; color: var(--muted); font-family: var(--mono); font-size: 0.8rem; }
 .flow .act { display: block; font-weight: 700; }
 .flow .why { margin: 0.4rem 0 0; }
+@media screen {
+  .diagrams .flow:not(.all) li:not(.is-current) { display: none; }
+  .diagrams .flow:not(.all) li { margin: 0; min-height: 10.5rem; }
+}
 
 /* Diagrama de flujo de datos (D03). data-a y data-b dicen qué une cada flecha; site.spec.ts lo comprueba. */
 .dfd-scroll { overflow-x: auto; max-width: 100%; }
@@ -250,7 +288,8 @@ summary { cursor: pointer; font-weight: 600; }
 
 @media print {
   .diagrams .arch-detail article { display: block; }
-  .top, .toc, .pager, .code button { display: none; }
+  .top, .toc, .pager, .code button, .seq-bar { display: none; }
+  .flow:not(.all) .seq-dock { position: static; box-shadow: none; }
   .layout { display: block; }
   .js main > section:not(.current) { display: block; }
   main { max-width: none; padding: 0; }
