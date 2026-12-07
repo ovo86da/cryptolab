@@ -209,6 +209,20 @@ summary { cursor: pointer; font-weight: 600; }
 .flow .act { display: block; font-weight: 700; }
 .flow .why { margin: 0.4rem 0 0; }
 
+/* Diagrama de flujo de datos (D03). No usa data-node: si no, el diagrama de arquitectura lo marcaría. */
+.dfd { display: block; width: 100%; height: auto; }
+.dfd .zone { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
+.dfd .card { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+.dfd .name { fill: var(--text); font-family: system-ui, sans-serif; font-weight: 700; }
+.dfd .meta, .dfd .etag { fill: var(--muted); font-family: var(--mono); }
+.dfd .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.dfd .edge.out { stroke: var(--attack); stroke-dasharray: 5 4; }
+.dfd .swatch-web { fill: var(--web); }
+.dfd .swatch-identity { fill: var(--identity); }
+.dfd .swatch-api { fill: var(--api); }
+.dfd .swatch-attack { fill: var(--attack); }
+.dfd .swatch-muted { fill: var(--muted); }
+
 @media (max-width: 56rem) {
   .arch-wide { display: none; }
   .arch-narrow { display: block; }

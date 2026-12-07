@@ -200,6 +200,23 @@ test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ p
   expect(mentions).toEqual(['stages']);
 });
 
+test('el índice tiene las 16 secciones en el orden del plan', async ({ page }) => {
+  const ids = await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id));
+  expect(ids).toEqual([
+    'home', 'start', 'stages', 'architecture', 'data', 'keys', 'audit', 'flows',
+    'practice', 'testing', 'threats', 'decisions', 'ai-process', 'glossary',
+    'troubleshooting', 'references',
+  ]);
+});
+
+test('cada ejercicio cita un requisito que existe', async () => {
+  const html = readFileSync(file, 'utf8');
+  const requirements = readFileSync(path.join(repo, 'docs', 'requirements.md'), 'utf8');
+  const cited = [...html.matchAll(/data-req="([^"]+)"/g)].flatMap((match) => match[1].split(/\s+/));
+  expect(cited.length).toBeGreaterThan(15);
+  expect(cited.filter((id) => !requirements.includes(`| ${id} |`))).toEqual([]);
+});
+
 test('las versiones son las que fija el repositorio', async ({ page }) => {
   const stack = (await page.locator('#home table').first().textContent())!;
   const read = (name: string): string => readFileSync(path.join(repo, name), 'utf8');

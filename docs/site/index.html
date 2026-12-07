@@ -1211,6 +1211,606 @@ END;</code></pre>
 </div>
 </section>
 
+<!-- ============================== Guía práctica ============================== -->
+<section id="practice">
+<h1>Guía práctica</h1>
+<p class="lead">El banco, en el orden en que conviene mirarlo. Cada ejercicio dice qué deberías ver, por qué es así y qué requisito cubre.</p>
+<p>Antes, haz lo de <a href="#start">Empezar</a>: certificado, claves, <code>up</code> y la app autenticadora con la clave TOTP de Ana. Usa Chrome o Safari, escribe siempre <code>localhost</code> y trabaja en la misma ventana. La ventana de incógnito es otra sesión: úsala solo cuando el ejercicio pida dos sesiones.</p>
+<p>Un perfil de Chrome sin extensiones evita que un gestor de contraseñas se meta en la passkey. Después de un <code>reset</code>, borra en la app Contraseñas las passkeys viejas de <code>localhost</code>: la Mac las conserva y el banco ya no las conoce.</p>
+<div class="note"><p>Las capturas de las pantallas salen del laboratorio automático, a 1280×800. Las tres de Touch ID son el diálogo real de una Mac: el autenticador de las pruebas no lo muestra. En la de activar el TOTP, el QR y la clave se taparon para no guardar un secreto en el repositorio; en tu pantalla sí aparecen.</p></div>
+
+<h2 id="practice-demo">Demostración principal</h2>
+
+<h3 id="practice-login" data-req="RF-06 RF-07">Entrar con contraseña y código</h3>
+<p><strong>Objetivo.</strong> Ver que la contraseña sola no abre el banco.</p>
+<ol class="steps">
+  <li>Abre <a href="https://localhost:7102">https://localhost:7102</a>.</li>
+  <li>Pulsa «Iniciar sesión». La dirección pasa a <code>localhost:7101</code>.</li>
+  <li>Escribe <code>ana@cryptolab.test</code> y <code>Ana-Laboratorio-1</code>, y pulsa «Entrar».</li>
+  <li>Escribe el código de 6 dígitos de la app autenticadora.</li>
+</ol>
+<figure>
+  <img src="img/web-landing.png" width="1280" height="800" alt="Portada de CryptoLab en el puerto 7102, con Iniciar sesión y Crear cuenta.">
+  <figcaption>La portada no tiene menú de cuentas.</figcaption>
+</figure>
+<figure>
+  <img src="img/idp-login.png" width="1280" height="800" alt="Inicio de sesión del servidor de identidad: Entrar con passkey arriba, y correo y contraseña debajo.">
+  <figcaption>La passkey va arriba. El correo y la contraseña van debajo.</figcaption>
+</figure>
+<figure>
+  <img src="img/idp-totp.png" width="1280" height="800" alt="El servidor de identidad pide el código de la app autenticadora, todavía en el puerto 7101.">
+  <figcaption>La contraseña ya se aceptó y todavía no hay sesión.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-home.png" width="1280" height="800" alt="Inicio del banco ya con la sesión de Ana: las dos cuentas y los saldos, en el puerto 7102.">
+  <figcaption>Al acertar el código vuelves al banco. Esta es la portada con sesión.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-accounts.png" width="1280" height="800" alt="Mis cuentas de Ana, con la corriente y el ahorro.">
+  <figcaption>«Mis cuentas» está en el menú. Muestra las mismas tarjetas.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> El segundo factor vive en el servidor de identidad, no en la web. Sin el código, ni la gestión de la cuenta ni el banco aceptan la sesión. La web solo recibe una cookie; el código de autorización se canjea en el servidor.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «ana entra con contraseña y TOTP; la contraseña sola no basta». Requisitos <a href="../requirements.md">RF-06</a> y RF-07.</p>
+
+<h3 id="practice-passkey" data-req="RF-08 RF-10 RS-14">Registrar una passkey y volver a entrar</h3>
+<p><strong>Objetivo.</strong> Ver que agregar una passkey pide confirmar tu identidad aunque acabes de entrar, y que después entras sin TOTP.</p>
+<ol class="steps">
+  <li>En el banco, abre Seguridad y pulsa «Passkeys».</li>
+  <li>Pulsa «Reautenticarme para agregar una passkey». Escribe la contraseña y un código nuevo de la app.</li>
+  <li>Pulsa «Agregar passkey». La Mac pide Touch ID. Ponle un nombre, por ejemplo «Mac».</li>
+  <li>Vuelve al banco, cierra la sesión y entra otra vez con «Entrar con passkey».</li>
+</ol>
+<figure>
+  <img src="img/idp-passkeys.png" width="1280" height="800" alt="Lista de passkeys vacía, con el enlace para reautenticarse antes de agregar una.">
+  <figcaption>Acabas de entrar y «Agregar passkey» no está: primero la reautenticación.</figcaption>
+</figure>
+<figure>
+  <img src="img/idp-reauthenticate.png" width="1280" height="800" alt="Página Confirma que eres tú, con contraseña y código de la app autenticadora.">
+  <figcaption>La contraseña y, además, un código. El código no se acepta solo.</figcaption>
+</figure>
+<figure>
+  <img src="img/touch-id-register.png" width="970" height="640" alt="Diálogo de Touch ID de macOS al registrar una passkey para localhost, con el correo ana@cryptolab.test.">
+  <figcaption>En tu Mac, el diálogo del sistema. La captura del laboratorio automático no lo muestra: allí la passkey la firma un autenticador virtual.</figcaption>
+</figure>
+<figure>
+  <img src="img/idp-passkeys-list.png" width="1280" height="800" alt="La passkey Mac de ana ya aparece en la lista, con su nombre.">
+  <figcaption>La lista muestra el nombre que pusiste.</figcaption>
+</figure>
+<figure>
+  <img src="img/touch-id-login.png" width="986" height="632" alt="Diálogo de Touch ID al entrar en localhost con la passkey de ana@cryptolab.test, sin pedir contraseña ni código.">
+  <figcaption>Al volver a entrar, solo Touch ID. No pasa por el código TOTP.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> Una sesión recién creada se puede robar con un phishing que va de intermediario. Por eso el inicio de sesión no cuenta como reautenticación: agregar una passkey es otra acción, de un solo uso, y vence a los 2 minutos. La passkey resiste ese intermediario porque la firma incluye el origen <code>https://localhost:7101</code>.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «ana registra una passkey…», con el autenticador virtual. El diálogo de Touch ID no se repitió al escribir esta guía. Requisitos <a href="../requirements.md">RF-08</a>, RF-10 y RS-14.</p>
+<p>El menú lateral del servidor de identidad mezcla español e inglés: «Passkeys» y «Cerrar las demás sesiones» están en español; «Profile», «Password» y «Two-factor authentication» siguen en inglés. El contenido de cada página está en español, y hay un enlace «Volver al banco».</p>
+
+<h3 id="practice-dora" data-req="RF-12 RS-08 RS-09">Activar el TOTP de Dora</h3>
+<p><strong>Objetivo.</strong> Ver el alta del segundo factor, y que los códigos de recuperación se muestran una sola vez.</p>
+<ol class="steps">
+  <li>Cierra la sesión. Entra como <code>dora@cryptolab.test</code> con <code>Dora-Laboratorio-1</code>.</li>
+  <li>Escanea el QR, o pega la clave en la app autenticadora, y confirma con un código.</li>
+  <li>Apunta los 10 códigos, marca «Ya guardé mis códigos» y pulsa «Continuar al banco». Hasta marcarlo, el botón no sigue.</li>
+  <li>Cierra la sesión y entra otra vez. Ahora pide el código de la app, no el QR.</li>
+</ol>
+<figure>
+  <img src="img/idp-activate.png" width="1280" height="800" alt="Página Activa la app autenticadora. En la captura, la clave y el QR están ocultos; en el laboratorio se ven.">
+  <figcaption>En tu pantalla ves la clave y el QR. Aquí se ocultaron.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> Dora existe solo para este paso: una cuenta con contraseña y sin TOTP no queda abierta en un alta real. La semilla se guarda cifrada (<code>totp1</code>) y los códigos, con hash (<code>rc1</code>). Recargar no vuelve a mostrarlos. Las direcciones que enseñaban otra vez la semilla de una cuenta que ya tenía TOTP responden «no encontrada».</p>
+<p><strong>Comprobado.</strong> La E2E <code>account-navigation.spec.ts</code>, «continuar al banco queda deshabilitado hasta guardar los códigos», y <code>demo.spec.ts</code>, «dora activa el TOTP…». Requisitos <a href="../requirements.md">RF-12</a>, RS-08 y RS-09. Dora con contraseña y sin TOTP es una limitación del laboratorio (RS-52): quien conozca esa contraseña puede asociar su propio TOTP.</p>
+
+<h2 id="practice-account">Gestión de la cuenta</h2>
+<p>Entra como Ana. Seguridad, en el banco, enlaza passkeys, contraseña, códigos de recuperación y sesiones. Todas viven en el servidor de identidad.</p>
+<figure>
+  <img src="img/web-security.png" width="1280" height="800" alt="Página Seguridad del banco, con enlaces a Passkeys, Contraseña, Códigos de recuperación y Sesiones.">
+  <figcaption>El banco no cambia las credenciales: te lleva al servidor de identidad.</figcaption>
+</figure>
+
+<h3 id="practice-password" data-req="RS-01 RS-14 RF-17">Cambiar la contraseña</h3>
+<p><strong>Objetivo.</strong> Ver que hace falta reautenticarse, y que una contraseña corta o muy usada no entra.</p>
+<ol class="steps">
+  <li>Seguridad → Contraseña. Sin reautenticación reciente solo ves el enlace «Reautenticarme para cambiar la contraseña».</li>
+  <li>Reautentícate. Prueba <code>Abc-123!</code>. Se rechaza: pide al menos 12 caracteres.</li>
+  <li>Prueba <code>password1234</code>. Se rechaza por estar entre las más usadas.</li>
+  <li>No cambies la contraseña de Ana si vas a seguir con el resto de la guía.</li>
+</ol>
+<figure>
+  <img src="img/idp-password.png" width="1280" height="800" alt="Cambiar la contraseña, sin formulario: pide reautenticarse antes.">
+  <figcaption>Haber iniciado sesión no alcanza. El formulario aparece después de reautenticarte.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> Con la sesión robada, el atacante no debe fijar una contraseña nueva. Cada fallo de la contraseña actual cuenta para el bloqueo. No hay reglas de mayúsculas ni de símbolos: el largo y la lista local bastan.</p>
+<p><strong>Comprobado.</strong> La página sin formulario se vio al tomar las capturas. Los textos «al menos 12 caracteres» y «de las más usadas» los cubre xUnit <code>Register_WeakPassword_IsRejectedWithTheReasonAndNoAccount</code>, con la misma política; no se escribieron en el navegador al documentar el sitio, para no cambiar la contraseña de Ana. Requisitos <a href="../requirements.md">RS-01</a>, RS-14 y RF-17.</p>
+
+<h3 id="practice-codes" data-req="RS-14 RF-14">Regenerar los códigos</h3>
+<p><strong>Objetivo.</strong> Ver que la reautenticación de la passkey no sirve para otra acción.</p>
+<ol class="steps">
+  <li>Agrega una passkey, como en el ejercicio anterior.</li>
+  <li>Antes de que pasen 2 minutos, abre Seguridad → Códigos de recuperación.</li>
+</ol>
+<figure>
+  <img src="img/idp-recovery.png" width="1280" height="800" alt="Códigos de recuperación, con el enlace para reautenticarse. Todavía no se muestran códigos.">
+  <figcaption>Pide otra reautenticación. Los códigos nuevos no están en esta captura: son un secreto de esa sesión.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> El enlace «Reautenticarme para regenerar los códigos», aunque acabes de reautenticarte para la passkey. Después de reautenticarte para esta acción, aparecen 10 códigos nuevos. Si vuelves a abrir la página, hay que reautenticarse otra vez.</p>
+<p><strong>Por qué.</strong> La reautenticación queda ligada a la sesión y a la acción. Gastarla en los códigos, cuando se pidió para una passkey, sería quedarse con un segundo factor nuevo. La copia exacta de la cookie es la misma sesión: ese caso queda documentado (RS-64) y no se cierra en el laboratorio.</p>
+<p><strong>Comprobado.</strong> La captura muestra el enlace. Que una reautenticación de passkeys no regenere los códigos lo cubre xUnit de S04 (US-05 ❌10 y ❌11). No se generaron códigos en el navegador al documentar el sitio. Requisitos <a href="../requirements.md">RS-14</a> y RF-14.</p>
+
+<h3 id="practice-removed" data-req="RS-08 RS-63">Páginas que ya no existen</h3>
+<p><strong>Objetivo.</strong> Comprobar que no se puede volver a ver la semilla, ni abrir páginas de la plantilla que ningún requisito pide.</p>
+<ol class="steps">
+  <li>Con la sesión de Ana, abre <code>https://localhost:7101/Account/Manage/EnableAuthenticator</code>.</li>
+  <li>Abre <code>https://localhost:7101/Account/Manage/DownloadPersonalData</code>.</li>
+  <li>Abre <code>https://localhost:7101/auth</code>.</li>
+</ol>
+<p><strong>Qué deberías ver.</strong> Las tres responden que no se encontró la página. No hay captura: una página «no encontrada» no enseña el control, que es la ausencia de la otra.</p>
+<p><strong>Por qué.</strong> La primera volvía a mostrar la semilla TOTP ya activa, y la segunda la exportaba. <code>/auth</code> era una página de prueba de la plantilla.</p>
+<p><strong>Comprobado.</strong> xUnit <code>EnableAuthenticator_WithActiveTotp_DoesNotShowTheSeed</code>, <code>DownloadPersonalData_DoesNotExportTheSeed</code> y <code>RemovedTemplatePage_Returns404</code>. No se abrieron en el navegador al documentar el sitio. Requisitos <a href="../requirements.md">RS-08</a> y RS-63.</p>
+
+<h2 id="practice-transfers">Transferencias</h2>
+<p>La corriente de Ana es <code>4819203746</code> (USD 15.000). La de Bruno, <code>7350192846</code> (USD 800). La de Carla, <code>8647201935</code> (USD 100). El titular se muestra enmascarado, por ejemplo «Br*** T.».</p>
+
+<h3 id="practice-fifty" data-req="RF-27 RF-29">USD 50, sin confirmar otra vez quién eres</h3>
+<p><strong>Objetivo.</strong> Una transferencia pequeña a un tercero pasa con la sesión que ya tienes.</p>
+<ol class="steps">
+  <li>Transferir → a un tercero. Origen, la corriente. Destino, <code>7350192846</code>. Monto, <code>50,00</code>.</li>
+  <li>Revisa el resumen y pulsa Confirmar.</li>
+  <li>Abre Movimientos y entra al historial de la corriente.</li>
+</ol>
+<figure>
+  <img src="img/web-confirm-50.png" width="1280" height="800" alt="Confirmación de USD 50,00 hacia Bruno, con el titular enmascarado y sin aviso de reautenticación.">
+  <figcaption>USD 50 no avisa que hará falta confirmar la identidad. El umbral es USD 1.000.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-done.png" width="1280" height="800" alt="La transferencia se hizo: aviso de éxito en el banco.">
+  <figcaption>Un solo movimiento. El doble clic en Confirmar no crea otro: lo cubre la E2E de <code>transfers.spec.ts</code>.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-history.png" width="1280" height="800" alt="Historial de la corriente de Ana con una fila de cargo.">
+  <figcaption>El cargo queda en el historial de esa cuenta.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> Por debajo del umbral, y sin acumulado que lo supere, la API acepta la transferencia con el access token de la sesión. La pantalla solo anticipa; el monto, el dueño y el saldo se vuelven a comprobar en el servidor.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «transferir USD 50 a bruno pasa sin reautenticación», y <code>transfers.spec.ts</code>, «dos envíos de confirmar dejan un solo movimiento». Requisitos <a href="../requirements.md">RF-27</a> y RF-29.</p>
+
+<h3 id="practice-stepup" data-req="RF-29 RS-14 RS-18">USD 2.000, y el destino no se puede cambiar después</h3>
+<p><strong>Objetivo.</strong> Ver el aviso, confirmar con la passkey, y comprobar que esa confirmación no vale para otra cuenta.</p>
+<ol class="steps">
+  <li>Prepara otra transferencia a Bruno, ahora de <code>2.000,00</code>.</li>
+  <li>En el resumen, lee el aviso ámbar y pulsa Confirmar. Completa Touch ID.</li>
+  <li>Para el enlace dinámico, en un laboratorio recién creado: revisa USD 2.000 a Bruno, confirma, y cuando el servidor de identidad pida la contraseña no la envíes todavía. En otra pestaña de la misma ventana, revisa USD 2.000 a Carla (<code>8647201935</code>). Vuelve a la primera pestaña y termina la reautenticación.</li>
+</ol>
+<figure>
+  <img src="img/web-confirm-2000.png" width="1280" height="800" alt="Confirmación de USD 2.000 con un aviso de que al confirmar el servidor de identidad pedirá verificar la identidad.">
+  <figcaption>Por encima de USD 1.000 el banco avisa antes de llevarte a identidad.</figcaption>
+</figure>
+<figure>
+  <img src="img/touch-id-step-up.png" width="970" height="606" alt="Diálogo de Touch ID al confirmar una transferencia, para la passkey de ana@cryptolab.test en localhost.">
+  <figcaption>La passkey de este paso. Si no tienes una, el servidor pide contraseña y código.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> La de USD 2.000 a Bruno se hace y vuelves solo al banco. En el tercer paso, el resultado es «No se pudo confirmar la identidad para esta transferencia.» y no hay cargo: la reautenticación quedó ligada al desafío de Bruno.</p>
+<p><strong>Por qué.</strong> El inicio de sesión no alcanza para un monto alto. La API guarda un desafío con el origen, el destino y el monto, y solo acepta un <code>auth_time</code> posterior a ese desafío, de menos de 2 minutos, una sola vez. Cambiar el destino deja el desafío anterior sin servir.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «transferir USD 2.000 a bruno pide la passkey» y «reautenticarse para USD 2.000 a bruno y cambiar el destino». El diálogo de Touch ID no se repitió al escribir esta guía. Requisitos <a href="../requirements.md">RF-29</a>, RS-14 y RS-18.</p>
+
+<h3 id="practice-limits" data-req="RS-25 RS-27 RS-28 RS-29 RS-30 RS-33">Lo que el servidor rechaza</h3>
+<p><strong>Objetivo.</strong> Ver que la pantalla no es quien protege el dinero. Varios de estos pasos se notan en el texto del banco; los que pegan a la API se miran en la respuesta, no en una captura.</p>
+<div class="table"><table>
+<thead><tr><th>Qué haces</th><th>Qué deberías ver</th></tr></thead>
+<tbody>
+<tr><td>USD 999 a Bruno, y otra vez USD 999</td><td>La primera pasa. La segunda pide reautenticación: el acumulado de 24 horas superó USD 1.000. Una reautenticación no reinicia ese acumulado (RS-48).</td></tr>
+<tr><td>USD 6.000 a Bruno</td><td>«Superas el límite de USD 5.000 por transferencia a un tercero.»</td></tr>
+<tr><td>Dos de USD 4.000 con reautenticación, y una tercera</td><td>Las dos primeras pasan. La tercera: «Superas el límite diario de transferencias a terceros.» El tope del día es USD 10.000 y no pide reautenticación.</td></tr>
+<tr><td>Como Bruno, USD 1.500 a Ana</td><td>«La cuenta no tiene saldo suficiente.» La corriente de Bruno tiene USD 800. No pasa por el servidor de identidad.</td></tr>
+<tr><td>Con la sesión de Ana, pedir a la API una transferencia cuyo origen es la corriente de Bruno</td><td>404, el mismo que si la cuenta no existiera. El saldo de Bruno no se mueve.</td></tr>
+<tr><td>Con la sesión de Ana, abrir el historial de la corriente de Bruno (<code>22222222-2222-4222-8222-222222222201</code>)</td><td>«No se encontró la cuenta.» La API responde 404, igual que para un id inventado.</td></tr>
+<tr><td>Diez transferencias a la vez de USD 20 desde la corriente de Carla</td><td>Pasan cinco y cinco se rechazan. El saldo queda en 0, no en negativo.</td></tr>
+<tr><td>La misma clave de idempotencia dos veces</td><td>Un solo movimiento. La segunda respuesta trae el mismo identificador y la cabecera <code>Idempotent-Replayed: true</code>.</td></tr>
+<tr><td>Consultar muchos números de cuenta seguidos, más de 10 en un minuto</td><td>«Demasiadas consultas del titular. Espera un momento.»</td></tr>
+</tbody></table></div>
+<figure>
+  <img src="img/web-limit.png" width="1280" height="800" alt="El banco rechaza USD 6.000: superas el límite de USD 5.000 por transferencia a un tercero.">
+  <figcaption>El tope por operación se dice en el banco. Lo decide la API.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> El dueño es el <code>sub</code> del token, no el id que escriba el cliente. El saldo se descuenta en la misma sentencia, con la condición de que alcance. El límite del día usa una fila de bloqueo porque depende de muchas filas. La misma clave de idempotencia devuelve el resultado ya guardado. Consultar titulares tiene un tope para que no se recorran los números.</p>
+<p><strong>Comprobado.</strong> Cada fila es una prueba de <code>demo.spec.ts</code>, en el mismo orden que la tabla «Demostración en clase» de los requisitos, salvo el doble clic de la web, que está en <code>transfers.spec.ts</code>. Los números de cuenta y los ids son los del <em>seed</em>. Requisitos <a href="../requirements.md">RS-25</a>, RS-27, RS-28, RS-29, RS-30 y RS-33.</p>
+
+<h2 id="practice-attacks">Ataques</h2>
+<p>Entra antes como Ana en <code>https://localhost:7102</code>, en la misma ventana en la que abrirás el ataque. La portada del atacante está en <a href="https://localhost:7199">https://localhost:7199</a> (mismo sitio que el banco: otro puerto, otro origen) y en <a href="http://127.0.0.1:7198">http://127.0.0.1:7198</a> (otro sitio). La franja dice «SITIO ATACANTE».</p>
+<figure>
+  <img src="img/attack-home.png" width="1280" height="800" alt="Portada de la página de ataque, con la franja SITIO ATACANTE y enlaces a CSRF, clickjacking y passkey.">
+  <figcaption>Los tres ataques, y el aviso de las dos direcciones.</figcaption>
+</figure>
+<p>Para el clickjacking, deja preparada en el banco una transferencia de USD 50 a Bruno, en la pantalla de confirmación, sin confirmar. Abre las herramientas de desarrollador en la pestaña del ataque: Red, con «Keep log», y la consola. Lo que se mira ahí va en texto, no en una captura.</p>
+
+<h3 id="practice-csrf" data-req="RS-53">CSRF</h3>
+<p><strong>Objetivo.</strong> Ver que una página en otro puerto puede hacer viajar la cookie, y que aun así no hay transferencia.</p>
+<ol class="steps">
+  <li>Abre <code>https://localhost:7199/csrf.html</code> y lanza el ataque.</li>
+  <li>Repite desde <code>http://127.0.0.1:7198/csrf.html</code>.</li>
+  <li>Vuelve al banco y recarga Mis cuentas.</li>
+</ol>
+<figure>
+  <img src="img/attack-csrf.png" width="1280" height="800" alt="Página de CSRF del sitio atacante, con la franja SITIO ATACANTE.">
+  <figcaption>El botón dispara un POST oculto de USD 50, sin el token antiforgery.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> Desde el puerto 7199, el POST a <code>transfers</code> responde <strong>400</strong> y la petición lleva <code>Cookie: __Host-cryptolab-web=…</code>. Desde <code>127.0.0.1</code>, la respuesta es una redirección al inicio de sesión y la petición <strong>no</strong> lleva esa cookie. En los dos casos el saldo de Ana no cambia.</p>
+<p><strong>Por qué.</strong> En <code>localhost</code> las cookies no se separan por puerto, así que SameSite no frena al 7199 (RS-43). El token antiforgery sí. Desde <code>127.0.0.1</code> es otro sitio y la cookie, <code>SameSite=Lax</code>, no viaja en ese POST.</p>
+<p><strong>Comprobado.</strong> La E2E <code>attack-page.spec.ts</code>, «CSRF: desde el mismo sitio lo frena el antiforgery; desde otro sitio, SameSite». Al documentar el sitio se capturó la página, no la pestaña Red. Requisito <a href="../requirements.md">RS-53</a>.</p>
+
+<h3 id="practice-click" data-req="RS-54">Clickjacking</h3>
+<p><strong>Objetivo.</strong> Ver el mismo señuelo contra un sitio sin protección y contra el banco.</p>
+<ol class="steps">
+  <li>Abre <code>https://localhost:7199/clickjacking.html</code>. Deja la opacidad en 0 y «Mostrar señuelo» marcado.</li>
+  <li>En el panel de la izquierda, pulsa «¡Juega y gana!».</li>
+  <li>En el panel de la derecha, el de CryptoLab, pulsa el mismo botón.</li>
+  <li>Sube la opacidad y quita «Mostrar señuelo». Mira la consola y la cabecera de la petición a <code>confirm</code>.</li>
+</ol>
+<figure>
+  <img src="img/attack-clickjack.png" width="1280" height="800" alt="Página de clickjacking con dos paneles: un sitio sin protección y CryptoLab.">
+  <figcaption>El señuelo es el mismo. Solo el de la izquierda tiene una página detrás.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> A la izquierda, «Transferencia enviada (simulada)»: el clic cayó en un botón escondido. A la derecha no pasa nada y el recuadro queda vacío. La consola avisa que el marco viola <code>frame-ancestors 'none'</code>. La respuesta de <code>confirm</code> trae <code>content-security-policy: frame-ancestors 'none'</code> y <code>x-frame-options: DENY</code>.</p>
+<p><strong>Por qué.</strong> El banco prohíbe mostrarse dentro de un marco. El panel izquierdo es una página del propio sitio atacante, sin esa cabecera, para que el truco se vea.</p>
+<p><strong>Comprobado.</strong> La E2E <code>attack-page.spec.ts</code>, «clickjacking: el señuelo confirma en un sitio sin protección y no en CryptoLab». La consola no se capturó. Requisito <a href="../requirements.md">RS-54</a>.</p>
+
+<h3 id="practice-origin" data-req="RS-12 RS-10">Pedir la passkey desde otro sitio</h3>
+<p><strong>Objetivo.</strong> Ver que la passkey de <code>localhost</code> no se entrega a otra página.</p>
+<ol class="steps">
+  <li>Con una passkey de Ana ya registrada, abre <code>https://localhost:7199/passkey.html</code> y pulsa «Entrar con passkey».</li>
+  <li>Abre <code>http://127.0.0.1:7198/passkey.html</code> y pulsa el mismo botón.</li>
+  <li>Si tienes Safari, repite el segundo paso ahí.</li>
+</ol>
+<figure>
+  <img src="img/attack-passkey.png" width="1280" height="800" alt="Página del atacante que ofrece Entrar con passkey, en el puerto 7199.">
+  <figcaption>Esta página pide la passkey y reenvía la respuesta al servidor de identidad.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> En el 7199, Touch ID puede pedirte la huella, pero no se abre sesión: el servidor rechaza el origen. En <code>127.0.0.1</code>, el navegador ni siquiera ofrece la passkey. Safari no se comprobó al escribir esta guía; en Chrome lo cubre la prueba automática.</p>
+<p><strong>Por qué.</strong> El identificador de la parte de confianza es <code>localhost</code>, y el servidor solo acepta el origen <code>https://localhost:7101</code>. Una IP no puede ser ese identificador. Un autenticador que no verifica al usuario (UV = 0) tampoco sirve: el navegador no entrega la credencial, y el servidor la rechazaría si llegara.</p>
+<p><strong>Comprobado.</strong> La E2E <code>attack-page.spec.ts</code>, «passkey pedida desde la página de ataque», y <code>passkeys.spec.ts</code> para UV = 0 y para la IP, en Chromium. El rechazo de UV = 0 en el servidor está en xUnit <code>PasskeyTests</code>. Safari queda como la prueba manual 2 del plan de pruebas: no se hizo al documentar el sitio. Requisitos <a href="../requirements.md">RS-12</a> y RS-10.</p>
+
+<h2 id="practice-session">Sesión</h2>
+
+<h3 id="practice-logout" data-req="RF-21">Cerrar sesión</h3>
+<p><strong>Objetivo.</strong> Ver que «Iniciar sesión» vuelve a pedir credenciales.</p>
+<ol class="steps">
+  <li>En el banco, pulsa «Cerrar sesión».</li>
+  <li>En la portada, pulsa «Iniciar sesión».</li>
+  <li>Abre directamente <code>https://localhost:7102/accounts</code>.</li>
+</ol>
+<figure>
+  <img src="img/web-logout.png" width="1280" height="800" alt="Pregunta ¿Cerrar la sesión?, con el botón Sí, cerrar sesión.">
+  <figcaption>Hay una confirmación. Un enlace que solo se abre no cierra la sesión: el cierre es un POST con el token antiforgery.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> La portada, sin menú de cuentas. «Iniciar sesión» muestra el correo y la contraseña. <code>/accounts</code> te manda otra vez al inicio de sesión.</p>
+<p><strong>Por qué.</strong> El cierre revoca los refresh tokens de esa sesión y también cierra la sesión del servidor de identidad en este dispositivo. La cookie del banco deja de tener ticket.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «cerrar sesión y volver a Iniciar sesión pide credenciales». Requisito <a href="../requirements.md">RF-21</a>.</p>
+
+<h3 id="practice-revoke" data-req="RS-22 RS-23">Dos sesiones, y eliminar una passkey</h3>
+<p><strong>Objetivo.</strong> Ver cuándo cae la otra sesión.</p>
+<ol class="steps">
+  <li>En una ventana normal, entra como Ana (sesión A).</li>
+  <li>En una ventana de incógnito, entra como Ana con contraseña y código (sesión B).</li>
+  <li>En la sesión A, Seguridad → Passkeys → elimina una. Te pide reautenticarte y te muestra el nombre antes de borrar.</li>
+  <li>En la sesión B, espera entre uno y dos minutos y recarga Mis cuentas.</li>
+  <li>Recarga la sesión A.</li>
+</ol>
+<p><strong>Qué deberías ver.</strong> La passkey desaparece de la lista. La sesión B, pasado ese minuto, te manda a iniciar sesión. La sesión A sigue, o pasa sola por el servidor de identidad sin pedirte nada. «Cerrar las demás sesiones» hace lo mismo con la otra sesión, y no pide reautenticación: es una acción defensiva.</p>
+<figure>
+  <img src="img/idp-sessions.png" width="1280" height="800" alt="Página Cerrar las demás sesiones, con el botón que las cierra y deja la actual.">
+  <figcaption>La sesión de este dispositivo sigue. Las demás dejan de servir.</figcaption>
+</figure>
+<p><strong>Por qué.</strong> En el servidor de identidad, la otra sesión cae enseguida. En la web, el access token que ya se emitió sigue valiendo hasta que vence: un minuto en la demostración, cinco en el perfil normal. Al renovar, el refresh token ya está revocado y la sesión cae. No hay un aviso inmediato del servidor de identidad a la web. La sesión actual de la web también vuelve a pasar por el servidor de identidad, porque se revocan todos los refresh tokens.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «eliminar una passkey con dos sesiones abiertas». Al documentar el sitio no se esperó ese minuto en el navegador. Requisitos <a href="../requirements.md">RS-22</a> y RS-23. El minuto de ventana es un riesgo aceptado (T-04).</p>
+
+<h3 id="practice-lockout" data-req="RS-04 RS-59">Bloquear a Bruno</h3>
+<p><strong>Objetivo.</strong> Ver el costo de frenar las contraseñas mal puestas. Usa a Bruno, para no bloquear a Ana.</p>
+<ol class="steps">
+  <li>Cierra la sesión. Intenta entrar como <code>bruno@cryptolab.test</code> con una contraseña equivocada, cinco veces.</li>
+  <li>Durante el bloqueo, prueba la contraseña correcta.</li>
+  <li>Espera algo más de un minuto y entra con la contraseña correcta y el código.</li>
+</ol>
+<figure>
+  <img src="img/idp-lockout.png" width="1280" height="800" alt="Página Cuenta bloqueada: hubo demasiados intentos fallidos, espera unos minutos.">
+  <figcaption>No dice cuánto falta ni si el correo existe.</figcaption>
+</figure>
+<p><strong>Qué deberías ver.</strong> «Cuenta bloqueada». La contraseña correcta tampoco entra mientras dure. La primera vez son un minuto; si se repite, 5, 15 y 60 minutos. Una cuenta bloqueada tampoco entra con passkey.</p>
+<p><strong>Por qué.</strong> Cinco fallos bloquean todos los métodos. Quien conoce el correo puede bloquear la cuenta a propósito: es el costo de ese control, y queda documentado (RS-59).</p>
+<p><strong>Comprobado.</strong> La página se vio al tomar las capturas, con cinco contraseñas equivocadas. La espera de un minuto y el crecimiento de la duración los cubre xUnit <code>PasswordSignIn_AfterRepeatedFailures_RejectsTheCorrectPasswordUntilTheLockoutGrows</code>; no se esperó el minuto en el navegador. Que el bloqueo frene la passkey lo cubre <code>PasskeySignIn_WhileAccountIsLocked_IsRejected</code>. Requisitos <a href="../requirements.md">RS-04</a> y RS-59.</p>
+
+<h2 id="practice-inside">Mirar por dentro</h2>
+<p>Esto se lee en la terminal o en la base. No hay captura: un pantallazo de la base enseñaría más de la cuenta de lo que hace falta, y los valores largos ya están recortados en <a href="#data">Datos</a>.</p>
+
+<h3 id="practice-logs" data-req="RS-39 RS-40 RS-41">La consola de <code>up</code></h3>
+<p><strong>Objetivo.</strong> Ver qué se anota, y qué no.</p>
+<ol class="steps">
+  <li>En la terminal donde corre <code>up</code>, mira las líneas mientras haces los ejercicios.</li>
+  <li>Busca tu contraseña, un código de 6 dígitos, la semilla TOTP y un token.</li>
+</ol>
+<p><strong>Qué deberías ver.</strong> Líneas de auditoría, por ejemplo un inicio de sesión, una reautenticación, una transferencia aceptada o un cierre. Casi nada de SQL. Ningún secreto. Si ves uno, es un fallo.</p>
+<p><strong>Por qué.</strong> El log técnico y la tabla de auditoría son canales distintos. Los datos que escribe la persona van como parámetros, no pegados al texto, para que no falsifiquen una línea. Los secretos no se registran.</p>
+<p><strong>Comprobado.</strong> xUnit <code>LogSecretsTests</code> revisa los tres componentes con los niveles de log que se entregan. Cada E2E, al terminar, busca en la consola las contraseñas y las semillas que la prueba vio. Al tomar las capturas, esa revisión pasó, incluida la semilla nueva de Dora. Requisitos <a href="../requirements.md">RS-39</a>, RS-40 y RS-41.</p>
+
+<h3 id="practice-database" data-req="RS-03 RS-07 RS-35">La base, sin las claves</h3>
+<p><strong>Objetivo.</strong> Ver que una copia de <code>identity.db</code> no trae la contraseña ni la semilla.</p>
+<ol class="steps">
+  <li>Detén <code>up</code>. Desde la raíz del repositorio:</li>
+</ol>
+<pre><code>sqlite3 data/identity.db "SELECT PasswordHash FROM AspNetUsers WHERE NormalizedEmail = 'ANA@CRYPTOLAB.TEST';"
+sqlite3 data/identity.db "SELECT Name, substr(Value, 1, 12) FROM AspNetUserTokens WHERE Name IN ('AuthenticatorKey', 'RecoveryCodes');"
+ls -l ~/.cryptolab/keys</code></pre>
+<p><strong>Qué deberías ver.</strong> El hash empieza por <code>pep1:1:</code> y sigue con texto que no es la contraseña. La semilla empieza por <code>totp1:1:</code>. Los códigos de recuperación, si ya generaste alguno, empiezan por <code>rc1:1:</code>. En la carpeta de las claves están <code>master.key</code>, <code>pepper.key</code> y <code>web-client.secret</code>, con permisos <code>-rw-------</code>. Mira el nombre y los permisos. No abras el contenido: es la misma regla que con una clave real.</p>
+<p><strong>Por qué.</strong> El hash de PBKDF2 va cifrado con el pepper, y la semilla va cifrada con una clave envuelta por <code>master.key</code>. Sin esos archivos, la copia de la base no sirve para generar códigos ni para un diccionario sobre el hash. Si arrancas el servidor con esa base y con otro <code>pepper.key</code>, la contraseña correcta de Ana ya no entra.</p>
+<p><strong>Comprobado.</strong> La E2E <code>demo.spec.ts</code>, «mostrar la base de datos: la semilla está cifrada y el hash no sirve sin el pepper». Las filas recortadas de un laboratorio recién creado están en <a href="#data">Datos</a>. No se volcó aquí el contenido de ningún <code>.key</code>. Requisitos <a href="../requirements.md">RS-03</a>, RS-07 y RS-35.</p>
+<div class="warn"><p>Quien puede escribir en la base puede agregar su passkey o cambiar un saldo. El cifrado protege una copia leída, no una base que el atacante modifica (RS-61).</p></div>
+
+<h2 id="practice-auto">Probarlo con las pruebas automáticas</h2>
+<h3 id="practice-suite" data-req="RNF-06">Correr la suite</h3>
+<p><strong>Objetivo.</strong> Ver que el recorrido de arriba también está automatizado, y que no usa tu carpeta <code>data/</code>.</p>
+<ol class="steps">
+  <li>Detén <code>up</code>. Las pruebas usan los mismos puertos.</li>
+  <li>Desde la raíz:</li>
+</ol>
+<pre><code>dotnet test
+cd tests/e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+npx playwright test demo.spec.ts</code></pre>
+<p><strong>Qué deberías ver.</strong> xUnit termina con todas en verde. Playwright corre solo en Chromium, de a una, y <code>demo.spec.ts</code> es el ensayo de la demostración. Las claves de prueba se crean en una carpeta temporal. Tu <code>~/.cryptolab/keys</code> no se toca.</p>
+<p><strong>Por qué.</strong> Cada prueba E2E levanta su propio servidor de identidad, API y web, con bases nuevas, para que un bloqueo o un acumulado no afecten a la siguiente. El autenticador virtual solo existe en Chromium.</p>
+<p><strong>Comprobado.</strong> La corrida de esta documentación está en <a href="#testing">Pruebas y herramientas</a>, con las cantidades de esa pasada. Requisito <a href="../requirements.md">RNF-06</a>.</p>
+<p>Otras pantallas, por si las recorres: el servidor de identidad en su portada, el alta (todavía publicada; el registro completo es trabajo posterior), transferir entre tus cuentas y el índice de movimientos.</p>
+<figure>
+  <img src="img/idp-home.png" width="1280" height="800" alt="Portada del servidor de identidad en el puerto 7101.">
+  <figcaption>No es el banco. Aquí se comprueba quién eres.</figcaption>
+</figure>
+<figure>
+  <img src="img/idp-register.png" width="1280" height="800" alt="Página Crear cuenta del servidor de identidad.">
+  <figcaption>El alta está publicada. Confirmar el correo de otra persona sigue pendiente y es un hueco conocido.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-transfer.png" width="1280" height="800" alt="Página Transferir, con las dos opciones: entre mis cuentas y a un tercero.">
+  <figcaption>Desde aquí se elige el tipo de transferencia.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-own.png" width="1280" height="800" alt="Formulario Transferir entre mis cuentas.">
+  <figcaption>Entre tus cuentas no pide el titular de un tercero.</figcaption>
+</figure>
+<figure>
+  <img src="img/web-movements.png" width="1280" height="800" alt="Índice de Movimientos, con una fila por cuenta.">
+  <figcaption>El historial es de cada cuenta, no una lista única.</figcaption>
+</figure>
+</section>
+
+<!-- ============================== Pruebas y herramientas ============================== -->
+<section id="testing">
+<h1>Pruebas y herramientas</h1>
+<p class="lead">Qué se ejecuta en tu máquina, qué cubre cada herramienta y qué se quedó en la teoría.</p>
+<p>No hay integración continua. El repositorio guarda el código y las pruebas se corren en local. Todo lo de abajo se comprobó en una Mac. Otros sistemas operativos no están verificados. El devcontainer no entra en <code>v1.0.0</code>; queda como mejora futura.</p>
+<p>Detén <code>up</code> antes de las E2E: usan los puertos 7101, 7102, 7103 y 7199. Las pruebas no usan tu carpeta <code>data/</code> ni tus claves.</p>
+
+<h2 id="testing-xunit">xUnit</h2>
+<p>Pruebas unitarias y de integración en <code>tests/CryptoLab.Tests</code>. Las de integración levantan cada componente en memoria, con su base SQLite y claves de prueba en una carpeta temporal.</p>
+<pre><code>dotnet test
+dotnet test --filter "FullyQualifiedName~PasskeyTests"</code></pre>
+<div class="table"><table>
+<thead><tr><th>Carpeta</th><th>Qué cubre</th></tr></thead>
+<tbody>
+<tr><td><code>Identity/</code></td><td>TOTP, códigos, bloqueo, pepper, passkeys, reautenticación, revocación, tokens y auditoría</td></tr>
+<tr><td><code>Api/</code></td><td>El token, las cuentas, las transferencias, el step-up y la auditoría</td></tr>
+<tr><td><code>Web/</code></td><td>La sesión del BFF, el antiforgery, el step-up y las cabeceras contra el <em>framing</em></td></tr>
+<tr><td><code>Hosting/</code></td><td>Que no arranque si faltan claves, la página de error genérica y las cabeceras</td></tr>
+<tr><td><code>Logs/</code></td><td>Que los logs no lleven secretos</td></tr>
+<tr><td><code>Seed/</code> y <code>Tool/</code></td><td>Los datos iniciales solo en Development, <code>keys init</code> y <code>reset</code></td></tr>
+</tbody></table></div>
+<p>En la corrida de esta documentación, <code>dotnet test</code> pasó <strong>337</strong> pruebas. El detalle de los casos negativos está en <a href="../test-plan.md">el plan de pruebas</a>. La prueba de permisos <code>600</code> de los <code>.key</code> no corre en Windows.</p>
+
+<h2 id="testing-playwright">Playwright y el autenticador virtual</h2>
+<p>Pruebas de punta a punta en <code>tests/e2e</code>, solo Chromium: el autenticador virtual de WebAuthn está en ese navegador, por el protocolo de depuración. Hace las veces de Touch ID, con la verificación de usuario encendida. No muestra el diálogo del sistema.</p>
+<pre><code>cd tests/e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+npx playwright test demo.spec.ts
+npx playwright show-report</code></pre>
+<p><code>globalSetup</code> compila, crea claves temporales y levanta la página de ataque. Cada prueba arranca su propio servidor de identidad, API y web. Van de a una porque los puertos son fijos.</p>
+<div class="table"><table>
+<thead><tr><th>Archivo</th><th>Qué cubre</th></tr></thead>
+<tbody>
+<tr><td><code>demo.spec.ts</code></td><td>El ensayo de la demostración, en el orden en que se muestra</td></tr>
+<tr><td><code>attack-page.spec.ts</code></td><td>CSRF, clickjacking y la passkey pedida desde otro origen</td></tr>
+<tr><td><code>passkeys.spec.ts</code></td><td>UV en 0, y la passkey de <code>localhost</code> pedida desde una IP</td></tr>
+<tr><td><code>transfers.spec.ts</code></td><td>Reautenticarse con otra cuenta, y dos envíos de Confirmar</td></tr>
+<tr><td><code>identity-forms.spec.ts</code></td><td>Los formularios del servidor de identidad en el navegador</td></tr>
+<tr><td><code>account-navigation.spec.ts</code></td><td>«Continuar al banco» y los enlaces de Seguridad</td></tr>
+</tbody></table></div>
+<p>En la corrida de esta documentación, <code>npx playwright test</code> pasó <strong>30</strong> pruebas. Touch ID real y el caso de la IP en Safari no entran en esta suite: se hacen a mano, y al escribir el sitio no se repitieron. Safari, en ese caso, no está verificado aquí.</p>
+<p>Las capturas de <a href="#practice">Guía práctica</a> se regeneran aparte, con el mismo laboratorio. No entran en <code>npx playwright test</code>:</p>
+<pre><code>cd tests/e2e
+npx playwright test --config playwright.capture.config.ts</code></pre>
+<p>Esa corrida también usa los puertos. Detén <code>up</code> y no lances las E2E a la vez.</p>
+
+<h2 id="testing-gitleaks">Gitleaks</h2>
+<p>Antes de cada commit, el hook <code>.githooks/pre-commit</code> corre Gitleaks 8.30.1 en Docker sobre lo que vas a guardar. Si encuentra un secreto, o si Docker no está corriendo, el commit no entra. No lo saltes.</p>
+<p>Hace falta haber ejecutado una vez <code>git config core.hooksPath .githooks</code>. La imagen es la que fija el hook. En la revisión de seguridad, la misma versión recorrió toda la historia y no encontró filtraciones. Al escribir este sitio se volvió a correr sobre esa historia y tampoco encontró filtraciones.</p>
+<p><strong>Qué cubre.</strong> Que una clave, un token o una semilla no queden en Git. No cubre lo que ya salió de tu máquina por otro canal.</p>
+
+<h2 id="testing-semgrep">Semgrep</h2>
+<p>Semgrep CE 1.187.0, en Docker, con reglas que se descargan una vez y no van en Git: su licencia no permite redistribuirlas. Los SHA-256 de la descarga del 2026-12-05 están en la <a href="../security-review.md">revisión de seguridad</a>, sección 5.2. Si las vuelves a bajar, el hash puede dejar de coincidir.</p>
+<pre><code>mkdir -p security/reports/rules
+curl -fsSL -o security/reports/rules/csharp.yml https://semgrep.dev/c/p/csharp
+curl -fsSL -o security/reports/rules/javascript.yml https://semgrep.dev/c/p/javascript
+curl -fsSL -o security/reports/rules/typescript.yml https://semgrep.dev/c/p/typescript
+curl -fsSL -o security/reports/rules/secrets.yml https://semgrep.dev/c/p/secrets
+
+docker pull semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+
+docker run --rm --network none \
+  -v "$PWD:/repo" -w /repo \
+  semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 \
+  semgrep \
+  --config /repo/security/reports/rules \
+  --metrics=off --disable-version-check --oss-only --error \
+  /repo</code></pre>
+<p>Esa corrida se salta <code>tests/</code> y debe terminar sin hallazgos. En la revisión, repetirla incluyendo las pruebas dio 8 resultados ya clasificados: seis falsos positivos de <code>Path.Combine</code> en pruebas y dos <code>rejectUnauthorized: false</code> aceptados en las sondas E2E, que no viajan datos. Semgrep 1.187.0 no parsea por completo algunos archivos C# recientes. Es una limitación de la herramienta, no un hallazgo de la aplicación.</p>
+<p>El sitio también pasa por esas reglas. Su JavaScript no arma HTML con texto que venga de quien busca.</p>
+
+<h2 id="testing-theory">Solo teoría</h2>
+<p>Estas piezas se nombran en el plan maestro, secciones 9 y 10, y no se construyeron. No las busques en el repositorio.</p>
+<ul>
+  <li><strong>Integración continua.</strong> No hay un servidor que compile ni que lance las pruebas en cada cambio. Las corres tú.</li>
+  <li><strong>Análisis de composición (SCA) y SBOM.</strong> No se genera un inventario firmado de dependencias ni se consulta una base de vulnerabilidades. Las versiones están fijadas en <code>Directory.Packages.props</code> y en <code>tests/e2e/package.json</code>.</li>
+  <li><strong>Triage local.</strong> No hay una herramienta aparte para clasificar hallazgos. Lo que encontró la revisión está escrito en <a href="../security-review.md">la revisión de seguridad</a>.</li>
+</ul>
+<p>Lo demás de esas dos secciones del plan maestro, que no sea Gitleaks ni Semgrep, tampoco está hecho. Argon2id, la introspección del access token, una CSP completa y un almacén de auditoría de solo escritura se explican como lo que haría un banco, y no están en el laboratorio.</p>
+</section>
+
+<!-- ============================== Threat model ============================== -->
+<section id="threats">
+<h1>Threat model</h1>
+<p class="lead">Quién no es de confianza, por dónde pasan los datos y una amenaza real de cada categoría de STRIDE.</p>
+<p>El documento completo es <a href="../threat-model.md">el threat model</a>. Los casos, en <a href="../abuse-cases.md">los casos de abuso</a>. Aquí está el mapa, no la lista entera. La versión que describe el código es la 0.6.</p>
+
+<h2 id="threats-dfd">Flujo de datos y límites de confianza</h2>
+<p>Todo corre en la misma Mac. Las zonas son procesos distintos, no máquinas. Por eso las claves y las bases comparten disco, y los tres componentes comparten el sitio <code>localhost</code>.</p>
+<figure>
+<svg class="dfd" viewBox="0 0 880 500" role="img" aria-labelledby="threats-dfd-title">
+  <title id="threats-dfd-title">Zonas de confianza: el atacante y el navegador fuera, y la web, identidad y la API dentro, con los límites L1 a L12</title>
+  <defs>
+    <marker id="dfd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <rect class="zone" x="16" y="16" width="250" height="168" rx="14"/>
+  <text class="etag" x="28" y="36">Z0 · fuera de la confianza</text>
+  <rect class="card" x="32" y="52" width="218" height="52" rx="10"/>
+  <rect class="swatch-attack" x="44" y="64" width="8" height="28" rx="2"/>
+  <text class="name" x="62" y="76" font-size="15">Página de ataque</text>
+  <text class="meta" x="62" y="94" font-size="12">:7199 y :7198</text>
+  <rect class="card" x="32" y="116" width="218" height="52" rx="10"/>
+  <rect class="swatch-attack" x="44" y="128" width="8" height="28" rx="2"/>
+  <text class="name" x="62" y="140" font-size="15">Cliente HTTP</text>
+  <text class="meta" x="62" y="158" font-size="12">directo a la API</text>
+
+  <rect class="zone" x="300" y="16" width="250" height="168" rx="14"/>
+  <text class="etag" x="312" y="36">Z1 · navegador</text>
+  <rect class="card" x="316" y="70" width="218" height="80" rx="10"/>
+  <rect class="swatch-muted" x="328" y="86" width="8" height="48" rx="2"/>
+  <text class="name" x="346" y="102" font-size="15">Chrome o Safari</text>
+  <text class="meta" x="346" y="122" font-size="12">cookie, nunca tokens</text>
+  <text class="meta" x="346" y="138" font-size="12">Touch ID en la Mac</text>
+
+  <rect class="zone" x="16" y="210" width="268" height="150" rx="14"/>
+  <text class="etag" x="28" y="230">Z2 · web, el BFF</text>
+  <rect class="card" x="32" y="248" width="236" height="90" rx="10"/>
+  <rect class="swatch-web" x="44" y="266" width="8" height="54" rx="2"/>
+  <text class="name" x="62" y="284" font-size="15">CryptoLab.Web</text>
+  <text class="meta" x="62" y="304" font-size="12">localhost:7102</text>
+  <text class="meta" x="62" y="320" font-size="12">tickets en memoria</text>
+
+  <rect class="zone" x="306" y="210" width="268" height="150" rx="14"/>
+  <text class="etag" x="318" y="230">Z3 · identidad</text>
+  <rect class="card" x="322" y="248" width="236" height="90" rx="10"/>
+  <rect class="swatch-identity" x="334" y="266" width="8" height="54" rx="2"/>
+  <text class="name" x="352" y="284" font-size="15">CryptoLab.Identity</text>
+  <text class="meta" x="352" y="304" font-size="12">localhost:7101</text>
+  <text class="meta" x="352" y="320" font-size="12">identity.db y las claves</text>
+
+  <rect class="zone" x="596" y="210" width="268" height="150" rx="14"/>
+  <text class="etag" x="608" y="230">Z4 · API</text>
+  <rect class="card" x="612" y="248" width="236" height="90" rx="10"/>
+  <rect class="swatch-api" x="624" y="266" width="8" height="54" rx="2"/>
+  <text class="name" x="642" y="284" font-size="15">CryptoLab.Api</text>
+  <text class="meta" x="642" y="304" font-size="12">localhost:7103</text>
+  <text class="meta" x="642" y="320" font-size="12">api.db</text>
+
+  <rect class="zone" x="16" y="386" width="268" height="98" rx="14"/>
+  <text class="etag" x="28" y="406">Z6 · quien opera la Mac</text>
+  <rect class="card" x="32" y="418" width="236" height="50" rx="10"/>
+  <rect class="swatch-muted" x="44" y="430" width="8" height="26" rx="2"/>
+  <text class="name" x="62" y="448" font-size="15">Herramienta local</text>
+
+  <path class="edge" d="M425 150 V210" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="432" y="186" font-size="12">L1</text>
+  <path class="edge" d="M534 96 H590 V248" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="548" y="88" font-size="12">L2</text>
+  <path class="edge" d="M268 290 H306" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="274" y="282" font-size="12">L3</text>
+  <path class="edge" d="M250 292 H268 V360 H612" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="400" y="352" font-size="12">L4 · Bearer</text>
+  <path class="edge" d="M574 270 H612" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="578" y="262" font-size="12">L5</text>
+  <path class="edge out" d="M250 78 H300 V110" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="252" y="70" font-size="12">L12</text>
+  <path class="edge out" d="M141 168 V468 H612" marker-end="url(#dfd-arrow)"/>
+  <text class="etag" x="150" y="400" font-size="12">L10</text>
+</svg>
+<figcaption>Las flechas continuas son los canales del banco. Las punteadas salen de quien no es de confianza. El mismo contenido está en la tabla.</figcaption>
+</figure>
+<div class="table"><table>
+<thead><tr><th>Límite</th><th>De → a</th><th>Qué cruza</th></tr></thead>
+<tbody>
+<tr><td>L1</td><td>Navegador → web</td><td>La cookie <code>__Host-cryptolab-web</code> y los formularios. Nunca los tokens.</td></tr>
+<tr><td>L2</td><td>Navegador → identidad</td><td>Contraseña, TOTP, passkey, la cookie del servidor de identidad y el código de autorización.</td></tr>
+<tr><td>L3</td><td>Web → identidad</td><td>Canje del código con PKCE y el secreto del cliente, renovación y revocación.</td></tr>
+<tr><td>L4</td><td>Web → API</td><td>Access token, la clave de idempotencia y la prueba de reautenticación ligada a la operación.</td></tr>
+<tr><td>L5</td><td>API → identidad</td><td>El documento de descubrimiento y las claves públicas. La API no pregunta por cada token.</td></tr>
+<tr><td>L6</td><td>Cada componente → su disco</td><td>Las bases, los tickets en memoria y la lectura de las claves. En el dibujo queda dentro de cada zona.</td></tr>
+<tr><td>L8</td><td>Quien opera → la herramienta</td><td><code>keys init</code>, <code>up</code> y <code>reset</code>. No hay rol de administrador en la app.</td></tr>
+<tr><td>L9</td><td>Navegador ↔ autenticador</td><td>La ceremonia WebAuthn. La clave privada no sale del autenticador.</td></tr>
+<tr><td>L10</td><td>Cualquier cliente → API</td><td>Una petición que no pasa por la web. Hace falta un access token válido.</td></tr>
+<tr><td>L12</td><td>Página de ataque → identidad</td><td>El relay pide un challenge y reenvía la firma. El origen que viaja es el de la página de ataque, y se rechaza.</td></tr>
+</tbody></table></div>
+<p>No hay un canal de identidad hacia la web. Por eso una revocación en el servidor de identidad no le llega a la web al instante. El buzón, que era otro límite, ya no existe: ningún componente envía correo.</p>
+
+<h2 id="threats-stride">STRIDE, una amenaza por categoría</h2>
+<p>STRIDE agrupa las amenazas en seis categorías. Esta es una amenaza real de cada una, de las que el código enfrenta. El documento completo numera más de cien.</p>
+<div class="table"><table>
+<thead><tr><th>Categoría</th><th>Amenaza</th><th>Qué pasaría</th><th>Qué lo frena</th></tr></thead>
+<tbody>
+<tr><td>Suplantación</td><td>T-15</td><td>Alguien que conoce la contraseña de Ana entra sin el TOTP.</td><td>RF-07. La E2E del inicio con contraseña y código. Cubierta.</td></tr>
+<tr><td>Manipulación</td><td>T-06</td><td>La página de ataque, en otro puerto de <code>localhost</code>, envía un POST de USD 50 con la cookie de Ana.</td><td>RS-53. <code>attack-page.spec.ts</code>, la prueba de CSRF. Cubierta.</td></tr>
+<tr><td>Repudio</td><td>T-11</td><td>Ana niega una transferencia de USD 2.000 que sí se aceptó.</td><td>RS-38. xUnit <code>CreateTransfer_AcceptedWithStepUp_RecordsThatReauthenticationWasUsed</code>. Cubierta.</td></tr>
+<tr><td>Divulgación</td><td>T-12</td><td>Un script en el navegador lee el access token de la página o del almacenamiento.</td><td>RS-20. El navegador nunca recibe el token: vive en el ticket de la web. Cubierta.</td></tr>
+<tr><td>Denegación de servicio</td><td>T-41</td><td>Alguien llena la cuenta de passkeys hasta dejarla sin poder registrar otra.</td><td>RS-13, máximo 10. xUnit <code>AddPasskey_WhenTheUserAlreadyHasTen_IsRejected</code>. Cubierta.</td></tr>
+<tr><td>Elevación de privilegios</td><td>T-43</td><td>Con la sesión recién robada, el atacante agrega su passkey sin reautenticarse.</td><td>RS-14. Hace falta una reautenticación nueva, de un solo uso. Cubierta.</td></tr>
+</tbody></table></div>
+<p>La denegación de servicio por red no se modela: los componentes escuchan en <code>localhost</code> y hay un solo usuario a la vez. El bloqueo a propósito de una cuenta (T-40) es otra denegación, y queda como limitación (RS-59), no como control que falte por escribir.</p>
+
+<h2 id="threats-abuse">Casos de abuso, con su prueba</h2>
+<p>Un caso de abuso es la amenaza contada como lo intentaría alguien. Estos son los que recorre la <a href="#practice">guía práctica</a>.</p>
+<div class="table"><table>
+<thead><tr><th>Caso</th><th>Intento</th><th>Prueba</th></tr></thead>
+<tbody>
+<tr><td>AC-13</td><td>Entrar solo con la contraseña</td><td><code>demo.spec.ts</code>, el inicio con TOTP</td></tr>
+<tr><td>AC-15</td><td>Reutilizar un código TOTP</td><td><code>demo.spec.ts</code>, «reutilizar un código TOTP»</td></tr>
+<tr><td>AC-16</td><td>Reenviar una respuesta de passkey</td><td><code>demo.spec.ts</code>, «reenviar una respuesta de passkey»</td></tr>
+<tr><td>AC-08</td><td>Forzar una transferencia desde otro puerto</td><td><code>attack-page.spec.ts</code>, CSRF</td></tr>
+<tr><td>AC-09</td><td>Un clic engañado en Confirmar</td><td><code>attack-page.spec.ts</code>, clickjacking</td></tr>
+<tr><td>AC-10</td><td>Pedir la passkey desde otro origen</td><td><code>attack-page.spec.ts</code>, passkey</td></tr>
+<tr><td>AC-04</td><td>Cambiar el destino después de reautenticarse</td><td><code>demo.spec.ts</code>, cambiar el destino</td></tr>
+<tr><td>AC-26</td><td>Transferir desde la cuenta de otra persona</td><td><code>demo.spec.ts</code>, directo a la API</td></tr>
+<tr><td>AC-01</td><td>Usar la cookie de la web después del cierre</td><td>xUnit <code>StolenCookie_AfterLogout_IsRejectedEvenIfRevocationFails</code></td></tr>
+<tr><td>AC-36</td><td>Robar la base y usar el hash o la semilla</td><td><code>demo.spec.ts</code>, «mostrar la base de datos»</td></tr>
+</tbody></table></div>
+
+<h2 id="threats-accepted">Riesgos aceptados y limitaciones</h2>
+<p>El laboratorio los deja escritos. No son fallos pendientes de un parche en esta versión, salvo el registro, que sigue abierto a propósito hasta una tarea posterior.</p>
+<div class="table"><table>
+<thead><tr><th>Id</th><th>Qué queda</th></tr></thead>
+<tbody>
+<tr><td>T-04, RS-23</td><td>Tras revocar, la otra sesión de la web sigue viva hasta que vence el access token. Un minuto en la demostración.</td></tr>
+<tr><td>RS-43</td><td>En <code>localhost</code>, SameSite no separa los puertos. En producción cada componente tendría su propio sitio.</td></tr>
+<tr><td>RS-44</td><td>La reautenticación con contraseña y TOTP no resiste un phishing con intermediario. La passkey sí.</td></tr>
+<tr><td>RS-45</td><td>Un access token que se filtrara del servidor vale hasta que vence. La API no pregunta a identidad en cada petición.</td></tr>
+<tr><td>RS-46</td><td>La auditoría no se edita desde la aplicación, y los triggers rechazan <code>UPDATE</code> y <code>DELETE</code>. Quien tiene el archivo de la base puede quitar los triggers.</td></tr>
+<tr><td>RS-59, T-40</td><td>Quien conoce un correo puede bloquear esa cuenta con contraseñas incorrectas.</td></tr>
+<tr><td>RS-64, T-100</td><td>La reautenticación está ligada a la sesión y a la acción. Quien tiene la copia exacta de la cookie está en la misma sesión y puede gastar la reautenticación de la víctima si coincide con esos 2 minutos.</td></tr>
+<tr><td>T-104</td><td>«Cerrar las demás» no pide reautenticación. Quien ya tiene una sesión puede dejarla como la única. Se aceptó porque frenaría a la víctima cuando tiene que echar a alguien.</td></tr>
+<tr><td>rev. H-09</td><td>El circuito interactivo de Blazor no compara el <code>Origin</code>. Ninguna acción lo usa. Si alguna pasara a ese modo, el riesgo se reabre.</td></tr>
+<tr><td>T-38, T-101</td><td>La página de registro sigue publicada y puede revelar qué correos tienen cuenta. Queda para una tarea posterior. No es un riesgo aceptado: es un hueco.</td></tr>
+</tbody></table></div>
+<p>La revisión de seguridad cerró el hallazgo alto (volver a mostrar la semilla) y las medias que se corrigieron en el código. El estado de las doce está en la <a href="../security-review.md">revisión</a>, sección «Estado de los hallazgos». Una, la del registro, sigue pendiente. Otra, el circuito de Blazor, se aceptó. Semgrep que no parsea algunos archivos es una limitación de la herramienta, no de la aplicación.</p>
+</section>
+
 <!-- ============================== Decisiones ============================== -->
 <section id="decisions">
 <h1>Decisiones</h1>
@@ -1317,6 +1917,34 @@ END;</code></pre>
 <pre><code>git log --oneline --grep=S04</code></pre>
 </section>
 
+<!-- ============================== Glosario ============================== -->
+<section id="glossary">
+<h1>Glosario</h1>
+<p class="lead">Las palabras que el resto del sitio da por sabidas. Si un término de seguridad se tradujo, aquí está el original.</p>
+<div class="table"><table>
+<thead><tr><th>Término</th><th>Qué es aquí</th></tr></thead>
+<tbody>
+<tr><td>Access token</td><td>El JWT con el que la web llama a la API. Vive en el servidor de la web. En la demostración dura un minuto.</td></tr>
+<tr><td>Antiforgery</td><td>Un valor que el formulario legítimo envía y que una página ajena no puede leer. Sin él, el POST se rechaza.</td></tr>
+<tr><td>Auditoría</td><td>La tabla de eventos de cada base. No es el log técnico. No se edita desde la aplicación.</td></tr>
+<tr><td>BFF</td><td><em>Backend for frontend</em>. La web, puesta delante de un solo cliente, para que el navegador no reciba tokens.</td></tr>
+<tr><td>Challenge</td><td>El reto de un solo uso que firma la passkey. Si se reenvía, ya está consumido.</td></tr>
+<tr><td>Cookie <code>__Host-</code></td><td>Cookie <code>Secure</code>, <code>HttpOnly</code>, con <code>Path=/</code> y sin <code>Domain</code>. El banco y el servidor de identidad usan una cada uno, para no pisarse.</td></tr>
+<tr><td>Idempotencia</td><td>Repetir la misma transferencia con la misma clave no mueve el dinero dos veces.</td></tr>
+<tr><td>Origin</td><td>Esquema, host y puerto. <code>https://localhost:7102</code> y <code>https://localhost:7199</code> son orígenes distintos y el mismo sitio.</td></tr>
+<tr><td>Passkey</td><td>Credencial WebAuthn. La clave privada se queda en el autenticador. El servidor guarda la pública.</td></tr>
+<tr><td>Pepper</td><td>Secreto del servidor, en <code>pepper.key</code>, con el que se cifra el hash de la contraseña. No está en la base.</td></tr>
+<tr><td>PKCE</td><td>Prueba de que quien canjea el código de autorización es quien lo pidió. Aquí solo el método <code>S256</code>.</td></tr>
+<tr><td>Refresh token</td><td>Lo que la web usa para pedir un access token nuevo, sin llevarte otra vez al inicio. Al cerrar la sesión se revoca.</td></tr>
+<tr><td>RP ID</td><td>Identificador de la parte de confianza de la passkey. Aquí es <code>localhost</code>. No puede ser una IP.</td></tr>
+<tr><td>SameSite</td><td>Regla de la cookie sobre en qué peticiones de otro sitio viaja. No separa puertos de <code>localhost</code>.</td></tr>
+<tr><td>Step-up</td><td>Volver a demostrar quién eres para una operación concreta. En las transferencias altas, ligado a ese destino y ese monto.</td></tr>
+<tr><td>STRIDE</td><td>Seis categorías de amenaza: suplantación, manipulación, repudio, divulgación, denegación de servicio y elevación de privilegios.</td></tr>
+<tr><td>TOTP</td><td>Código de 6 dígitos que cambia cada 30 segundos. Cada paso se acepta una sola vez.</td></tr>
+<tr><td>Worktree</td><td>Otra carpeta del mismo repositorio, en otra etiqueta, sin mover la rama en la que estás. Sirve para <a href="#stages">recorrer las etapas</a>.</td></tr>
+</tbody></table></div>
+</section>
+
 <!-- ============================== Problemas comunes ============================== -->
 <section id="troubleshooting">
 <h1>Problemas comunes</h1>
@@ -1363,6 +1991,47 @@ END;</code></pre>
 </tbody></table></div>
 </section>
 
+<!-- ============================== Referencias ============================== -->
+<section id="references">
+<h1>Referencias</h1>
+<p class="lead">De dónde sale lo que cuenta este sitio. Los enlaces del repositorio son relativos. Los de fuera solo están en esta sección.</p>
+
+<h2 id="references-repo">En el repositorio</h2>
+<div class="table"><table>
+<thead><tr><th>Documento</th><th>Para qué</th></tr></thead>
+<tbody>
+<tr><td><a href="../../README.md">README</a></td><td>Instalación, usuarios, Semgrep y etiquetas</td></tr>
+<tr><td><a href="../requirements.md">Requisitos</a></td><td>RF, RNF y RS, y las limitaciones del laboratorio</td></tr>
+<tr><td><a href="../user-stories.md">Historias de usuario</a></td><td>Los casos negativos que cubren las pruebas</td></tr>
+<tr><td><a href="../threat-model.md">Threat model</a></td><td>Inventario, límites y STRIDE</td></tr>
+<tr><td><a href="../abuse-cases.md">Casos de abuso</a></td><td>Cada intento, con el resultado esperado</td></tr>
+<tr><td><a href="../test-plan.md">Plan de pruebas</a></td><td>Qué cubre cada herramienta y el inventario de casos</td></tr>
+<tr><td><a href="../security-review.md">Revisión de seguridad</a></td><td>Hallazgos, Gitleaks y Semgrep</td></tr>
+<tr><td><a href="../implementation-plan.md">Plan de tareas</a></td><td>Cómo se partió el trabajo</td></tr>
+<tr><td><a href="../adr/0001-web-and-api-architecture.md">ADR 0001</a></td><td>Identidad, web como BFF y API</td></tr>
+<tr><td><a href="../adr/0002-logout-propagation.md">ADR 0002</a></td><td>Cómo se entera la web de una revocación</td></tr>
+<tr><td><a href="../oidc-client-registration.md">Cliente OIDC</a></td><td>Tokens, puertos y reautenticación</td></tr>
+<tr><td><a href="../../openapi.yaml">openapi.yaml</a></td><td>El contrato de la API</td></tr>
+<tr><td><a href="../poc/0001-passkeys-openiddict.md">POC 0001</a></td><td>Que las passkeys funcionan con OpenIddict</td></tr>
+<tr><td><a href="../../global.json"><code>global.json</code></a></td><td>La versión del SDK</td></tr>
+<tr><td><a href="../../Directory.Packages.props"><code>Directory.Packages.props</code></a></td><td>Las versiones de los paquetes .NET</td></tr>
+</tbody></table></div>
+
+<h2 id="references-external">Fuera del repositorio</h2>
+<ul>
+  <li><a href="https://www.w3.org/TR/webauthn-3/">Web Authentication, nivel 3</a>. Passkeys, origen y verificación de usuario.</li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc6238">RFC 6238</a>. TOTP.</li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc7636">RFC 7636</a>. PKCE.</li>
+  <li><a href="https://www.rfc-editor.org/rfc/rfc9470">RFC 9470</a>. El error <code>insufficient_user_authentication</code> que usa el step-up.</li>
+  <li><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core</a>. El flujo de código que usa la web.</li>
+  <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">OWASP Authentication Cheat Sheet</a>.</li>
+  <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP, CSRF</a>.</li>
+  <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html">OWASP, clickjacking</a>.</li>
+  <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">OWASP, almacenamiento de contraseñas</a>. Argon2id es la primera opción de esa guía; el laboratorio usa PBKDF2 con pepper, como se explica en <a href="#keys">Claves y secretos</a>.</li>
+  <li><a href="https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats">STRIDE</a>, en la documentación de modelado de amenazas de Microsoft.</li>
+</ul>
+<p>Las descargas de herramientas (el SDK, Node.js, Docker y Homebrew) están en <a href="#start-install">Empezar</a>.</p>
+</section>
 </main>
 </div>
 <script src="assets/site.js"></script>
