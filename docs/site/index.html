@@ -3,6 +3,7 @@
   Sitio de documentación de CryptoLab para los estudiantes (D01 a D03 del plan de tareas).
   Se abre con doble clic, sin servidor y sin internet. Cada sección es un <section id> de
   main; el índice y el buscador salen de los títulos (assets/site.js).
+  Los diagramas de D02 están en assets/diagrams.js: solo cambian clases y textContent.
 -->
 <html lang="es">
 <head>
@@ -253,6 +254,963 @@ git worktree remove ../cryptolab-stage-07</code></pre>
 <p>Borra la carpeta, con sus bases y lo compilado. La etiqueta sigue en el repositorio, así que puedes volver a crearlo. Si cambiaste archivos, Git se niega para que no los pierdas; si de verdad no los quieres, agrega <code>--force</code>.</p>
 </section>
 
+<!-- ============================== Arquitectura ============================== -->
+<section id="architecture">
+<h1>Arquitectura</h1>
+<p class="lead">Tres procesos y dos bases. El navegador solo recibe una cookie; los tokens no salen del servidor de la web.</p>
+<p>Elige un componente con el ratón o, con el teclado, entra en la lista y muévete con las flechas. El recuadro y el texto de abajo describen lo mismo: qué hace, en qué dirección vive y con quién habla.</p>
+
+<h2 id="architecture-diagram">El diagrama</h2>
+<figure>
+<svg class="arch-svg arch-wide" viewBox="0 0 980 420" role="img" aria-labelledby="architecture-wide-title">
+  <title id="architecture-wide-title">Componentes de CryptoLab y sus conexiones</title>
+  <defs>
+    <marker id="arch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <path class="edge" data-a="browser" data-b="identity" d="M120 48 V28 H660 V48" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="browser" data-b="web" d="M220 87 H280" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="web" data-b="identity" d="M490 87 H560" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="identity" data-b="idpdb" d="M760 87 H800" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="identity" data-b="api" d="M660 126 V196" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="api" data-b="apidb" d="M760 235 H800" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="web" data-b="keys" d="M310 126 V196" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="web" data-b="api" d="M450 126 V160 H530 V235 H560" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="keys" data-b="identity" d="M490 220 C525 220, 530 126, 560 126" marker-end="url(#arch-arrow)"/>
+  <path class="edge" data-a="tool" data-b="keys" d="M220 372 H310 V268" marker-end="url(#arch-arrow)"/>
+  <path class="edge reject" data-a="attack" data-b="web" d="M120 200 C120 162, 240 162, 280 126" marker-end="url(#arch-arrow)"/>
+  <text class="etag" x="390" y="20" text-anchor="middle" font-size="12">OIDC · WebAuthn</text>
+  <text class="etag" x="226" y="78" font-size="11">cookie</text>
+  <text class="etag" x="496" y="78" font-size="11">/token</text>
+  <text class="etag" x="768" y="78" font-size="11">EF</text>
+  <text class="etag" x="668" y="166" font-size="11">JWKS</text>
+  <text class="etag" x="768" y="226" font-size="11">EF</text>
+  <text class="etag" x="318" y="166" font-size="11">secreto</text>
+  <text class="etag" x="468" y="152" font-size="11">Bearer</text>
+  <text class="etag" x="500" y="176" font-size="11">.key</text>
+  <text class="etag" x="228" y="364" font-size="11">keys init</text>
+  <text class="etag" x="136" y="154" font-size="11">rechazado</text>
+  <g class="node" data-node="browser"><rect class="card" x="20" y="48" width="200" height="78" rx="12"/><rect class="swatch-muted" x="32" y="64" width="8" height="46" rx="3"/><text class="name" x="50" y="80" font-size="16">Navegador</text><text class="meta" x="50" y="102" font-size="12">Chrome o Safari</text></g>
+  <g class="node" data-node="web"><rect class="card" x="280" y="48" width="210" height="78" rx="12"/><rect class="swatch-web" x="292" y="64" width="8" height="46" rx="3"/><text class="name" x="310" y="80" font-size="16">Web · BFF</text><text class="meta" x="310" y="102" font-size="12">localhost:7102</text></g>
+  <g class="node" data-node="identity"><rect class="card" x="560" y="48" width="200" height="78" rx="12"/><rect class="swatch-identity" x="572" y="64" width="8" height="46" rx="3"/><text class="name" x="590" y="80" font-size="16">Identidad</text><text class="meta" x="590" y="102" font-size="12">localhost:7101</text></g>
+  <g class="node" data-node="idpdb"><rect class="card" x="800" y="48" width="160" height="78" rx="12"/><rect class="swatch-data" x="812" y="64" width="8" height="46" rx="3"/><text class="name" x="830" y="80" font-size="15">identity.db</text><text class="meta" x="830" y="102" font-size="12">data/</text></g>
+  <g class="node" data-node="attack"><rect class="card" x="20" y="200" width="200" height="72" rx="12"/><rect class="swatch-attack" x="32" y="214" width="8" height="44" rx="3"/><text class="name" x="50" y="230" font-size="16">Ataque</text><text class="meta" x="50" y="252" font-size="12">:7199 y :7198</text></g>
+  <g class="node" data-node="keys"><rect class="card" x="280" y="196" width="210" height="72" rx="12"/><rect class="swatch-data" x="292" y="210" width="8" height="44" rx="3"/><text class="name" x="310" y="226" font-size="16">Claves</text><text class="meta" x="310" y="248" font-size="12">fuera de Git</text></g>
+  <g class="node" data-node="api"><rect class="card" x="560" y="196" width="200" height="78" rx="12"/><rect class="swatch-api" x="572" y="212" width="8" height="46" rx="3"/><text class="name" x="590" y="228" font-size="16">API</text><text class="meta" x="590" y="250" font-size="12">localhost:7103</text></g>
+  <g class="node" data-node="apidb"><rect class="card" x="800" y="196" width="160" height="78" rx="12"/><rect class="swatch-data" x="812" y="212" width="8" height="46" rx="3"/><text class="name" x="830" y="228" font-size="15">api.db</text><text class="meta" x="830" y="250" font-size="12">data/</text></g>
+  <g class="node" data-node="tool"><rect class="card" x="20" y="340" width="200" height="64" rx="12"/><rect class="swatch-muted" x="32" y="352" width="8" height="40" rx="3"/><text class="name" x="50" y="368" font-size="16">Herramienta</text><text class="meta" x="50" y="388" font-size="12">sin puerto</text></g>
+</svg>
+<svg class="arch-svg arch-narrow" viewBox="0 0 340 380" role="img" aria-labelledby="architecture-narrow-title">
+  <title id="architecture-narrow-title">Componentes de CryptoLab, en columna</title>
+  <g class="node" data-node="browser"><rect class="card" x="8" y="8" width="158" height="62" rx="10"/><text class="name" x="20" y="34" font-size="14">Navegador</text><text class="meta" x="20" y="54" font-size="11">Chrome o Safari</text></g>
+  <g class="node" data-node="web"><rect class="card" x="174" y="8" width="158" height="62" rx="10"/><text class="name" x="186" y="34" font-size="14">Web · BFF</text><text class="meta" x="186" y="54" font-size="11">:7102</text></g>
+  <g class="node" data-node="identity"><rect class="card" x="8" y="82" width="158" height="62" rx="10"/><text class="name" x="20" y="108" font-size="14">Identidad</text><text class="meta" x="20" y="128" font-size="11">:7101</text></g>
+  <g class="node" data-node="api"><rect class="card" x="174" y="82" width="158" height="62" rx="10"/><text class="name" x="186" y="108" font-size="14">API</text><text class="meta" x="186" y="128" font-size="11">:7103</text></g>
+  <g class="node" data-node="idpdb"><rect class="card" x="8" y="156" width="158" height="62" rx="10"/><text class="name" x="20" y="182" font-size="14">identity.db</text><text class="meta" x="20" y="202" font-size="11">data/</text></g>
+  <g class="node" data-node="apidb"><rect class="card" x="174" y="156" width="158" height="62" rx="10"/><text class="name" x="186" y="182" font-size="14">api.db</text><text class="meta" x="186" y="202" font-size="11">data/</text></g>
+  <g class="node" data-node="keys"><rect class="card" x="8" y="230" width="158" height="62" rx="10"/><text class="name" x="20" y="256" font-size="14">Claves</text><text class="meta" x="20" y="276" font-size="11">fuera de Git</text></g>
+  <g class="node" data-node="tool"><rect class="card" x="174" y="230" width="158" height="62" rx="10"/><text class="name" x="186" y="256" font-size="14">Herramienta</text><text class="meta" x="186" y="276" font-size="11">sin puerto</text></g>
+  <g class="node" data-node="attack"><rect class="card" x="8" y="304" width="158" height="62" rx="10"/><text class="name" x="20" y="330" font-size="14">Ataque</text><text class="meta" x="20" y="350" font-size="11">:7199 · :7198</text></g>
+</svg>
+<figcaption>En una pantalla angosta los mismos componentes van en columna. Las flechas están en el diagrama ancho; al elegir uno se marcan sus vecinos.</figcaption>
+</figure>
+<div class="picker" id="architecture-picker" role="radiogroup" aria-label="Componentes">
+  <button type="button" role="radio" data-node="browser" aria-checked="true">Navegador</button>
+  <button type="button" role="radio" data-node="web" aria-checked="false" tabindex="-1">Web</button>
+  <button type="button" role="radio" data-node="identity" aria-checked="false" tabindex="-1">Identidad</button>
+  <button type="button" role="radio" data-node="api" aria-checked="false" tabindex="-1">API</button>
+  <button type="button" role="radio" data-node="idpdb" aria-checked="false" tabindex="-1">identity.db</button>
+  <button type="button" role="radio" data-node="apidb" aria-checked="false" tabindex="-1">api.db</button>
+  <button type="button" role="radio" data-node="keys" aria-checked="false" tabindex="-1">Claves</button>
+  <button type="button" role="radio" data-node="tool" aria-checked="false" tabindex="-1">Herramienta</button>
+  <button type="button" role="radio" data-node="attack" aria-checked="false" tabindex="-1">Ataque</button>
+</div>
+<div class="arch-detail" id="architecture-detail">
+  <article data-node="browser" class="is-current">
+    <h3>Navegador</h3>
+    <p><strong>Función.</strong> Muestra el banco y hace la ceremonia de la passkey. No guarda tokens.</p>
+    <p><strong>Dirección.</strong> No tiene puerto. Abre <code>https://localhost:7102</code>. Para el navegador, <code>localhost</code> y <code>127.0.0.1</code> son sitios distintos.</p>
+    <p><strong>Conexiones.</strong> Con la web, solo la cookie de sesión. Con identidad, cuando la web lo redirige: la página de login, la passkey y el código de autorización. La clave privada de la passkey se queda en el autenticador.</p>
+  </article>
+  <article data-node="web">
+    <h3>Web, el BFF</h3>
+    <p><strong>Función.</strong> Blazor. Prepara el inicio OpenID Connect, guarda los tokens y llama a la API en tu nombre. El navegador recibe HTML.</p>
+    <p><strong>Dirección.</strong> <code>https://localhost:7102</code>. Cookie <code>__Host-cryptolab-web</code>.</p>
+    <p><strong>Conexiones.</strong> Canjea el código en <code>POST /connect/token</code> y revoca el refresh en <code>/connect/revoke</code>. Llama a la API con <code>Authorization: Bearer</code>. Lee <code>web-client.secret</code>. No lee <code>master.key</code> ni <code>pepper.key</code>.</p>
+  </article>
+  <article data-node="identity">
+    <h3>Servidor de identidad</h3>
+    <p><strong>Función.</strong> OpenIddict 7.10.0 y ASP.NET Core Identity. Comprueba la passkey, la contraseña y el TOTP, y emite los tokens. El emisor es <code>https://localhost:7101/</code>. El RP ID de las passkeys es <code>localhost</code>.</p>
+    <p><strong>Dirección.</strong> <code>https://localhost:7101</code>. Cookie <code>__Host-cryptolab-idp</code>.</p>
+    <p><strong>Conexiones.</strong> El navegador llega aquí redirigido por la web. La web canjea el código por el canal de servidor a servidor. Publica el JWKS para que la API verifique la firma. Lee las tres claves y escribe <code>identity.db</code>.</p>
+  </article>
+  <article data-node="api">
+    <h3>API</h3>
+    <p><strong>Función.</strong> Cuentas, saldos y transferencias. No pregunta a identidad en cada petición: valida el JWT. El dueño es el claim <code>sub</code>.</p>
+    <p><strong>Dirección.</strong> <code>https://localhost:7103</code>. Audiencia <code>cryptolab-api</code>.</p>
+    <p><strong>Conexiones.</strong> Recibe el access token de la web. Descarga las claves públicas del JWKS de identidad. Escribe <code>api.db</code>. No lee ningún archivo de claves.</p>
+  </article>
+  <article data-node="idpdb">
+    <h3>identity.db</h3>
+    <p><strong>Función.</strong> Usuarios, hashes, semillas cifradas, passkeys, tokens de OpenIddict y la auditoría de identidad.</p>
+    <p><strong>Dirección.</strong> <code>data/identity.db</code>, SQLite, en la carpeta del repositorio donde ejecutaste <code>up</code>.</p>
+    <p><strong>Conexiones.</strong> Solo la lee y la escribe el servidor de identidad, con EF Core. La API no la abre.</p>
+  </article>
+  <article data-node="apidb">
+    <h3>api.db</h3>
+    <p><strong>Función.</strong> Cuentas, movimientos, transferencias, idempotencia, desafíos de step-up y la auditoría de la API.</p>
+    <p><strong>Dirección.</strong> <code>data/api.db</code>, SQLite, junto a la otra base.</p>
+    <p><strong>Conexiones.</strong> Solo la usa la API. El <code>sub</code> de las cuentas es el mismo id de usuario que en identidad; los dos procesos no se consultan al arrancar.</p>
+  </article>
+  <article data-node="keys">
+    <h3>Claves</h3>
+    <p><strong>Función.</strong> <code>master.key</code>, <code>pepper.key</code> y <code>web-client.secret</code>. Sin ellas la aplicación no arranca y no genera otras.</p>
+    <p><strong>Dirección.</strong> <code>~/.cryptolab/keys</code>, fuera del repositorio, con permisos <code>600</code>.</p>
+    <p><strong>Conexiones.</strong> Identidad lee las tres. La web lee solo el secreto del cliente. La herramienta las crea con <code>keys init</code> y se niega a reemplazarlas.</p>
+  </article>
+  <article data-node="tool">
+    <h3>Herramienta</h3>
+    <p><strong>Función.</strong> <code>keys init</code> crea las claves, <code>up</code> compila y levanta los cuatro procesos, <code>reset</code> borra las bases de esa carpeta.</p>
+    <p><strong>Dirección.</strong> No escucha en un puerto. Se ejecuta desde la raíz del repositorio: <code>dotnet run --project tools/CryptoLab.Tool -- up</code>.</p>
+    <p><strong>Conexiones.</strong> Comprueba que las claves existan y arranca identidad, la web, la API y la página de ataque. <code>up</code> no usa Docker.</p>
+  </article>
+  <article data-node="attack">
+    <h3>Página de ataque</h3>
+    <p><strong>Función.</strong> La demostración de CSRF, clickjacking y una passkey pedida desde otro origen. No es parte del banco.</p>
+    <p><strong>Dirección.</strong> Mismo sitio, <code>https://localhost:7199</code>. Otro sitio, <code>http://127.0.0.1:7198</code>, porque el certificado de desarrollo no cubre la IP.</p>
+    <p><strong>Conexiones.</strong> Intenta hablar con la web y el navegador la rechaza: el antiforgery, <code>frame-ancestors 'none'</code> y el origin fijo de las passkeys (<code>https://localhost:7101</code>). No está en ninguna lista de redirect.</p>
+  </article>
+</div>
+
+<h2 id="architecture-bff">Por qué la web es un BFF</h2>
+<p>Un BFF (<em>backend for frontend</em>) es un servidor puesto delante de un solo cliente. Aquí la web es ese servidor. El navegador es el lugar menos confiable del sistema: un script, una extensión o una página que lograra colarse podría leer lo que JavaScript puede leer. Por eso los tokens no llegan al navegador.</p>
+<p>La cookie <code>__Host-cryptolab-web</code> es <code>HttpOnly</code> y <code>Secure</code>, y el prefijo <code>__Host-</code> obliga a <code>Path=/</code> y prohíbe <code>Domain</code>. En <code>localhost</code> las cookies no se separan por puerto: sin un nombre propio, iniciar sesión en un componente pisaría la cookie del otro. La cookie no contiene los tokens. Contiene la clave de un ticket que vive en memoria, en el <code>SessionStore</code> de la web, con el usuario y un <code>sid</code>. Reiniciar la web vacía ese almacén y cierra todas sus sesiones.</p>
+<p>El código de autorización sí pasa por el navegador, una sola vez y durante cinco minutos. No alcanza para sacar tokens: el canje es <code>POST /connect/token</code>, de la web a identidad, con el <code>code_verifier</code> que nunca salió de la web y con el secreto del cliente. PKCE usa solo <code>S256</code>. El discovery de un laboratorio en marcha anuncia exactamente ese método.</p>
+<p>La API no confía en la web por estar en la misma máquina. Confía en la firma del access token, en el emisor, en la audiencia <code>cryptolab-api</code>, en el vencimiento, en el scope <code>cryptolab_api</code> y en el tipo <code>at+jwt</code>. Como no llama a identidad en cada petición, el access token dura poco: un minuto en la demostración y cinco en el perfil normal.</p>
+<p>Las alternativas que se descartaron, y lo que cuesta esta, están en <a href="#decisions-0001">ADR 0001</a>.</p>
+
+<h2 id="architecture-ports">Componentes y puertos</h2>
+<p><code>up</code> publica estas direcciones solo en tu máquina.</p>
+<div class="table"><table>
+<thead><tr><th>Pieza</th><th>Dirección</th><th>Qué guarda o qué hace</th></tr></thead>
+<tbody>
+<tr><td>Navegador</td><td>Sin puerto propio</td><td>La interfaz y la passkey. Nunca un token</td></tr>
+<tr><td>Identidad</td><td><code>https://localhost:7101</code></td><td>Login, passkeys, tokens, <code>identity.db</code></td></tr>
+<tr><td>Web</td><td><code>https://localhost:7102</code></td><td>BFF. Cookie de sesión y llamadas a la API</td></tr>
+<tr><td>API</td><td><code>https://localhost:7103</code></td><td>Cuentas y transferencias, <code>api.db</code></td></tr>
+<tr><td>Ataque, mismo sitio</td><td><code>https://localhost:7199</code></td><td>Demostración. No está en las listas de redirect</td></tr>
+<tr><td>Ataque, otro sitio</td><td><code>http://127.0.0.1:7198</code></td><td>El otro origen. HTTP porque el certificado no cubre la IP</td></tr>
+<tr><td>Claves</td><td><code>~/.cryptolab/keys</code></td><td>Fuera de Git. Identidad lee las tres; la web, solo el secreto</td></tr>
+<tr><td>Herramienta</td><td>Sin puerto</td><td><code>keys init</code>, <code>up</code>, <code>reset</code></td></tr>
+</tbody></table></div>
+<p>Los tres procesos llevan además un anillo de Data Protection en memoria, cada uno con su nombre: <code>CryptoLab.Identity</code>, <code>CryptoLab.Web</code> y <code>CryptoLab.Api</code>. Uno no descifra lo del otro. Identidad firma los tokens con claves RSA que también nacen en memoria. El detalle está en <a href="#keys-ephemeral">Claves efímeras</a>.</p>
+</section>
+
+<!-- ============================== Datos ============================== -->
+<section id="data">
+<h1>Datos</h1>
+<p class="lead">Dos archivos SQLite. Lo de las personas no se mezcla con lo del dinero, y cada columna sensible tiene su propia protección.</p>
+<p>El esquema se crea al arrancar, con <code>EnsureCreated</code>, sin migraciones. Después de un <code>up</code> puedes ver el de tu máquina:</p>
+<pre><code>sqlite3 data/identity.db .schema
+sqlite3 data/api.db .schema</code></pre>
+<p>Las filas de abajo salen de un laboratorio recién creado. Los cifrados están recortados: el tramo que sigue al prefijo cambia con tus claves y no se publica. Las tablas de auditoría, passkeys, transferencias y tokens quedan vacías hasta que usas el banco.</p>
+<p>En los diagramas, la caja es la tabla: arriba el nombre y debajo las columnas que usa el laboratorio. El asterisco es la clave primaria y la almohadilla, la foránea. En la línea, dos barras quieren decir exactamente uno; el círculo y la pata de gallo, cero o muchos. El esquema completo, con las columnas de la plantilla que aquí no salen, es el de los comandos de arriba.</p>
+
+<h2 id="data-identity">identity.db</h2>
+<figure class="er-scroll">
+<!-- Pata de gallo: la cardinalidad se lee en la línea, como en un diagrama entidad-relación. -->
+<svg class="er" viewBox="0 0 760 756" role="img" aria-labelledby="er-identity-title">
+  <title id="er-identity-title">Tablas principales de identity.db y sus claves foráneas</title>
+  <g>
+    <rect class="box" x="16" y="36" width="252" height="212"/>
+    <rect class="head" x="17.5" y="37.5" width="249" height="30"/>
+    <path class="rel" d="M16 68 H268"/>
+    <text class="title" x="142" y="58" text-anchor="middle">AspNetUsers</text>
+    <text class="key" x="24" y="86">*</text><text class="attr" x="40" y="86">Id</text>
+    <text class="attr" x="40" y="104">Email</text>
+    <text class="attr" x="40" y="122">PasswordHash</text>
+    <text class="attr" x="40" y="140">SecurityStamp</text>
+    <text class="attr" x="40" y="158">TwoFactorEnabled</text>
+    <text class="attr" x="40" y="176">AccessFailedCount</text>
+    <text class="attr" x="40" y="194">LockoutEnd</text>
+    <text class="attr" x="40" y="212">LockoutEnabled</text>
+    <text class="attr" x="40" y="230">LockoutCount</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="36" width="288" height="122"/>
+    <rect class="head" x="457.5" y="37.5" width="285" height="30"/>
+    <path class="rel" d="M456 68 H744"/>
+    <text class="title" x="600" y="58" text-anchor="middle">AspNetUserTokens</text>
+    <text class="key" x="464" y="86">* #</text><text class="attr" x="496" y="86">UserId</text>
+    <text class="key" x="464" y="104">*</text><text class="attr" x="496" y="104">LoginProvider</text>
+    <text class="key" x="464" y="122">*</text><text class="attr" x="496" y="122">Name</text>
+    <text class="attr" x="496" y="140">Value</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="180" width="288" height="104"/>
+    <rect class="head" x="457.5" y="181.5" width="285" height="30"/>
+    <path class="rel" d="M456 212 H744"/>
+    <text class="title" x="600" y="202" text-anchor="middle">AspNetUserPasskeys</text>
+    <text class="key" x="464" y="230">*</text><text class="attr" x="488" y="230">CredentialId</text>
+    <text class="key" x="464" y="248">#</text><text class="attr" x="488" y="248">UserId</text>
+    <text class="attr" x="488" y="266">Data</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="308" width="288" height="158"/>
+    <rect class="head" x="457.5" y="309.5" width="285" height="30"/>
+    <path class="rel" d="M456 340 H744"/>
+    <text class="title" x="600" y="330" text-anchor="middle">ReauthenticationGrants</text>
+    <text class="key" x="464" y="358">*</text><text class="attr" x="488" y="358">Id</text>
+    <text class="key" x="464" y="376">#</text><text class="attr" x="488" y="376">UserId</text>
+    <text class="attr" x="488" y="394">SessionId</text>
+    <text class="attr" x="488" y="412">Action</text>
+    <text class="attr" x="488" y="430">CreatedAtUnixMilliseconds</text>
+    <text class="attr" x="488" y="448">ConsumedAtUnixMilliseconds</text>
+  </g>
+  <path class="rel" d="M268 97 H428"/>
+  <path class="rel" d="M276 91 V103 M284 91 V103"/>
+  <circle class="opt" cx="436" cy="97" r="4.5"/>
+  <path class="rel" d="M444 97 L456 90 M444 97 H456 M444 97 L456 104"/>
+  <path class="rel" d="M268 232 H428"/>
+  <path class="rel" d="M276 226 V238 M284 226 V238"/>
+  <circle class="opt" cx="436" cy="232" r="4.5"/>
+  <path class="rel" d="M444 232 L456 225 M444 232 H456 M444 232 L456 239"/>
+  <path class="rel" d="M142 248 V387 H428"/>
+  <path class="rel" d="M136 260 H148 M136 268 H148"/>
+  <circle class="opt" cx="436" cy="387" r="4.5"/>
+  <path class="rel" d="M444 387 L456 380 M444 387 H456 M444 387 L456 394"/>
+  <rect class="group" x="8" y="492" width="744" height="246"/>
+  <text class="glabel" x="24" y="512">Sin clave foránea</text>
+  <g>
+    <rect class="box" x="16" y="528" width="236" height="194"/>
+    <rect class="head" x="17.5" y="529.5" width="233" height="30"/>
+    <path class="rel" d="M16 560 H252"/>
+    <text class="title" x="134" y="550" text-anchor="middle">AuditEvents</text>
+    <text class="key" x="24" y="578">*</text><text class="attr" x="40" y="578">Id</text>
+    <text class="attr" x="40" y="596">OccurredAt</text>
+    <text class="attr" x="40" y="614">UserId</text>
+    <text class="attr" x="40" y="632">EventType</text>
+    <text class="attr" x="40" y="650">Result</text>
+    <text class="attr" x="40" y="668">Action</text>
+    <text class="attr" x="40" y="686">Cause</text>
+    <text class="attr" x="40" y="704">CorrelationId</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="528" width="220" height="86"/>
+    <rect class="head" x="265.5" y="529.5" width="217" height="30"/>
+    <path class="rel" d="M264 560 H484"/>
+    <text class="title" x="374" y="550" text-anchor="middle">TotpDataKeys</text>
+    <text class="key" x="272" y="578">*</text><text class="attr" x="288" y="578">Version</text>
+    <text class="attr" x="288" y="596">WrappedKey</text>
+  </g>
+  <g>
+    <rect class="box" x="496" y="528" width="244" height="194"/>
+    <rect class="head" x="497.5" y="529.5" width="241" height="30"/>
+    <path class="rel" d="M496 560 H740"/>
+    <text class="title" x="618" y="550" text-anchor="middle">OpenIddictApplications</text>
+    <text class="key" x="504" y="578">*</text><text class="attr" x="520" y="578">Id</text>
+    <text class="attr" x="520" y="596">ClientId</text>
+    <text class="attr" x="520" y="614">ClientType</text>
+    <text class="attr" x="520" y="632">ConsentType</text>
+    <text class="attr" x="520" y="650">ClientSecret</text>
+    <text class="attr" x="520" y="668">RedirectUris</text>
+    <text class="attr" x="520" y="686">Permissions</text>
+    <text class="attr" x="520" y="704">Requirements</text>
+  </g>
+</svg>
+<figcaption>Tres tablas apuntan al usuario y se borran con él. Las del recuadro no tienen clave foránea: la auditoría sigue aunque la cuenta desaparezca, la clave de datos es una sola fila y el cliente OIDC existe antes que cualquier persona. <code>UserId</code> de la auditoría no es una clave.</figcaption>
+</figure>
+<p>Identity también crea <code>AspNetRoles</code>, <code>AspNetUserRoles</code>, <code>AspNetRoleClaims</code>, <code>AspNetUserClaims</code> y <code>AspNetUserLogins</code>. En un laboratorio nuevo están vacías: CryptoLab no usa roles ni proveedores externos. <code>OpenIddictAuthorizations</code> y <code>OpenIddictTokens</code> también nacen vacías. <code>OpenIddictScopes</code> tiene una fila, <code>cryptolab_api</code>, cuyo recurso es <code>cryptolab-api</code>. <code>openid</code> y <code>offline_access</code> son del producto y no tienen fila.</p>
+<div class="table"><table>
+<thead><tr><th>Tabla</th><th>Qué guarda</th><th>Cómo se protege</th></tr></thead>
+<tbody>
+<tr><td><code>AspNetUsers</code></td><td>Id estable (<code>lab-ana</code>…), correo, <code>PasswordHash</code>, sello, fallos y <code>LockoutCount</code></td><td>El hash de Identity (PBKDF2, 220.000 iteraciones) va cifrado con AES-GCM. El valor es <code>pep1:1:…</code>. El dato asociado es el id del usuario y la versión: copiarlo a otra fila no verifica, y cambiar el número de versión tampoco</td></tr>
+<tr><td><code>AspNetUserTokens</code></td><td>La semilla TOTP, nombre <code>AuthenticatorKey</code>. Los códigos de recuperación, nombre <code>RecoveryCodes</code>, cuando existen</td><td>La semilla es <code>totp1:1:…</code>, AES-GCM con la clave de datos y el id como dato asociado. Cada código de recuperación es <code>rc1:1:sal:hmac</code>. El HMAC usa una subclave distinta, derivada con HKDF, así el hash no abre la semilla</td></tr>
+<tr><td><code>AspNetUserPasskeys</code></td><td><code>CredentialId</code> y <code>Data</code>, el JSON de Identity con la clave pública</td><td>No hay clave privada en la base. Vacía hasta que registras una</td></tr>
+<tr><td><code>ReauthenticationGrants</code></td><td>Usuario, id de sesión, acción, cuándo se concedió y cuándo se consumió</td><td>No es un claim de la cookie. Sirve una vez, dos minutos, y solo para esa sesión y esa acción. Se borra en cascada con el usuario</td></tr>
+<tr><td><code>TotpDataKeys</code></td><td>Versión y <code>WrappedKey</code></td><td>La clave de datos va envuelta con <code>master.key</code>. La maestra no está en la base. Hoy hay una fila, la versión 1, de 60 bytes</td></tr>
+<tr><td><code>OpenIddictApplications</code></td><td>El cliente <code>cryptolab-web</code>: redirect, permisos y el secreto</td><td>Lo que hay en <code>ClientSecret</code> es un hash, no el archivo <code>web-client.secret</code></td></tr>
+<tr><td><code>OpenIddictTokens</code></td><td>Sujeto, tipo, estado y fechas, cuando hay una sesión</td><td>El código no activa tokens de referencia. La columna <code>Payload</code> existe; un refresh token no se guarda entero ahí. En un laboratorio nuevo la tabla tiene cero filas, así que ese contenido no se vio en una sesión viva</td></tr>
+<tr><td><code>AuditEvents</code></td><td>Los hechos de identidad</td><td>La aplicación solo inserta, y los triggers rechazan <code>UPDATE</code> y <code>DELETE</code>. Sin clave foránea al usuario</td></tr>
+</tbody></table></div>
+
+<h3>Filas de un laboratorio nuevo</h3>
+<div class="table"><table>
+<thead><tr><th>Id</th><th>Correo</th><th>TOTP</th><th>PasswordHash</th></tr></thead>
+<tbody>
+<tr><td><code>lab-ana</code></td><td><code>ana@cryptolab.test</code></td><td>Sí</td><td><code>pep1:1:…</code> (159 caracteres)</td></tr>
+<tr><td><code>lab-bruno</code></td><td><code>bruno@cryptolab.test</code></td><td>Sí</td><td><code>pep1:1:…</code> (159 caracteres)</td></tr>
+<tr><td><code>lab-carla</code></td><td><code>carla@cryptolab.test</code></td><td>Sí</td><td><code>pep1:1:…</code> (159 caracteres)</td></tr>
+<tr><td><code>lab-dora</code></td><td><code>dora@cryptolab.test</code></td><td>No</td><td><code>pep1:1:…</code> (159 caracteres)</td></tr>
+</tbody></table></div>
+<p>Ana, Bruno y Carla tienen una fila en <code>AspNetUserTokens</code>: proveedor <code>[AspNetUserStore]</code>, nombre <code>AuthenticatorKey</code>, valor <code>totp1:1:…</code> (88 caracteres). Dora no tiene esa fila y <code>TwoFactorEnabled</code> es 0. Nadie tiene <code>RecoveryCodes</code> hasta activar o regenerar. <code>TotpDataKeys</code> es la versión 1 y 60 bytes. El cliente <code>cryptolab-web</code> es confidencial, con consentimiento implícito, PKCE obligatorio, redirect <code>https://localhost:7102/signin-oidc</code> y un <code>ClientSecret</code> que empieza por <code>AQAAAAEA…</code> (84 caracteres): es un hash.</p>
+<p>El sello de seguridad también está en la fila del usuario. No se copia aquí: con él se fabrican cookies.</p>
+
+<h2 id="data-api">api.db</h2>
+<figure class="er-scroll">
+<svg class="er" viewBox="0 0 760 744" role="img" aria-labelledby="er-api-title">
+  <title id="er-api-title">Tablas principales de api.db y su única clave foránea</title>
+  <g>
+    <rect class="box" x="16" y="48" width="280" height="158"/>
+    <rect class="head" x="17.5" y="49.5" width="277" height="30"/>
+    <path class="rel" d="M16 80 H296"/>
+    <text class="title" x="156" y="70" text-anchor="middle">Accounts</text>
+    <text class="key" x="24" y="98">*</text><text class="attr" x="40" y="98">Id</text>
+    <text class="attr" x="40" y="116">OwnerSubject</text>
+    <text class="attr" x="40" y="134">Number</text>
+    <text class="attr" x="40" y="152">Kind</text>
+    <text class="attr" x="40" y="170">BalanceCents</text>
+    <text class="attr" x="40" y="188">HolderName</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="21" width="288" height="212"/>
+    <rect class="head" x="457.5" y="22.5" width="285" height="30"/>
+    <path class="rel" d="M456 53 H744"/>
+    <text class="title" x="600" y="43" text-anchor="middle">Movements</text>
+    <text class="key" x="464" y="71">*</text><text class="attr" x="488" y="71">Id</text>
+    <text class="key" x="464" y="89">#</text><text class="attr" x="488" y="89">AccountId</text>
+    <text class="attr" x="488" y="107">OccurredAt</text>
+    <text class="attr" x="488" y="125">Kind</text>
+    <text class="attr" x="488" y="143">AmountCents</text>
+    <text class="attr" x="488" y="161">CounterpartyMaskedHolder</text>
+    <text class="attr" x="488" y="179">CounterpartyAccountLast4</text>
+    <text class="attr" x="488" y="197">BalanceAfterCents</text>
+    <text class="attr" x="488" y="215">Description</text>
+  </g>
+  <path class="rel" d="M296 127 H428"/>
+  <path class="rel" d="M304 121 V133 M312 121 V133"/>
+  <circle class="opt" cx="436" cy="127" r="4.5"/>
+  <path class="rel" d="M444 127 L456 120 M444 127 H456 M444 127 L456 134"/>
+  <rect class="group" x="8" y="260" width="744" height="466"/>
+  <text class="glabel" x="24" y="280">Sin clave foránea: guardan ids, no dependen de la fila</text>
+  <g>
+    <rect class="box" x="16" y="304" width="236" height="194"/>
+    <rect class="head" x="17.5" y="305.5" width="233" height="30"/>
+    <path class="rel" d="M16 336 H252"/>
+    <text class="title" x="134" y="326" text-anchor="middle">Transfers</text>
+    <text class="key" x="24" y="354">*</text><text class="attr" x="40" y="354">Id</text>
+    <text class="attr" x="40" y="372">OwnerSubject</text>
+    <text class="attr" x="40" y="390">SourceAccountId</text>
+    <text class="attr" x="40" y="408">DestinationAccountId</text>
+    <text class="attr" x="40" y="426">AmountCents</text>
+    <text class="attr" x="40" y="444">Kind</text>
+    <text class="attr" x="40" y="462">StepUpUsed</text>
+    <text class="attr" x="40" y="480">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="304" width="236" height="194"/>
+    <rect class="head" x="265.5" y="305.5" width="233" height="30"/>
+    <path class="rel" d="M264 336 H500"/>
+    <text class="title" x="382" y="326" text-anchor="middle">IdempotencyRecords</text>
+    <text class="key" x="272" y="354">*</text><text class="attr" x="288" y="354">Id</text>
+    <text class="attr" x="288" y="372">OwnerSubject</text>
+    <text class="attr" x="288" y="390">Key</text>
+    <text class="attr" x="288" y="408">RequestHash</text>
+    <text class="attr" x="288" y="426">StatusCode</text>
+    <text class="attr" x="288" y="444">ContentType</text>
+    <text class="attr" x="288" y="462">ResponseJson</text>
+    <text class="attr" x="288" y="480">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="512" y="304" width="232" height="140"/>
+    <rect class="head" x="513.5" y="305.5" width="229" height="30"/>
+    <path class="rel" d="M512 336 H744"/>
+    <text class="title" x="628" y="326" text-anchor="middle">StepUpChallenges</text>
+    <text class="key" x="520" y="354">*</text><text class="attr" x="536" y="354">Id</text>
+    <text class="attr" x="536" y="372">OwnerSubject</text>
+    <text class="attr" x="536" y="390">Key</text>
+    <text class="attr" x="536" y="408">RequestHash</text>
+    <text class="attr" x="536" y="426">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="16" y="516" width="236" height="86"/>
+    <rect class="head" x="17.5" y="517.5" width="233" height="30"/>
+    <path class="rel" d="M16 548 H252"/>
+    <text class="title" x="134" y="538" text-anchor="middle">StepUpConsumptions</text>
+    <text class="key" x="24" y="566">*</text><text class="attr" x="40" y="566">OwnerSubject</text>
+    <text class="key" x="24" y="584">*</text><text class="attr" x="40" y="584">AuthTimeUnixSeconds</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="516" width="236" height="86"/>
+    <rect class="head" x="265.5" y="517.5" width="233" height="30"/>
+    <path class="rel" d="M264 548 H500"/>
+    <text class="title" x="382" y="538" text-anchor="middle">OwnerLocks</text>
+    <text class="key" x="272" y="566">*</text><text class="attr" x="288" y="566">Subject</text>
+    <text class="attr" x="288" y="584">Token</text>
+  </g>
+  <g>
+    <rect class="box" x="512" y="516" width="232" height="194"/>
+    <rect class="head" x="513.5" y="517.5" width="229" height="30"/>
+    <path class="rel" d="M512 548 H744"/>
+    <text class="title" x="628" y="538" text-anchor="middle">AuditEvents</text>
+    <text class="key" x="520" y="566">*</text><text class="attr" x="536" y="566">Id</text>
+    <text class="attr" x="536" y="584">OccurredAt</text>
+    <text class="attr" x="536" y="602">UserId</text>
+    <text class="attr" x="536" y="620">EventType</text>
+    <text class="attr" x="536" y="638">Result</text>
+    <text class="attr" x="536" y="656">Action</text>
+    <text class="attr" x="536" y="674">Cause</text>
+    <text class="attr" x="536" y="692">CorrelationId</text>
+  </g>
+</svg>
+<figcaption>La única clave foránea es la del movimiento hacia su cuenta, y se borra con ella. Una transferencia guarda los ids de las cuentas y no depende de que la fila siga existiendo. La clave de <code>StepUpConsumptions</code> es la pareja de las dos columnas marcadas.</figcaption>
+</figure>
+<div class="table"><table>
+<thead><tr><th>Tabla</th><th>Qué guarda</th><th>Cómo se protege</th></tr></thead>
+<tbody>
+<tr><td><code>Accounts</code></td><td>Id, <code>OwnerSubject</code>, número de 10 dígitos, <code>checking</code> o <code>savings</code>, saldo en centavos y el nombre</td><td>El número cumple un <code>CHECK</code>: largo 10 y solo dígitos. El índice del número es único. El nombre completo no sale por la API: se enmascara</td></tr>
+<tr><td><code>Movements</code></td><td>Cargo o abono, monto, titular enmascarado, últimos 4, saldo después</td><td>La fecha se guarda en milisegundos UTC. No hay operación HTTP para editarlos. Se borran en cascada con la cuenta</td></tr>
+<tr><td><code>Transfers</code></td><td>Origen, destino, centavos, <code>own-accounts</code> o <code>third-party</code>, si usó step-up y la fecha</td><td>Solo entran las aceptadas. Sirven para el límite diario y el umbral. Sin clave foránea</td></tr>
+<tr><td><code>IdempotencyRecords</code></td><td>Usuario, clave, hash SHA-256 de origen, destino y monto, status y el cuerpo de la respuesta</td><td>Índice único (usuario, clave). La misma clave de otra persona es otra fila. A las 24 horas deja de valer</td></tr>
+<tr><td><code>StepUpChallenges</code></td><td>Id, usuario, clave, el mismo hash y la hora del primer 401</td><td>Índice único (usuario, clave, hash). Si cambias el monto, el hash no coincide</td></tr>
+<tr><td><code>StepUpConsumptions</code></td><td>Usuario y <code>auth_time</code> en segundos</td><td>La clave primaria es esa pareja: la misma prueba no se inserta dos veces</td></tr>
+<tr><td><code>OwnerLocks</code></td><td>Una fila por titular y un contador</td><td>La transacción la incrementa antes de sumar las 24 horas, para que dos peticiones no lean el mismo acumulado</td></tr>
+<tr><td><code>AuditEvents</code></td><td>Las mismas columnas que en identidad</td><td>Los mismos dos triggers. En la API, <code>Action</code> dice si hubo step-up y <code>Cause</code> es el motivo del rechazo</td></tr>
+</tbody></table></div>
+<p>Las fechas de movimientos, transferencias, idempotencia y desafíos son enteros de milisegundos. En identidad, <code>AuditEvents.OccurredAt</code> es texto. No es la misma convención: es lo que crea cada contexto.</p>
+<div class="table"><table>
+<thead><tr><th>Dueño</th><th>Tipo</th><th>Número</th><th>Saldo</th><th>Id</th></tr></thead>
+<tbody>
+<tr><td><code>lab-ana</code></td><td><code>checking</code></td><td><code>4819203746</code></td><td>1.500.000 centavos (USD 15.000)</td><td><code>11111111-1111-4111-8111-111111111101</code></td></tr>
+<tr><td><code>lab-ana</code></td><td><code>savings</code></td><td><code>9028173645</code></td><td>500.000 (USD 5.000)</td><td><code>…111102</code></td></tr>
+<tr><td><code>lab-bruno</code></td><td><code>checking</code></td><td><code>7350192846</code></td><td>80.000 (USD 800)</td><td><code>22222222-2222-4222-8222-222222222201</code></td></tr>
+<tr><td><code>lab-bruno</code></td><td><code>savings</code></td><td><code>1509283746</code></td><td>20.000 (USD 200)</td><td><code>…222202</code></td></tr>
+<tr><td><code>lab-carla</code></td><td><code>checking</code></td><td><code>8647201935</code></td><td>10.000 (USD 100)</td><td><code>33333333-3333-4333-8333-333333333301</code></td></tr>
+<tr><td><code>lab-carla</code></td><td><code>savings</code></td><td><code>3901748265</code></td><td>100.000 (USD 1.000)</td><td><code>…333302</code></td></tr>
+<tr><td><code>lab-dora</code></td><td><code>checking</code></td><td><code>6284019375</code></td><td>100.000 (USD 1.000)</td><td><code>44444444-4444-4444-8444-444444444401</code></td></tr>
+<tr><td><code>lab-dora</code></td><td><code>savings</code></td><td><code>2175938406</code></td><td>0</td><td><code>…444402</code></td></tr>
+</tbody></table></div>
+<p>Esos ids y números son fijos a propósito: si cada arranque inventara otros, un <code>reset</code> cambiaría el destino de la demostración. El nombre de Bruno, <code>Bruno Torres</code>, se muestra como <code>Br*** T.</code></p>
+<p>Movimientos, transferencias, idempotencia, desafíos, consumos, bloqueos y auditoría: cero filas. Aparecen cuando transfieres.</p>
+</section>
+
+<!-- ============================== Claves ============================== -->
+<section id="keys">
+<h1>Claves y secretos</h1>
+<p class="lead">Tres archivos fuera del repositorio, y varias claves que solo viven en la memoria del proceso.</p>
+<p><code>keys init</code> crea los tres archivos en <code>~/.cryptolab/keys</code> con 32 bytes aleatorios, en base64url, y permisos <code>600</code>. La carpeta queda en <code>700</code>. Si alguno ya existe, no crea ninguno: reemplazar una clave dejaría ilegibles los datos que protege. La aplicación nunca genera la que falta. En macOS y Linux no arranca si un <code>.key</code> está más abierto que <code>600</code>. En Windows ese control no existe; este sitio se comprobó en una Mac y los otros sistemas no están verificados.</p>
+<p>El archivo está en la misma máquina que la base. Sirve para ver el patrón. En producción cada clave iría en un KMS o un HSM.</p>
+
+<h2 id="keys-master">master.key</h2>
+<p><strong>Qué protege.</strong> La clave de datos de las semillas TOTP. Esa clave, a su vez, cifra cada semilla con AES-GCM, y de ella sale por HKDF la subclave que hashea los códigos de recuperación. La maestra no se guarda en la base: en <code>TotpDataKeys</code> solo está el sobre, 60 bytes.</p>
+<p><strong>Quién la lee.</strong> Solo el servidor de identidad, al arrancar.</p>
+<p><strong>Si se pierde.</strong> Identidad no arranca. No hay forma de descifrar las semillas ni de comprobar los códigos de recuperación que ya se guardaron. Las contraseñas usan el pepper, no esta clave, pero el proceso igual se niega a salir sin el archivo.</p>
+<p><strong>Si se roba.</strong> Junto con <code>identity.db</code>, alcanza para desenvolver la clave de datos, descifrar las semillas y probar códigos de recuperación contra los hash. Sin la base, el archivo solo no dice quién es quién.</p>
+
+<h2 id="keys-pepper">pepper.key</h2>
+<p><strong>Qué protege.</strong> El hash de contraseñas. Identity calcula PBKDF2 con 220.000 iteraciones y sal, y CryptoLab cifra ese resultado con AES-GCM. El formato es <code>pep1:1:</code> seguido del nonce, el tag y el cifrado. El dato asociado es <code>id|versión</code>. Cifrar el hash, en vez de mezclar el pepper dentro del KDF, permite rotarlo sin pedirle la contraseña a la persona. El comando de rotación no está en <code>v1.0.0</code>; la versión ya va guardada para cuando exista.</p>
+<p><strong>Quién la lee.</strong> Solo identidad.</p>
+<p><strong>Si se pierde.</strong> Identidad no arranca y las contraseñas guardadas no se pueden verificar. Las passkeys no usan este archivo.</p>
+<p><strong>Si se roba.</strong> Con la base, el atacante descifra los hashes y puede atacarlos fuera de línea. Le queda el PBKDF2 de 220.000 iteraciones. Sin la base, el pepper no revela las contraseñas.</p>
+
+<h2 id="keys-client">web-client.secret</h2>
+<p><strong>Qué protege.</strong> La identidad del cliente confidencial <code>cryptolab-web</code>. Son 32 bytes. Identidad lo lee al arrancar, registra el cliente y guarda un hash. La web lee el mismo archivo para el canje, la renovación y la revocación. No está en Git ni en <code>appsettings.json</code>.</p>
+<p><strong>Quién la lee.</strong> Identidad y la web. La API no.</p>
+<p><strong>Si se pierde.</strong> <code>up</code> se detiene antes de levantar nada, porque falta un archivo. Sin ese secreto la web no puede completar el canje.</p>
+<p><strong>Si se roba.</strong> Quien lo tiene puede presentarse como el cliente en <code>/connect/token</code> y <code>/connect/revoke</code>. Todavía necesita un código de autorización o un refresh token: el secreto solo no inicia sesión.</p>
+<div class="warn"><p>No abras estos archivos para «ver cómo son» y los pegues en un apunte. El de tu máquina cifra tu <code>data/</code>. El sitio no muestra su contenido.</p></div>
+
+<h2 id="keys-ephemeral">Claves efímeras</h2>
+<p>Estas no están en disco. Mueren cuando termina el proceso, y es a propósito.</p>
+<div class="table"><table>
+<thead><tr><th>Clave</th><th>Dónde vive</th><th>Qué pasa al reiniciar</th></tr></thead>
+<tbody>
+<tr><td>Data Protection</td><td>Memoria de cada proceso, con nombre de aplicación distinto</td><td>Dejan de servir las cookies, el antiforgery y la marca de reautenticación. Al arrancar verás «No XML encryptor configured»: no hay un archivo que cifrar, el anillo no sale del proceso</td></tr>
+<tr><td>Firma y cifrado de OpenIddict</td><td>RSA en la memoria de identidad</td><td>Todos los tokens emitidos dejan de validar. El access token va sin cifrar, para que la API lo lea con el JWKS y se pueda decodificar en clase. El refresh sí va cifrado con esta clave</td></tr>
+<tr><td>Tickets de la web</td><td>Memoria del <code>SessionStore</code></td><td>Se cierran todas las sesiones de la web. La cookie queda apuntando a una entrada que ya no está</td></tr>
+<tr><td>Challenges de passkey ya usados</td><td>Memoria de identidad</td><td>El registro de rechazos se vacía. La cookie del challenge, si seguía viva, tampoco se puede abrir: la protege Data Protection</td></tr>
+</tbody></table></div>
+<p>Con el anillo de Data Protection en la mano se podrían fabricar cookies con <code>auth_time</code> y <code>amr</code>, y saltarse la reautenticación. Por eso no se escribe a disco. En producción iría en un almacén compartido, cifrado con un KMS.</p>
+</section>
+
+<!-- ============================== Auditoría ============================== -->
+<section id="audit">
+<h1>Registros y auditoría</h1>
+<p class="lead">El log técnico es para quien opera el proceso. La auditoría es una tabla a la que solo se agregan filas.</p>
+
+<h2 id="audit-channels">Dos canales</h2>
+<p>Cada proceso escribe un log en su consola. Ahí va una línea por evento, con huecos con nombre, para buscar sin leer una frase armada a mano. La tabla <code>AuditEvents</code> es otra cosa: vive en la base de quien emitió el hecho. Identidad anota inicios, fallos, bloqueos, reautenticaciones, cambios de credencial y cierres. La API anota transferencias aceptadas y rechazadas. No comparten filas. Comparten las columnas y, cuando la petición cruza los dos, el id de correlación es el <code>TraceIdentifier</code> de cada proceso, no un valor que mande el cliente.</p>
+
+<h2 id="audit-format">Formato</h2>
+<p>La fila guarda la fecha UTC, el id del usuario, el tipo, el resultado (<code>success</code> o <code>failure</code>), la IP de la conexión, el User-Agent (como máximo 512 caracteres) y el id de correlación. La IP la pone el servidor, no un encabezado elegido por quien llama.</p>
+<p>En identidad, el método, la acción, la causa y el prefijo de la passkey van en columnas propias. El log sale así, con los valores como parámetros:</p>
+<pre class="output"><code>Auditoría {EventType} {Result} {UserId} {Subject} {Method} {Action} {Cause} {CredentialIdPrefix} {CorrelationId} {ClientAddress} {UserAgent}</code></pre>
+<p>En la API el motivo y el step-up reutilizan <code>Cause</code> y <code>Action</code>, para no inventar otra tabla:</p>
+<pre class="output"><code>Auditoría {EventType} {Result} {UserId} {StepUp} {Reason} {CorrelationId} {ClientAddress} {UserAgent}</code></pre>
+<p>El log de la API no lleva monto, número de cuenta, descripción ni token.</p>
+
+<h2 id="audit-events">Qué eventos emite el código</h2>
+<p>Estos son los que una petición puede insertar. Los nombres <code>password_reset</code>, <code>password_set</code> y <code>account_deleted</code> están declarados y ningún flujo de <code>v1.0.0</code> los escribe: el restablecimiento y el borrado de cuenta no están, y poner contraseña a quien no tenía queda para más adelante.</p>
+<h3>Identidad</h3>
+<div class="table"><table>
+<thead><tr><th>EventType</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
+<tbody>
+<tr><td><code>sign_in</code></td><td>Passkey, TOTP o código de recuperación correctos. También el TOTP que termina de activar la cuenta. La contraseña, aunque sea buena, no abre sesión y no genera este evento</td><td><code>method</code>: <code>passkey</code>, <code>totp</code> o <code>recovery_code</code>. En la passkey, ocho caracteres del id</td></tr>
+<tr><td><code>sign_in_failed</code></td><td>Contraseña, TOTP, passkey o código de recuperación rechazados. Si el correo no existe, el usuario es nulo</td><td><code>method</code>. Si no existe la cuenta, <code>Subject</code> es el texto fijo <code>usuario desconocido</code></td></tr>
+<tr><td><code>lockout</code></td><td>El fallo que bloquea, o un intento durante el bloqueo</td><td><code>method</code> del intento. Resultado <code>failure</code></td></tr>
+<tr><td><code>reauthentication</code></td><td>La prueba para una acción de la cuenta, bien o mal</td><td><code>method</code> y <code>action</code>: <code>add_passkey</code>, <code>delete_passkey</code>, <code>change_password</code> o <code>regenerate_recovery_codes</code>. <code>unspecified</code> no crea fila de concesión</td></tr>
+<tr><td><code>reauthentication_consumed</code></td><td>Esa prueba se gastó en el cambio, en la misma transacción</td><td><code>action</code> con la que de verdad se consumió</td></tr>
+<tr><td><code>credential_change</code></td><td>Se activó el TOTP, cambió la contraseña, se regeneraron códigos o se agregó, renombró o eliminó una passkey</td><td><code>action</code>: <code>totp_enabled</code>, <code>password</code>, <code>recovery_codes</code>, <code>passkey_added</code>, <code>passkey_renamed</code>, <code>passkey_removed</code>. La passkey lleva el prefijo</td></tr>
+<tr><td><code>sign_out</code></td><td>Se cerró la cookie de identidad</td><td><code>cause</code>: <code>user</code>, <code>end_session</code>, <code>absolute_lifetime</code> o <code>security_stamp</code></td></tr>
+</tbody></table></div>
+<h3>API</h3>
+<div class="table"><table>
+<thead><tr><th>EventType</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
+<tbody>
+<tr><td><code>transfer_accepted</code></td><td>El dinero se asentó</td><td><code>Action</code>: <code>step_up</code> o <code>no_step_up</code>. Resultado <code>success</code></td></tr>
+<tr><td><code>transfer_rejected</code></td><td>No se hizo</td><td><code>Cause</code>, un motivo fijo: <code>not-found</code>, <code>validation</code>, <code>same-account</code>, <code>destination-unavailable</code>, <code>per-transfer-limit</code>, <code>daily-limit</code>, <code>insufficient-funds</code>, <code>idempotency-key-mismatch</code></td></tr>
+</tbody></table></div>
+<p>No se anota el 401 de step-up: la transferencia todavía no está decidida y la misma clave puede completarse después. Tampoco la repetición con la misma clave y los mismos datos, ni el 409 de una clave que sigue en curso.</p>
+<p>Límites que producen esos motivos: más de USD 5.000 en una transferencia a un tercero, más de USD 10.000 a terceros en 24 horas, y reautenticación cuando ese acumulado pasa de USD 1.000. Entre cuentas propias no aplican.</p>
+
+<h2 id="audit-never">Lo que nunca se registra</h2>
+<p>Ni en la tabla, ni en el log, ni en una excepción:</p>
+<ul>
+  <li>Contraseñas, también las incorrectas.</li>
+  <li>Códigos TOTP, semillas, URIs <code>otpauth://</code> y códigos de recuperación.</li>
+  <li>El contenido de los <code>.key</code> y del pepper.</li>
+  <li>Cookies, access tokens, refresh tokens, ID tokens, códigos de autorización y el <code>code_verifier</code>.</li>
+  <li>El challenge y la respuesta completos de WebAuthn. Del id de la passkey solo entran ocho caracteres del alfabeto base64url.</li>
+  <li>Lo que escribió alguien en el correo cuando la cuenta no existe. Puede ser una contraseña en el campo equivocado: queda <code>usuario desconocido</code>.</li>
+  <li>En la API, el monto, el número de cuenta y la descripción. La descripción la escribe quien transfiere y podría ser una contraseña.</li>
+</ul>
+
+<h2 id="audit-injection">Cómo se evita la inyección en el log</h2>
+<p>Los datos que vienen de fuera van como parámetros de una plantilla fija, no concatenados. Aun así, el formateador incrusta el valor en el texto, y un salto de línea fabricaría otra entrada. Antes de escribir el User-Agent, se reemplazan <code>\r</code>, <code>\n</code> y los separadores Unicode de línea por un espacio.</p>
+<p>La URL de regreso de una reautenticación no se copia: se traduce a una acción del catálogo. En la API, un motivo que no esté en la lista fija no se guarda: la operación lanza, en vez de anotar el texto que mandó el cliente.</p>
+
+<h2 id="audit-test">La prueba de los secretos</h2>
+<p><code>tests/CryptoLab.Tests/Logs/LogSecretsTests.cs</code> recorre los flujos con los niveles de log que trae cada <code>appsettings</code> y falla si en lo escrito aparece un secreto conocido. Son tres pruebas, una por componente:</p>
+<ul>
+  <li><code>IdentityFlows_WithShippedLogLevels_LogNoKnownSecret</code>: contraseñas de ana y dora, una contraseña equivocada, semillas en claro y cifradas, códigos TOTP y de recuperación, el código de autorización, el verificador PKCE, los tokens, el secreto del cliente y los bytes de los <code>.key</code>.</li>
+  <li><code>ApiFlows_WithShippedLogLevels_LogNoKnownSecret</code>: el access token, su firma, una descripción que es la contraseña de ana, cuentas, historial, titular, una transferencia, el step-up y los rechazos.</li>
+  <li><code>WebFlows_WithShippedLogLevels_LogNoKnownSecret</code>: los tokens del ticket, el código del callback, el secreto del cliente y la cookie de sesión, en el arranque, la renovación y el cierre.</li>
+</ul>
+
+<h2 id="audit-triggers">Los triggers</h2>
+<p>Que la auditoría solo agregue filas lo garantizan dos cosas. La aplicación no tiene operación para editarla ni borrarla, y <code>SaveChanges</code> rechaza una entidad modificada o borrada. Eso no alcanza para un SQL que se salta el contexto. Por eso cada base crea dos triggers. <code>EnsureCreated</code> no los crea; el arranque los ejecuta aparte:</p>
+<pre class="output"><code>CREATE TRIGGER AuditEvents_NoUpdate
+BEFORE UPDATE ON AuditEvents
+BEGIN
+    SELECT RAISE(ABORT, 'La auditoría solo admite inserciones.');
+END;</code></pre>
+<p><code>AuditEvents_NoDelete</code> hace lo mismo con <code>DELETE</code>. Están en las dos bases.</p>
+<div class="warn"><p>No alcanza contra quien tiene el archivo. Puede quitar los triggers, o reemplazar la base, y editarla igual. En producción haría falta un almacén aparte de solo escritura, o un usuario de base sin permiso de <code>UPDATE</code> ni <code>DELETE</code>.</p></div>
+</section>
+
+<!-- ============================== Flujos ============================== -->
+<section id="flows">
+<h1>Flujos</h1>
+<p class="lead">Seis caminos, del clic al efecto. En cada paso está el porqué, no solo la llamada.</p>
+<p>Entra en la lista de un flujo con Tab y recórrelo con las flechas. El diagrama muestra de quién a quién va el paso actual; el texto de debajo es el mismo contenido.</p>
+
+<h2 id="flow-passkey">Entrar con passkey</h2>
+<div class="flow" id="flow-passkey-steps">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-passkey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-passkey)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Navegador" data-to="Web" data-label="GET /login" aria-describedby="flow-passkey-1">
+      <span class="route">Navegador → Web</span>
+      <span class="act">Iniciar sesión</span>
+    </button>
+    <p class="why" id="flow-passkey-1">El navegador empieza en la web. Es el único componente de la aplicación con el que habla al abrir el banco.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Web" data-label="PKCE S256" aria-describedby="flow-passkey-2">
+      <span class="route">Web</span>
+      <span class="act">Prepara verifier, state y nonce</span>
+    </button>
+    <p class="why" id="flow-passkey-2">El <code>code_verifier</code> no sale de la web: a identidad va su hash SHA-256, el <code>code_challenge</code>. <code>state</code> ata la respuesta a esta petición y <code>nonce</code> ata el ID token. Las cookies de correlación y de nonce viven en <code>/signin-oidc</code> y no llevan <code>__Host-</code>, porque ese prefijo exige <code>Path=/</code>.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Identidad" data-label="/connect/authorize" aria-describedby="flow-passkey-3">
+      <span class="route">Web → Navegador → Identidad</span>
+      <span class="act">Redirección con el challenge</span>
+    </button>
+    <p class="why" id="flow-passkey-3">La web no ve la passkey. Manda al navegador a <code>/connect/authorize</code> con el cliente <code>cryptolab-web</code>, S256 y la redirect exacta <code>https://localhost:7102/signin-oidc</code>.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Navegador" data-label="/Account/Login" aria-describedby="flow-passkey-4">
+      <span class="route">Identidad → Navegador</span>
+      <span class="act">Sin sesión, página de login</span>
+    </button>
+    <p class="why" id="flow-passkey-4">Todavía no hay cookie de identidad. <code>ReturnUrl</code> solo acepta una ruta local, para que el login no sirva de redirección a otro sitio. Arriba está la passkey; debajo, el correo y la contraseña.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Autenticador" data-label="credentials.get" aria-describedby="flow-passkey-5">
+      <span class="route">Navegador → Autenticador</span>
+      <span class="act">Ceremonia WebAuthn</span>
+    </button>
+    <p class="why" id="flow-passkey-5">Identidad genera un challenge de un solo uso, con RP ID <code>localhost</code> y <code>userVerification: required</code>. Touch ID o el PIN ocurren en el equipo: la huella y la clave privada no viajan. El navegador escribe el origin real en <code>clientDataJSON</code>. Un script no lo puede cambiar.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Identidad" data-label="verifica" aria-describedby="flow-passkey-6">
+      <span class="route">Identidad</span>
+      <span class="act">Verifica la assertion</span>
+    </button>
+    <p class="why" id="flow-passkey-6">Comprueba el origin <code>https://localhost:7101</code>, el flag UV, la firma con la clave pública y que el challenge no se haya usado. Ese registro vive en memoria. Una cuenta bloqueada tampoco entra con passkey. En localhost todos los puertos comparten el RP ID: sin la lista fija, una firma pedida desde otro puerto serviría. La base solo tiene la clave pública.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Navegador" data-label="amr = hwk" aria-describedby="flow-passkey-7">
+      <span class="route">Identidad → Navegador</span>
+      <span class="act">Cookie de identidad y el código</span>
+    </button>
+    <p class="why" id="flow-passkey-7">La cookie es <code>__Host-cryptolab-idp</code>, con <code>amr = hwk</code> y <code>auth_time</code>. El código de autorización vuelve a la web, sirve una vez y dura cinco minutos. Sin el verifier no se canjea.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Identidad" data-label="POST /connect/token" aria-describedby="flow-passkey-8">
+      <span class="route">Web → Identidad</span>
+      <span class="act">Canje por el canal trasero</span>
+    </button>
+    <p class="why" id="flow-passkey-8">De servidor a servidor: código, verifier y secreto del cliente. El navegador no ve este paso. El access token es un JWT sin cifrar, audiencia <code>cryptolab-api</code>, con <code>auth_time</code> y <code>amr</code>. Dura un minuto en la demostración y cinco en el perfil normal. El refresh dura ocho horas y rota.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Navegador" data-label="cookie de sesión" aria-describedby="flow-passkey-9">
+      <span class="route">Web → Navegador</span>
+      <span class="act">Cookie de la web, y después la API</span>
+    </button>
+    <p class="why" id="flow-passkey-9">La web valida firma, emisor, audiencia y nonce del ID token. Los tokens quedan en un ticket en memoria; la cookie <code>__Host-cryptolab-web</code> solo lleva la referencia, <code>HttpOnly</code> y <code>Secure</code>. Al pedir las cuentas, la API comprueba la firma con el JWKS, el emisor, la audiencia, el vencimiento, el scope y el tipo <code>at+jwt</code>. El dueño es <code>sub</code>. El navegador recibe HTML.</p>
+  </li>
+</ol>
+</div>
+
+<h2 id="flow-totp">Entrar con contraseña y TOTP</h2>
+<div class="flow">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-totp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-totp)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Web" data-to="Identidad" data-label="el mismo OIDC" aria-describedby="flow-totp-1">
+      <span class="route">Web → Identidad</span>
+      <span class="act">El mismo comienzo</span>
+    </button>
+    <p class="why" id="flow-totp-1">Hasta <code>/Account/Login</code> es el flujo de la passkey. La web no elige cómo te vas a autenticar.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Identidad" data-label="POST /Account/Login" aria-describedby="flow-totp-2">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Correo y contraseña</span>
+    </button>
+    <p class="why" id="flow-totp-2">Van por HTTPS solo a identidad, con el token antiforgery. La web no los ve y el log no los escribe.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="pepper" aria-describedby="flow-totp-3">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">Quita el pepper y verifica el hash</span>
+    </button>
+    <p class="why" id="flow-totp-3">AES-GCM con <code>pepper.key</code> y dato asociado <code>id|versión</code>, y después PBKDF2 de 220.000 iteraciones. Un fallo suma. Al quinto, la cuenta se bloquea 1, 5, 15 y 60 minutos. Una copia de la base, sin el pepper, no alcanza para atacar los hashes.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Navegador" data-label="falta el segundo" aria-describedby="flow-totp-4">
+      <span class="route">Identidad → Navegador</span>
+      <span class="act">La contraseña correcta no abre sesión</span>
+    </button>
+    <p class="why" id="flow-totp-4">Con TOTP ya activado vas a <code>/Account/LoginWith2fa</code>, con una cookie temporal de dos pasos. Sin TOTP, como dora, vas a activarlo. Este paso intermedio no se anota como inicio.</p>
+  </li>
+  <li>
+    <button type="button" data-from="App TOTP" data-to="Identidad" data-label="6 dígitos" aria-describedby="flow-totp-5">
+      <span class="route">App TOTP → Identidad</span>
+      <span class="act">El código de seis dígitos</span>
+    </button>
+    <p class="why" id="flow-totp-5">La semilla guardada es <code>totp1</code>. Se descifra con la clave de datos, que a su vez está envuelta con <code>master.key</code>. El id del usuario es el dato asociado: el cifrado de otra fila no abre.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Identidad" data-label="pasos −1, 0, +1" aria-describedby="flow-totp-6">
+      <span class="route">Identidad</span>
+      <span class="act">Un paso, una sola vez</span>
+    </button>
+    <p class="why" id="flow-totp-6">Acepta el paso de 30 segundos anterior, el actual o el siguiente, y solo si es posterior al último que ya aceptó. Un código capturado no se reutiliza. Un fallo suma al mismo bloqueo que la contraseña.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Web" data-label="amr = mfa" aria-describedby="flow-totp-7">
+      <span class="route">Identidad → Web</span>
+      <span class="act">Sesión y los mismos tokens</span>
+    </button>
+    <p class="why" id="flow-totp-7">La cookie de identidad lleva <code>amr = mfa</code>. El código, el canje y la cookie de la web son los de la passkey. El método exacto queda en la auditoría, no dentro de <code>amr</code>.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Identidad" data-label="phishing" aria-describedby="flow-totp-8">
+      <span class="route">Lo que el TOTP no frena</span>
+      <span class="act">Un proxy puede usar el código primero</span>
+    </button>
+    <p class="why" id="flow-totp-8">El TOTP protege una contraseña robada o adivinada. No frena a quien reenvía en vivo lo que escribes. La passkey sí ata la firma al origin del sitio.</p>
+  </li>
+</ol>
+</div>
+
+<h2 id="flow-activate">Activar el TOTP</h2>
+<div class="flow">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-activate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-activate)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Navegador" data-to="Identidad" data-label="contraseña de dora" aria-describedby="flow-activate-1">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Contraseña, y nada más</span>
+    </button>
+    <p class="why" id="flow-activate-1">Dora tiene contraseña y no tiene TOTP. Acertar la contraseña no abre sesión: si la abriera, la contraseña sola bastaría.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Navegador" data-label="/Account/ActivateTotp" aria-describedby="flow-activate-2">
+      <span class="route">Identidad → Navegador</span>
+      <span class="act">Solo la página de activación</span>
+    </button>
+    <p class="why" id="flow-activate-2">Cualquier otra ruta la devuelve aquí. La respuesta lleva <code>Cache-Control: no-store</code> para que la clave no quede en la caché del navegador.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="totp1" aria-describedby="flow-activate-3">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">Crea la semilla y la cifra</span>
+    </button>
+    <p class="why" id="flow-activate-3">Se cifra antes de mostrarla. El QR es un SVG del propio servidor: la semilla no se manda a un generador externo. La URI <code>otpauth://</code> no va al log ni a la dirección.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Identidad" data-label="confirma el código" aria-describedby="flow-activate-4">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Un código confirma la app</span>
+    </button>
+    <p class="why" id="flow-activate-4">Si el código falla, cuenta para el bloqueo y no se activa nada. Sin ese conteo, quien tenga la contraseña podría probar códigos sin límite.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="10 códigos" aria-describedby="flow-activate-5">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">Activa, anota y guarda los códigos</span>
+    </button>
+    <p class="why" id="flow-activate-5">La auditoría dice <code>credential_change</code> / <code>totp_enabled</code>, sin la semilla. Los diez códigos de recuperación se muestran una vez y se guardan con hash <code>rc1</code>: HMAC-SHA256, sal, y una subclave HKDF que no es la clave AES de la semilla. Identity, tal como viene, los guardaría en claro.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Web" data-label="ahora sí hay sesión" aria-describedby="flow-activate-6">
+      <span class="route">Identidad → Web</span>
+      <span class="act">Sesión, y sigue el authorize</span>
+    </button>
+    <p class="why" id="flow-activate-6">Recién aquí hay cookie de identidad, con <code>amr = mfa</code>. Si recargas, los diez códigos no vuelven a aparecer. El resto del ingreso es un inicio normal.</p>
+  </li>
+</ol>
+</div>
+
+<h2 id="flow-register">Registrar una passkey</h2>
+<div class="flow">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-register" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-register)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Navegador" data-to="Identidad" data-label="Passkeys" aria-describedby="flow-register-1">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Abre Passkeys, ya con sesión</span>
+    </button>
+    <p class="why" id="flow-register-1">Las passkeys se administran en identidad porque el RP ID es el de ese servidor: <code>https://localhost:7101/Account/Manage/Passkeys</code>.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="no hay prueba" aria-describedby="flow-register-2">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">El inicio no cuenta</span>
+    </button>
+    <p class="why" id="flow-register-2">Agregar una passkey es un cambio de credencial: quien lo logra entra después sin la contraseña. Hace falta una reautenticación de esta sesión para la acción <code>add_passkey</code>. Haber entrado hace un momento no la crea.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Identidad" data-label="Reauthenticate" aria-describedby="flow-register-3">
+      <span class="route">Navegador → Identidad</span>
+      <span class="act">Te vuelves a autenticar</span>
+    </button>
+    <p class="why" id="flow-register-3">Si ya tienes una passkey, es la primera opción. Si no, la contraseña y un código distinto al del ingreso, o un código de recuperación. El código sin la contraseña no se gasta. Esta prueba no abre otra sesión y no mueve <code>auth_time</code>: si lo moviera, parecería un inicio nuevo.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="2 minutos" aria-describedby="flow-register-4">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">La fila queda ligada</span>
+    </button>
+    <p class="why" id="flow-register-4">Guarda tu id, el id de sesión <code>cryptolab_session</code>, la acción <code>add_passkey</code> y la hora. Dura dos minutos y se usa una vez. Otra sesión del mismo usuario, u otra acción, no la consume. La copia exacta de la cookie es la misma sesión: ese límite está documentado aparte.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Autenticador" data-label="credentials.create" aria-describedby="flow-register-5">
+      <span class="route">Navegador → Autenticador</span>
+      <span class="act">Crea el par de claves</span>
+    </button>
+    <p class="why" id="flow-register-5">Challenge nuevo, RP ID <code>localhost</code>, verificación de usuario obligatoria y <code>attestation: none</code>: no se pide la marca del dispositivo. Como máximo diez passkeys. El origin tiene que ser <code>https://localhost:7101</code>. Al servidor llega la clave pública. En una Mac el llavero puede sincronizarla; CryptoLab no interviene en eso.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="la misma transacción" aria-describedby="flow-register-6">
+      <span class="route">Identidad → identity.db</span>
+      <span class="act">Consume la prueba y guarda</span>
+    </button>
+    <p class="why" id="flow-register-6">Las dos cosas van juntas. Si la prueba venció o ya se usó, la passkey no se inserta. El formulario lleva antiforgery: otra página en otro puerto no puede enviarlo.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="revoca tokens" aria-describedby="flow-register-7">
+      <span class="route">Identidad</span>
+      <span class="act">Sello nuevo y refresh revocados</span>
+    </button>
+    <p class="why" id="flow-register-7">OpenIddict 7.10 no tiene <code>sid</code>, así que se revocan los refresh de todas las sesiones, también el de esta. La cookie de identidad actual se renueva y sigue, con el mismo <code>auth_time</code>. Las otras cookies de identidad caen en su siguiente petición. La web cae cuando no puede renovar: como mucho 45 segundos en la demostración y 4 minutos en el perfil normal.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="Navegador" data-label="ponerle nombre" aria-describedby="flow-register-8">
+      <span class="route">Identidad → Navegador</span>
+      <span class="act">Auditoría y el nombre</span>
+    </button>
+    <p class="why" id="flow-register-8">El evento es <code>credential_change</code> / <code>passkey_added</code>, con ocho caracteres del id. El nombre es texto tuyo: se corta a 200 caracteres y se muestra codificado.</p>
+  </li>
+</ol>
+</div>
+
+<h2 id="flow-transfer">Transferir con step-up</h2>
+<div class="flow">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-transfer" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-transfer)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Navegador" data-to="Web" data-label="revisar" aria-describedby="flow-transfer-1">
+      <span class="route">Navegador → Web → API</span>
+      <span class="act">Revisar el destino</span>
+    </button>
+    <p class="why" id="flow-transfer-1"><code>POST /transfers/third-party/preview</code> lleva antiforgery. La web consulta <code>GET /v1/recipients/{número}</code>, con tope de 10 por minuto, y muestra el titular enmascarado. De Bruno Torres queda <code>Br*** T.</code></p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Web" data-label="Idempotency-Key" aria-describedby="flow-transfer-2">
+      <span class="route">Web</span>
+      <span class="act">La clave nace al confirmar</span>
+    </button>
+    <p class="why" id="flow-transfer-2">La web crea la <code>Idempotency-Key</code> al mostrar el resumen y guarda el borrador en el ticket. Un doble clic usa la misma. La página no puede cargarse en un iframe: <code>frame-ancestors 'none'</code>.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="API" data-label="POST /v1/transfers" aria-describedby="flow-transfer-3">
+      <span class="route">Web → API</span>
+      <span class="act">La API valida otra vez</span>
+    </button>
+    <p class="why" id="flow-transfer-3">Dueño, monto en centavos, destino, límites y saldo. Si lo enviado a terceros en 24 horas, más este monto, pasa de USD 1.000, hace falta reautenticarse. Partir el monto no lo evita. Lo que ya usó step-up no suma a ese umbral. Entre cuentas propias no se pide. Más de USD 5.000 de una vez, o más de USD 10.000 en el día, se rechaza.</p>
+  </li>
+  <li>
+    <button type="button" data-from="API" data-to="api.db" data-label="401" aria-describedby="flow-transfer-4">
+      <span class="route">API → Web</span>
+      <span class="act">401 y el desafío</span>
+    </button>
+    <p class="why" id="flow-transfer-4">Guarda usuario, clave, hash de origen, destino y monto, la hora y un id. Responde <code>insufficient_user_authentication</code>, <code>max_age=0</code> y <code>step_up_id</code>. Ese 401 todavía no es una fila de auditoría: la transferencia no está decidida.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Identidad" data-label="prompt=login" aria-describedby="flow-transfer-5">
+      <span class="route">Web → Identidad</span>
+      <span class="act">Obliga a entrar otra vez</span>
+    </button>
+    <p class="why" id="flow-transfer-5"><code>prompt=login</code>, <code>max_age=0</code> y el <code>step_up_id</code>. Identidad anota la hora en <code>cryptolab_reauth</code>, protegida y ligada a esta petición. El código solo sale si <code>auth_time</code> es de esa hora o posterior. Volver a la URL sin autenticarse no emite nada.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Navegador" data-to="Identidad" data-label="auth_time nuevo" aria-describedby="flow-transfer-6">
+      <span class="route">Navegador → Identidad → Web</span>
+      <span class="act">Tokens con el id del desafío</span>
+    </button>
+    <p class="why" id="flow-transfer-6">Si tienes passkey, es la primera opción. El access token nuevo trae el <code>auth_time</code> de ahora y el <code>step_up_id</code>, y solo porque esta autorización pedía autenticación fresca. Un authorize normal que arrastre el id no lo copia.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Web" data-label="el mismo sub" aria-describedby="flow-transfer-7">
+      <span class="route">Web</span>
+      <span class="act">El sub tiene que ser el de la sesión</span>
+    </button>
+    <p class="why" id="flow-transfer-7">Si alguien con la sesión de ana se reautentica como bruno, la web va a <code>/signin-rejected</code>, no cambia el ticket y revoca el refresh nuevo. No hay llamada a la API.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="API" data-label="201" aria-describedby="flow-transfer-8">
+      <span class="route">Web → API → api.db</span>
+      <span class="act">La misma clave, el token nuevo</span>
+    </button>
+    <p class="why" id="flow-transfer-8">La API exige el desafío sin usar, el mismo hash, un <code>auth_time</code> posterior al desafío y de hace menos de dos minutos. Consume la pareja <code>sub</code> + <code>auth_time</code> en la misma transacción que el dinero. El débito lleva una condición para no dejar el saldo en negativo. Responde 201. Repetir la misma clave devuelve ese resultado y no mueve el dinero otra vez. La auditoría dice <code>transfer_accepted</code> / <code>step_up</code>.</p>
+  </li>
+</ol>
+</div>
+
+<h2 id="flow-logout">Cerrar sesión</h2>
+<div class="flow">
+<svg class="flow-svg" viewBox="0 0 520 112" aria-hidden="true">
+  <defs><marker id="flow-arrow-logout" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+  <rect class="card from" x="8" y="40" width="160" height="58" rx="10"/>
+  <text class="from-name" x="88" y="74" text-anchor="middle" font-size="15"></text>
+  <path class="arrow" d="M176 69 H336" marker-end="url(#flow-arrow-logout)"/>
+  <text class="arrow-label" x="256" y="26" text-anchor="middle" font-size="13"></text>
+  <rect class="card to" x="344" y="40" width="168" height="58" rx="10"/>
+  <text class="to-name" x="428" y="74" text-anchor="middle" font-size="15"></text>
+</svg>
+<ol>
+  <li>
+    <button type="button" aria-current="step" data-from="Navegador" data-to="Web" data-label="POST /logout" aria-describedby="flow-logout-1">
+      <span class="route">Navegador → Web</span>
+      <span class="act">Cerrar sesión</span>
+    </button>
+    <p class="why" id="flow-logout-1">Es un POST con antiforgery. Otra página no puede cerrarte la sesión con un enlace o un formulario oculto.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Identidad" data-label="POST /connect/revoke" aria-describedby="flow-logout-2">
+      <span class="route">Web → Identidad</span>
+      <span class="act">Revoca el refresh token</span>
+    </button>
+    <p class="why" id="flow-logout-2">RFC 7009, con el secreto del cliente. Identidad marca el token. Si este paso falla, el cierre sigue: no se deja la sesión a medias.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Web" data-label="borra el ticket" aria-describedby="flow-logout-3">
+      <span class="route">Web</span>
+      <span class="act">Primero el ticket, después la cookie</span>
+    </button>
+    <p class="why" id="flow-logout-3">Una cookie copiada queda apuntando a una entrada que ya no está. Por eso se borra el ticket aunque la revocación no haya respondido.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Navegador" data-label="/connect/endsession" aria-describedby="flow-logout-4">
+      <span class="route">Web → Navegador → Identidad</span>
+      <span class="act">Cierre de OpenID Connect</span>
+    </button>
+    <p class="why" id="flow-logout-4"><code>id_token_hint</code> dice qué sesión cerrar. <code>post_logout_redirect_uri</code> tiene que ser la registrada, <code>https://localhost:7102/signout-callback-oidc</code>. El cierre no sirve como redirección abierta.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Identidad" data-to="identity.db" data-label="end_session" aria-describedby="flow-logout-5">
+      <span class="route">Identidad</span>
+      <span class="act">Borra su cookie y lo anota</span>
+    </button>
+    <p class="why" id="flow-logout-5">Desaparece <code>__Host-cryptolab-idp</code>. La auditoría es <code>sign_out</code> con causa <code>end_session</code>. «Iniciar sesión» vuelve a pedir credenciales.</p>
+  </li>
+  <li>
+    <button type="button" data-from="Web" data-to="Navegador" data-label="queda el access token" aria-describedby="flow-logout-6">
+      <span class="route">Lo que sigue vivo un minuto</span>
+      <span class="act">El access token ya emitido</span>
+    </button>
+    <p class="why" id="flow-logout-6">Hasta que vence sigue siendo válido. En la demostración es un minuto. Nunca estuvo en el navegador: solo importa si se filtró del servidor. La web se entera de una revocación hecha en otro dispositivo cuando falla la renovación, no al instante. Ese retraso está en <a href="#decisions-0002">ADR 0002</a>.</p>
+  </li>
+</ol>
+</div>
+</section>
+
 <!-- ============================== Decisiones ============================== -->
 <section id="decisions">
 <h1>Decisiones</h1>
@@ -408,5 +1366,6 @@ git worktree remove ../cryptolab-stage-07</code></pre>
 </main>
 </div>
 <script src="assets/site.js"></script>
+<script src="assets/diagrams.js"></script>
 </body>
 </html>

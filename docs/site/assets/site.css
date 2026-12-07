@@ -1,7 +1,7 @@
 /*
- * Estilos del sitio de documentación (D01). Sin fuentes externas ni CDN: el sitio se abre
- * con file:// y sin internet. Los colores son variables para que el modo claro y el oscuro
- * compartan el resto de las reglas, incluidos los diagramas SVG.
+ * Estilos del sitio de documentación (D01 y D02). Sin fuentes externas ni CDN: el sitio se
+ * abre con file:// y sin internet. Los colores son variables para que el modo claro y el
+ * oscuro compartan el resto de las reglas, incluidos los diagramas SVG.
  */
 :root {
   color-scheme: light;
@@ -154,7 +154,64 @@ figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 0.5rem; }
 details { margin: 1rem 0; border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 1rem; }
 summary { cursor: pointer; font-weight: 600; }
 
+/* Diagramas (D02). El SVG usa las mismas variables: el modo oscuro no necesita otra hoja. */
+.picker { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0 1rem; }
+.picker button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.arch-svg { display: block; width: 100%; height: auto; }
+.arch-narrow { display: none; }
+.arch-svg .card { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+.arch-svg .node.is-linked .card { stroke: var(--link); stroke-width: 2; }
+.arch-svg .node.is-on .card { stroke: var(--accent); stroke-width: 2.75; }
+.arch-svg .name { fill: var(--text); font-family: system-ui, sans-serif; font-weight: 700; }
+.arch-svg .meta, .arch-svg .etag { fill: var(--muted); font-family: var(--mono); }
+.arch-svg .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.arch-svg .edge.is-on { stroke: var(--accent); stroke-width: 2.4; }
+.arch-svg .edge.reject { stroke: var(--attack); stroke-dasharray: 5 4; }
+.arch-svg .edge.reject.is-on { stroke: var(--attack); }
+.arch-svg .swatch-web { fill: var(--web); }
+.arch-svg .swatch-identity { fill: var(--identity); }
+.arch-svg .swatch-api { fill: var(--api); }
+.arch-svg .swatch-data { fill: var(--data); }
+.arch-svg .swatch-attack { fill: var(--attack); }
+.arch-svg .swatch-muted { fill: var(--muted); }
+.arch-detail article {
+  margin: 0 0 1rem; padding: 0.85rem 1.05rem;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+}
+.arch-detail h3 { margin-top: 0; }
+.diagrams .arch-detail article:not(.is-current) { display: none; }
+/* El diagrama no se encoge: en una pantalla angosta se desplaza dentro del recuadro. */
+.er-scroll { overflow-x: auto; max-width: 100%; }
+.er-scroll .er { width: 760px; max-width: none; height: auto; }
+.er .box { fill: var(--bg); stroke: var(--text); stroke-width: 1.25; }
+.er .head { fill: var(--panel-2); }
+.er .title { fill: var(--text); font-family: var(--mono); font-size: 13px; font-weight: 700; }
+.er .attr { fill: var(--text); font-family: var(--mono); font-size: 12px; }
+.er .key { fill: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.er .rel { fill: none; stroke: var(--text); stroke-width: 1.35; }
+.er .opt { fill: var(--bg); stroke: var(--text); stroke-width: 1.35; }
+.er .group { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
+.er .glabel { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
+.flow-svg { display: none; width: min(100%, 36rem); height: auto; margin: 0.5rem 0 1rem; }
+.diagrams .flow-svg { display: block; }
+.flow-svg .card { fill: var(--panel); stroke: var(--accent); stroke-width: 1.75; }
+.flow-svg text { fill: var(--text); font-family: system-ui, sans-serif; }
+.flow-svg .arrow { fill: none; stroke: var(--accent); stroke-width: 2; }
+.flow-svg.is-self .to, .flow-svg.is-self .to-name, .flow-svg.is-self .arrow { visibility: hidden; }
+.flow ol { list-style: none; padding: 0; margin: 0; }
+.flow li { margin: 0.35rem 0 0.85rem; }
+.flow button {
+  display: block; width: 100%; text-align: left;
+  background: var(--panel); border: 1px solid var(--border); padding: 0.55rem 0.8rem;
+}
+.flow button[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
+.flow .route { display: block; color: var(--muted); font-family: var(--mono); font-size: 0.8rem; }
+.flow .act { display: block; font-weight: 700; }
+.flow .why { margin: 0.4rem 0 0; }
+
 @media (max-width: 56rem) {
+  .arch-wide { display: none; }
+  .arch-narrow { display: block; }
   .layout { display: block; }
   .menu { display: block; }
   .version { display: none; }
@@ -168,6 +225,7 @@ summary { cursor: pointer; font-weight: 600; }
 }
 
 @media print {
+  .diagrams .arch-detail article { display: block; }
   .top, .toc, .pager, .code button { display: none; }
   .layout { display: block; }
   .js main > section:not(.current) { display: block; }
