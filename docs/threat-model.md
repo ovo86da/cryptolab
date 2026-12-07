@@ -1,6 +1,6 @@
 # Threat model de CryptoLab
 
-- **Versión:** 0.6 · 7 de diciembre de 2026. Se retira el buzón (A7, L7): ningún componente envía correo y `up` no usa Docker. T-79, T-81 y T-94 quedan fuera de alcance. Precisión del mismo día, pedida por el instructor: el comando del instructor (`user recover`, RF-19) y la rotación de claves (`keys rotate`, RS-37) no están implementados en `v1.0.0`; son la tarea T24, "Si da el tiempo". La herramienta solo tiene `keys init`, `up` y `reset`. Lo que este documento dice de esos dos comandos describe el diseño, no el código.
+- **Versión:** 0.6 · 7 de diciembre de 2026. Se retira el buzón (A7, L7): ningún componente envía correo y `up` no usa Docker. T-79, T-81 y T-94 quedan fuera de alcance. Precisión del mismo día, pedida por el instructor: el comando del instructor (`user recover`, RF-19) y la rotación de claves (`keys rotate`, RS-37) no están implementados en `v1.0.0`; son la tarea T24, "Si da el tiempo". La herramienta solo tiene `keys init`, `up` y `reset`. Lo que este documento dice de esos dos comandos describe el diseño, no el código. Por eso T-84 y T-85 pasan de Cubierta a Fuera de alcance hasta que se haga T24.
 - **Versión 0.5** · 5 de diciembre de 2026 (tarea S03)
 - **Estado:** aprobado por el instructor el 5 de diciembre de 2026, al cerrar S03. El subagente `threat-model-reviewer` revisó el primer borrador de la 0.5 (21 hallazgos: 1 alto, 11 medios y 9 bajos) y sus hallazgos están incorporados. Las decisiones del instructor están aplicadas en los [requisitos 1.4](requirements.md) y las [historias de usuario 1.2](user-stories.md); las correcciones son la tarea S04. La versión 0.4 se aprobó el 30 de noviembre de 2026, y sus decisiones están en los [requisitos 1.2](requirements.md) y las [historias de usuario 1.1](user-stories.md). 
 - **Método:** STRIDE por límite de confianza y por almacén, según la skill `threat-model` (`.claude/skills/threat-model/SKILL.md`).
@@ -347,8 +347,8 @@ El 2026-12-07 se quitó el buzón: ningún componente envía correo, la recupera
 |---|---|---|---|---|---|---|---|
 | T-82 | A8 | Divulgación | Una contraseña, un código, una semilla, un token o un enlace queda en el log; o una contraseña escrita en el campo del usuario aparece como "usuario". | RS-39, RS-41 | US-23 ❌4, ❌6; US-01 ❌7, ❌8 | Imprescindible | Cubierta |
 | T-83 | A8 | Manipulación | Un User-Agent con saltos de línea crea líneas falsas en el log. | RS-40 | US-23 ❌5 | Imprescindible | Cubierta |
-| T-84 | L8 | Divulgación | El comando del instructor fija o muestra una contraseña o una semilla. | RF-19 (no implementado en `v1.0.0`, T24) | US-11 ❌2 (pendiente, T24) | Si da el tiempo (igual que RF-19) | Cubierta |
-| T-85 | L8 | Manipulación | Una rotación se corta a la mitad y retira la versión anterior con datos cifrados todavía con ella. | RS-37 (no implementado en `v1.0.0`, T24) | US-22 ❌7 (pendiente, T24) | Si da el tiempo | Cubierta |
+| T-84 | L8 | Divulgación | El comando del instructor fija o muestra una contraseña o una semilla. | RF-19 (no implementado en `v1.0.0`, T24) | US-11 ❌2 (pendiente, T24) | Si da el tiempo (igual que RF-19) | Fuera de alcance (hasta T24): el comando no existe en `v1.0.0` |
+| T-85 | L8 | Manipulación | Una rotación se corta a la mitad y retira la versión anterior con datos cifrados todavía con ella. | RS-37 (no implementado en `v1.0.0`, T24) | US-22 ❌7 (pendiente, T24) | Si da el tiempo | Fuera de alcance (hasta T24): el comando no existe en `v1.0.0` |
 | T-86 | L8 | Elevación de privilegios | El *seed* de desarrollo, con contraseñas conocidas y secretos TOTP fijos, se carga fuera del entorno de desarrollo; por ejemplo, un estudiante publica la app a partir del repositorio que recibe. | RF-01 (solo en desarrollo) | US-21 ❌6 | Imprescindible | Cubierta |
 | T-87 | L9 | Suplantación | El atacante toma la cuenta de Apple de `ana` y su passkey sincronizada aparece en un dispositivo suyo. | RS-62 | — | Solo documentado | Fuera de alcance (RS-62) |
 | T-88 | L9 | Manipulación | Un autenticador declara ser otro modelo con un AAGUID falso para parecer confiable. | RS-11 (sin atestación); RF-11 (el nombre es solo una sugerencia, nunca un control) | — | Imprescindible | Fuera de alcance: la atestación está en "Fuera de alcance" |
@@ -510,9 +510,9 @@ Cómo quedó cada hallazgo de [`security-review.md`](security-review.md) en este
 
 | Estado | Amenazas |
 |---|---|
-| Cubierta | 79 (2 con la prueba en paralelo como Si da el tiempo: T-19 y T-44; T-99 sin requisito, H-19; T-103 de la herramienta del curso) |
+| Cubierta | 74 (2 con la prueba en paralelo como Si da el tiempo: T-19 y T-44; T-99 sin requisito, H-19; T-103 de la herramienta del curso) |
 | Control sin prueba | 8 (T-30, T-31, T-32, T-47, T-52, T-75, T-78, T-91) |
-| Fuera de alcance | 13 (con T-105) |
+| Fuera de alcance | 18 (con T-105; desde la 0.6, T-79, T-81 y T-94 por el retiro del buzón, y T-84 y T-85 hasta T24) |
 | Riesgo aceptado | 2 (T-04, por el ADR 0002; T-104, H-22) |
 | Hueco | 3 (T-100: reautenticación no ligada, hasta S04; T-38 y T-101: registro de la plantilla, pendientes de T21) |
 | **Total** | **105** |
