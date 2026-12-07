@@ -369,9 +369,9 @@ Tareas Imprescindibles, aprobadas por el instructor el 5 de diciembre de 2026, q
 
 ## Fuera de este plan
 
-- AGENTS.md, rules, hooks y MCP: paso 6 del recorrido y §13 del plan maestro.
-- Devcontainer y README de instalación nativa: plan maestro §13, punto 10.
-- La guía del instructor, que debe advertir que reiniciar el servidor de identidad cierra las sesiones (RS-57, RS-58).
+- AGENTS.md, rules, hooks y MCP: paso 6 del recorrido y §13 del plan maestro. Hecho en la etiqueta `stage-03-agent-setup`.
+- README de instalación nativa y guía del instructor: entrega del paso 11 (etiqueta `v1.0.0`). El devcontainer no entra en v1.0.0; queda como mejora futura (2026-12-07).
+- La guía del instructor advierte que reiniciar el servidor de identidad cierra las sesiones (RS-57, RS-58). No hay buzón: ningún componente envía correo.
 
 ## Cobertura
 

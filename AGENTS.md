@@ -54,7 +54,7 @@ Tres componentes .NET 10 (ADR 0001): `src/CryptoLab.Identity` (servidor de ident
 
 ## Comandos
 
-Todo corre en local. Hasta que T01 y T02 existan, estos comandos no tienen nada que ejecutar.
+Todo corre en local. No hay CI: el repositorio solo guarda el código y las pruebas se ejecutan en la máquina. `up` no usa Docker.
 
 ```sh
 dotnet build                                              # compila la solución
