@@ -1,5 +1,5 @@
 /*
- * Estilos del sitio de documentación (D01 y D02). Sin fuentes externas ni CDN: el sitio se
+ * Estilos del sitio de documentación (D01 a D03). Sin fuentes externas ni CDN: el sitio se
  * abre con file:// y sin internet. Los colores son variables para que el modo claro y el
  * oscuro compartan el resto de las reglas, incluidos los diagramas SVG.
  */
@@ -124,7 +124,9 @@ li + li { margin-top: 0.3rem; }
 /* Código */
 code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 0.1em 0.32em; border-radius: 4px; overflow-wrap: anywhere; }
 pre { margin: 0; padding: 0.95rem 1.1rem; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; }
-pre code { background: none; padding: 0; font-size: 0.86rem; overflow-wrap: normal; }
+/* Las líneas largas bajan de renglón: con desplazamiento, el botón de copiar las tapaba. Al copiar no cambian. */
+pre code { background: none; padding: 0; font-size: 0.86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+kbd { font-family: var(--mono); font-size: 0.85em; padding: 0.1em 0.4em; background: var(--panel); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; }
 .code { position: relative; margin: 1rem 0; }
 .code pre { padding-right: 6rem; }
 .code button { position: absolute; top: 0.5rem; right: 0.5rem; }
@@ -136,6 +138,9 @@ table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); }
 th { background: var(--panel); }
 td code { overflow-wrap: normal; }
+td code.long { overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
+.compact th, .compact td { padding-inline: 0.45rem; }
 .note, .warn { margin: 1.25rem 0; padding: 0.8rem 1.1rem; border-left: 4px solid var(--note-border); background: var(--note-bg); border-radius: 0 8px 8px 0; }
 .warn { border-color: var(--warn-border); background: var(--warn-bg); }
 .note > :first-child, .warn > :first-child { margin-top: 0; }
@@ -201,7 +206,6 @@ summary { cursor: pointer; font-weight: 600; }
 .flow-svg .card { fill: var(--panel); stroke: var(--accent); stroke-width: 1.75; }
 .flow-svg text { fill: var(--text); font-family: system-ui, sans-serif; }
 .flow-svg .arrow { fill: none; stroke: var(--accent); stroke-width: 2; }
-.flow-svg.is-self .to, .flow-svg.is-self .to-name, .flow-svg.is-self .arrow { visibility: hidden; }
 .flow ol { list-style: none; padding: 0; margin: 0; }
 .flow li { margin: 0.35rem 0 0.85rem; }
 .flow button {

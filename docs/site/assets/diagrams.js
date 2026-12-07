@@ -98,15 +98,26 @@
     }
     var svg = flow.querySelector('.flow-svg');
     if (!svg) { return; }
-    var from = button.getAttribute('data-from') || '';
-    var to = button.getAttribute('data-to') || '';
-    svg.classList.toggle('is-self', from === to);
-    svg.querySelector('.from-name').textContent = from;
-    svg.querySelector('.to-name').textContent = to;
+    // El recorrido sale del texto del paso («Web → API»): el dibujo no puede decir otra cosa.
+    var names = button.querySelector('.route').textContent.trim().split(' → ');
+    var width = names.length > 2 ? 130 : 164;
+    var gap = names.length > 2 ? 57 : 176;
+    var left = function (index) { return 8 + index * (width + gap); };
+    svg.querySelectorAll('.hop').forEach(function (hop, index) {
+      hop.style.display = index < names.length ? '' : 'none';
+      hop.querySelector('rect').setAttribute('x', left(index));
+      hop.querySelector('rect').setAttribute('width', width);
+      hop.querySelector('text').setAttribute('x', left(index) + width / 2);
+      hop.querySelector('text').textContent = names[index] || '';
+    });
+    svg.querySelectorAll('.arrow').forEach(function (arrow, index) {
+      arrow.style.display = index < names.length - 1 ? '' : 'none';
+      arrow.setAttribute('d', 'M' + (left(index) + width + 6) + ' 69 H' + (left(index + 1) - 6));
+    });
     var label = svg.querySelector('.arrow-label');
     label.textContent = button.getAttribute('data-label') || '';
-    // El recuadro de destino se oculta: la etiqueta queda sobre el único que se ve.
-    label.setAttribute('x', from === to ? '88' : '256');
+    // Con un solo participante no hay flecha: la etiqueta va sobre su recuadro.
+    label.setAttribute('x', names.length === 1 ? left(0) + width / 2 : 260);
   }
 
   function moveStep(button, delta) {

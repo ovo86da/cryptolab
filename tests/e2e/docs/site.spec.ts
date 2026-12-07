@@ -247,6 +247,15 @@ test('cada flujo se recorre de principio a fin con el teclado', async ({ page })
       await expect(buttons.nth(index)).toHaveAttribute('aria-current', 'step');
       const why = buttons.nth(index).locator('xpath=following-sibling::p[1]');
       expect((await why.innerText()).trim().length).toBeGreaterThan(20);
+      // El dibujo muestra los mismos participantes que el texto del paso.
+      const route = (await buttons.nth(index).locator('.route').innerText()).split(' → ');
+      const svg = page.locator(`h2#${id} + .flow .flow-svg`);
+      expect(await svg.locator('.hop:visible text').allTextContents()).toEqual(route);
+      // Una línea horizontal tiene alto cero y Playwright la da por invisible: se mide su largo.
+      const arrows = await svg.locator('.arrow').evaluateAll((nodes) => (nodes as SVGPathElement[])
+        .filter((node) => getComputedStyle(node).display !== 'none').map((node) => node.getTotalLength()));
+      expect(arrows).toHaveLength(route.length - 1);
+      expect(arrows.every((length) => length > 30)).toBe(true);
       // El dibujo sigue a la vista: si no, el paso cambiaría sin que se note.
       await expect(page.locator(`h2#${id} + .flow .flow-svg`)).toBeInViewport({ ratio: 0.9 });
     }
