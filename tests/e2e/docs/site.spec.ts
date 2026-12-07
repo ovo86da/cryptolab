@@ -363,6 +363,21 @@ test('los títulos se distinguen por color en los dos temas', async ({ page }) =
   }
 });
 
+test('cada prueba de seguridad que cita el sitio existe, y los totales son los del plan de pruebas', async ({ page }) => {
+  const cited = await page.locator('.attacks .test-name').evaluateAll((nodes) =>
+    nodes.map((node) => ({ file: node.getAttribute('data-file')!, name: node.textContent! })));
+  expect(cited.length).toBeGreaterThan(0);
+  for (const { file: source, name } of cited) {
+    const code = readFileSync(path.join(repo, 'tests/CryptoLab.Tests', source), 'utf8');
+    expect(code, `${source} · ${name}`).toMatch(new RegExp(`(Task|void) ${name}\\(`));
+  }
+  const plan = readFileSync(path.join(repo, 'docs/test-plan.md'), 'utf8');
+  const count = (row: RegExp) => plan.match(row)![1];
+  await expect(page.locator('#testing')).toContainText(
+    `De ${count(/Total de casos[^|]*\| \*\*(\d+)/)} casos, ${count(/\| Cubierto \| (\d+) \|/)} tienen prueba, ` +
+    `${count(/\| Si da el tiempo[^|]*\| (\d+) \|/)} quedaron para tareas que no se hicieron en v1.0.0 y ${count(/\| No aplica[^|]*\| (\d+) \|/)} ya no aplican.`);
+});
+
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
   const source = readFileSync(file, 'utf8');
   expect(source).not.toMatch(/\/Users\/|~\/Documents|fuente-app/);

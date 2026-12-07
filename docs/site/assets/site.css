@@ -211,6 +211,9 @@ main > section > .term > figcaption, .term > figcaption { max-width: none; margi
 .k-api, .k-yes { --c: var(--api); }
 .k-no { --c: var(--attack); }
 .k-part { --c: var(--data); }
+.attacks ul { padding: 0; list-style: none; }
+.attacks li + li { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.attacks .test-name { display: block; width: fit-content; max-width: 100%; margin-top: 0.35rem; font-size: 0.78em; overflow-wrap: anywhere; }
 .cards.zones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .never > li { padding: 0.85rem 1.05rem; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--attack); border-radius: 8px; }
 .never strong, .layers strong { display: block; margin-bottom: 0.2rem; }
