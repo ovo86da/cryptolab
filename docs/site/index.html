@@ -1735,7 +1735,7 @@ docker run --rm --network none \
 <ul class="cards three legend">
   <li class="card-box k-no"><span class="pill p-bad">NO confiable</span><p>Lo controla un atacante. Todo lo que manda se trata como un ataque.</p></li>
   <li class="card-box k-part"><span class="pill p-warn">Confianza parcial</span><p>Lo usa una persona legítima, pero CryptoLab no lo controla. Lo que llega se comprueba siempre en el servidor.</p></li>
-  <li class="card-box k-yes"><span class="pill p-ok">Confiable</span><p>Es código o un equipo que controla quien opera CryptoLab. Puede guardar secretos, pero confiable no quiere decir sin controles.</p></li>
+  <li class="card-box k-yes"><span class="pill p-ok">Confiable</span><p>Es código o un equipo que controla quien ejecuta CryptoLab. Puede guardar secretos, pero confiable no quiere decir sin controles.</p></li>
 </ul>
 <p>Todo corre en la misma Mac. Las zonas son una separación lógica, no máquinas distintas. Por eso las claves y las bases comparten disco, y los tres componentes comparten el sitio <code>localhost</code>.</p>
 <figure class="dfd-scroll" tabindex="0" role="group" aria-label="Diagrama de flujo de datos; en una pantalla angosta se desplaza">
@@ -1849,9 +1849,9 @@ docker run --rm --network none \
     <p><strong class="topic">Qué se hace.</strong> No confía en quien la llama, sea la web o un cliente de Z0. Comprueba firma, emisor, audiencia, vencimiento, tipo y scope del token, y que la cuenta sea de esa persona.</p>
   </div>
   <div class="card-box k-yes" data-zone="Z6">
-    <h4>Z6 · Operador</h4>
+    <h4>Z6 · Terminal local (quien ejecuta el laboratorio)</h4>
     <span class="pill p-ok">Confiable</span>
-    <p><strong class="topic">Qué hay.</strong> La terminal de quien opera y la herramienta local: <code>keys init</code>, <code>up</code> y <code>reset</code>.</p>
+    <p><strong class="topic">Qué hay.</strong> La terminal de la persona que ejecuta CryptoLab en su equipo, en clase o en tu Mac, y la herramienta local: <code>keys init</code>, <code>up</code> y <code>reset</code>. No es un usuario del banco. <code>user recover</code>, para quien perdió todos sus accesos, y <code>keys rotate</code>, para rotar las claves, se diseñaron pero no están en <code>v1.0.0</code>.</p>
     <p><strong class="topic">Por qué.</strong> Tiene que serlo: crea las claves y puede borrar las bases. Ningún control de la aplicación frena a quien tiene el equipo y los archivos.</p>
     <p><strong class="topic">Qué se hace.</strong> No hay un rol de administrador en la aplicación, así que nadie llega a esta zona desde el navegador. Los archivos de claves tienen permisos <code>600</code>.</p>
   </div>
@@ -1869,7 +1869,7 @@ docker run --rm --network none \
 <tr><td>L4</td><td>Web → API</td><td>Access token, la clave de idempotencia y la prueba de reautenticación ligada a la operación.</td></tr>
 <tr><td>L5</td><td>API → identidad</td><td>El documento de descubrimiento y las claves públicas. La API no pregunta por cada token.</td></tr>
 <tr><td>L6</td><td>Cada componente → sus datos</td><td>Las bases, los tickets en memoria y la lectura de las claves.</td></tr>
-<tr><td>L8</td><td>Quien opera → la herramienta</td><td><code>keys init</code>, <code>up</code> y <code>reset</code>. No hay rol de administrador en la app.</td></tr>
+<tr><td>L8</td><td>Terminal local → claves y bases</td><td><code>keys init</code> crea las claves y <code>reset</code> borra las bases. No hay rol de administrador en la app.</td></tr>
 <tr><td>L9</td><td>Navegador ↔ autenticador</td><td>La ceremonia WebAuthn. La clave privada no sale del autenticador.</td></tr>
 <tr><td>L10</td><td>Cualquier cliente → API</td><td>Una petición que no pasa por la web. Hace falta un access token válido.</td></tr>
 <tr><td>L12</td><td>Página de ataque → identidad</td><td>El relay pide un challenge y reenvía la firma. El origen que viaja es el de la página de ataque, y se rechaza.</td></tr>

@@ -1,6 +1,6 @@
 # Threat model de CryptoLab
 
-- **Versión:** 0.6 · 7 de diciembre de 2026. Se retira el buzón (A7, L7): ningún componente envía correo y `up` no usa Docker. T-79, T-81 y T-94 quedan fuera de alcance.
+- **Versión:** 0.6 · 7 de diciembre de 2026. Se retira el buzón (A7, L7): ningún componente envía correo y `up` no usa Docker. T-79, T-81 y T-94 quedan fuera de alcance. Precisión del mismo día, pedida por el instructor: el comando del instructor (`user recover`, RF-19) y la rotación de claves (`keys rotate`, RS-37) no están implementados en `v1.0.0`; son la tarea T24, "Si da el tiempo". La herramienta solo tiene `keys init`, `up` y `reset`. Lo que este documento dice de esos dos comandos describe el diseño, no el código.
 - **Versión 0.5** · 5 de diciembre de 2026 (tarea S03)
 - **Estado:** aprobado por el instructor el 5 de diciembre de 2026, al cerrar S03. El subagente `threat-model-reviewer` revisó el primer borrador de la 0.5 (21 hallazgos: 1 alto, 11 medios y 9 bajos) y sus hallazgos están incorporados. Las decisiones del instructor están aplicadas en los [requisitos 1.4](requirements.md) y las [historias de usuario 1.2](user-stories.md); las correcciones son la tarea S04. La versión 0.4 se aprobó el 30 de noviembre de 2026, y sus decisiones están en los [requisitos 1.2](requirements.md) y las [historias de usuario 1.1](user-stories.md). 
 - **Método:** STRIDE por límite de confianza y por almacén, según la skill `threat-model` (`.claude/skills/threat-model/SKILL.md`).
@@ -50,7 +50,7 @@ Coincide con el ADR 0001 y el ADR 0002. Además de lo que nombra la skill, hay a
 | Atacante con una sesión robada | La cookie de la web o la del servidor de identidad de la víctima, recién creada o vieja. No tiene el access token: con el BFF, el navegador nunca lo recibe (RS-20). | El phishing con proxy roba sesiones recién creadas (RS-14). |
 | Atacante con una copia de un almacén | Un respaldo o una copia de una base SQLite, sin los archivos `.key` (RS-47). | |
 | Otro usuario o proceso local de la Mac | Una cuenta de macOS distinta de la del instructor, o un proceso que corre en la Mac. | Lo frenan los permisos de archivo (RS-35) y que los puertos solo escuchen en loopback, que no separa procesos locales. |
-| Operador (instructor) | Terminal en la Mac: la herramienta local, las bases y los archivos `.key`. | No hay rol de administrador en la app (RF-10). |
+| Operador (instructor) | Terminal en la Mac: la herramienta local, las bases y los archivos `.key`. | Es quien ejecuta el laboratorio en su equipo: el instructor en clase, o cada estudiante en el suyo. No hay rol de administrador en la app (RF-10). |
 
 ### Componentes
 
@@ -60,7 +60,7 @@ Coincide con el ADR 0001 y el ADR 0002. Además de lo que nombra la skill, hay a
 | Web, `CryptoLab.Web` | Blazor Web App como BFF y cliente OIDC confidencial: flujo de código con PKCE, tokens en el servidor, `CookieOidcRefresher` ajustado. | ADR 0001, ADR 0002 |
 | Servidor de identidad, `CryptoLab.Identity` | OpenIddict 7.10.0 con ASP.NET Core Identity: inicio de sesión con passkey o con contraseña y TOTP, reautenticación, gestión de credenciales, emisión y revocación de tokens. | ADR 0001, POC 0001 |
 | API, `CryptoLab.Api` | Cuentas y transferencias. Valida el JWT y todas las reglas de negocio (RS-25). | ADR 0001 |
-| Herramienta local | Generación de los archivos `.key` (la app nunca los genera, RS-35), rotación de claves (RS-37), comando del instructor (RF-19) y vuelta al estado inicial (RF-02). Que la generación sea un comando de esta herramienta es un supuesto: los requisitos solo prohíben que la genere la app. Desde T02 lo es: `tools/CryptoLab.Tool`, `keys init`. | Requisitos |
+| Herramienta local | Generación de los archivos `.key` (la app nunca los genera, RS-35), levantar los componentes (`up`) y vuelta al estado inicial (`reset`, RF-02). **No implementados en `v1.0.0` (T24):** rotación de claves (`keys rotate`, RS-37) y comando del instructor (`user recover`, RF-19). Que la generación sea un comando de esta herramienta es un supuesto: los requisitos solo prohíben que la genere la app. Desde T02 lo es: `tools/CryptoLab.Tool`, `keys init`. | Requisitos |
 | Página de ataque, `CryptoLab.AttackPage` | El sitio del atacante de la demostración (T19), en `https://localhost:7199` (mismo sitio, otro origen) y `http://127.0.0.1:7198` (otro sitio). Sirve las páginas de CSRF, clickjacking y passkey pedida desde otro origen, y un relay que pide challenges al servidor de identidad y le reenvía la respuesta de la passkey (phishing con proxy). Desde S02 solo habla con `https://localhost:7101`. | T19, S02, pregunta 8 de los requisitos |
 | Páginas de la plantilla de Identity | Las que quedaron después de S01: inicio de sesión, TOTP, código de recuperación, activación del TOTP, registro y su confirmación, confirmación del correo, bloqueo; en la gestión, passkeys, reautenticación, cambiar la contraseña, regenerar los códigos, "cerrar las demás" y la página del segundo factor. Sigue también `/auth` (`Components/Pages/Auth.razor`), que solo saluda al usuario con sesión: ningún requisito la pide (P-03). S01 quitó las demás (`EnableAuthenticator`, datos personales y su export, borrado de la cuenta, inicios externos, cambio de correo, `SetPassword`, "Olvidé mi contraseña" y el restablecimiento, reenvío de la confirmación). | `blazor -au Individual`, S01 |
 
@@ -123,7 +123,7 @@ flowchart LR
 
   subgraph Z6["Z6 · Operador"]
     OP["Instructor"]
-    TOOL["Herramienta local<br/>generación y rotación de claves,<br/>RF-19, RF-02"]
+    TOOL["Herramienta local<br/>keys init, up y reset (RF-02)<br/>Sin implementar (T24): RF-19 y RS-37"]
   end
 
   BR -->|"L1 · HTTPS, cookie __Host- de la web"| WEB
@@ -142,7 +142,7 @@ flowchart LR
   API -->|"L6"| ADB
   OP -->|"L8 · terminal"| TOOL
   TOOL -->|"L8"| IDB
-  TOOL -->|"L8 · crea y rota"| KEY
+  TOOL -->|"L8 · crea"| KEY
   TOOL -->|"L8"| ADB
   ATK -.->|"la víctima abre la página"| BR
   ATK -.->|"L12 · relay: pide el challenge<br/>y reenvía la respuesta"| IDP
@@ -160,7 +160,7 @@ flowchart LR
 | L5 | API → servidor de identidad | Documento de discovery y claves públicas de firma (JWKS). | HTTPS. La API no consulta al servidor de identidad por cada token (RS-45). |
 | L6 | Componentes → sus almacenes en disco | Lectura y escritura de A1, A2, A4 a A6 y A9; lectura de A3. | Sistema de archivos local; permisos `600` en A3 (RS-35). |
 | L7 | Retirado el 2026-12-07 | Ningún componente envía correo. No hay buzón ni SMTP. La recuperación es con códigos y TOTP. | — |
-| L8 | Operador → herramienta local → almacenes | Comandos de generación y rotación de claves (crean y reescriben A3), RF-19 y RF-02 (escriben en A1 y A2). | Terminal de la Mac. |
+| L8 | Operador → herramienta local → almacenes | `keys init` crea A3 y A9, y `reset` borra A1 y A2 (RF-02). No implementados en `v1.0.0` (T24): la rotación de claves, que reescribiría A3 (RS-37), y el comando del instructor, que escribiría en A1 (RF-19). | Terminal de la Mac. |
 | L9 | Navegador ↔ autenticador | Challenge, RP ID, verificación del usuario y firma. | API WebAuthn del navegador y del sistema operativo. |
 | L10 | Cliente HTTP cualquiera → API | Peticiones que no pasan por la web: un proceso local, una prueba de integración o, si un puerto está publicado fuera de loopback, un equipo del aula. | La API exige un access token (RS-20). |
 | L12 | Página de ataque → servidor de identidad | El relay pide las opciones de passkey (challenge y cookie de estado) y envía la respuesta que firmó la víctima con la cookie de estado y el token antiforgery. No pone header `Origin` (`PasskeyRelay.cs`): el `clientDataJSON.origin` es el de la página de ataque. Es T-21 hecho herramienta, sin la variante del header coincidente, que solo prueba la integración de US-02 ❌5. | HTTPS. El servidor de identidad rechaza el origin por RS-12. El destino del relay solo puede ser `https://localhost:7101` (S02). |
@@ -322,11 +322,11 @@ Las amenazas de L4 valen igual para quien llama a la API sin pasar por la web, p
 | T-77 | A6 | Elevación de privilegios | Con la clave de firma de OpenIddict, el atacante firma access tokens de cualquier usuario y la API los acepta. | RS-58 (claves efímeras) | `EphemeralKeys_DoNotWriteCertificateFiles` (T05). El instructor no pidió prueba; T05 la agregó | Imprescindible | Cubierta (era Control sin prueba; rev. H-12) |
 | T-78 | A9 | Suplantación | El secreto del cliente de la web queda en `appsettings.json` y termina en Git. | RS-58 (secreto fuera de Git) | — (decisión del instructor) | Imprescindible | Control sin prueba |
 
-- **A3, Suplantación:** no aplica: el archivo no identifica a nadie. **Repudio:** las rotaciones quedan en la auditoría (RS-37, RS-51). **Elevación:** queda dentro de la divulgación: quien lee la clave obtiene lo que protege (T-71).
+- **A3, Suplantación:** no aplica: el archivo no identifica a nadie. **Repudio:** las rotaciones quedan en la auditoría (RS-37, RS-51; no implementado en `v1.0.0`, T24). **Elevación:** queda dentro de la divulgación: quien lee la clave obtiene lo que protege (T-71).
 - **A4, Suplantación y Elevación:** quedan dentro de T-75 (un ticket copiado es una sesión). **Manipulación:** alterar un ticket en memoria exige la cuenta del instructor (TM-S2). **Repudio:** no aplica. **Denegación de servicio:** un `SessionStore` en memoria que crece sin límite; no aplica en el laboratorio porque crear una sesión exige iniciar sesión.
 - **A5 y A6, Suplantación, Manipulación y Divulgación:** quedan dentro de T-76 y T-77: con la clave, el atacante fabrica la credencial. **Repudio:** no aplica. **Denegación de servicio:** perder el anillo o reiniciar con claves efímeras cierra las sesiones o invalida los tokens: falla cerrada.
 - **A9, Manipulación, Repudio y Denegación de servicio:** no aplican: cambiar el secreto solo impide que la web canjee códigos (falla cerrada). **Divulgación y Elevación:** dentro de T-78.
-- **L8, Suplantación:** no aplica. Quien tiene una terminal en la Mac ya tiene las bases y los archivos `.key` (TM-S2). **Repudio:** cubierto; el comando del instructor queda en la auditoría (RF-19, US-11 punto 1). **Denegación de servicio:** T-92; RF-02 borra los datos a propósito y solo lo ejecuta el operador.
+- **L8, Suplantación:** no aplica. Quien tiene una terminal en la Mac ya tiene las bases y los archivos `.key` (TM-S2). **Repudio:** cubierto; el comando del instructor queda en la auditoría (RF-19, US-11 punto 1; no implementado en `v1.0.0`, T24). **Denegación de servicio:** T-92; RF-02 borra los datos a propósito y solo lo ejecuta el operador.
 
 ### 4.9 A7 y L7 · Buzón retirado
 
@@ -347,8 +347,8 @@ El 2026-12-07 se quitó el buzón: ningún componente envía correo, la recupera
 |---|---|---|---|---|---|---|---|
 | T-82 | A8 | Divulgación | Una contraseña, un código, una semilla, un token o un enlace queda en el log; o una contraseña escrita en el campo del usuario aparece como "usuario". | RS-39, RS-41 | US-23 ❌4, ❌6; US-01 ❌7, ❌8 | Imprescindible | Cubierta |
 | T-83 | A8 | Manipulación | Un User-Agent con saltos de línea crea líneas falsas en el log. | RS-40 | US-23 ❌5 | Imprescindible | Cubierta |
-| T-84 | L8 | Divulgación | El comando del instructor fija o muestra una contraseña o una semilla. | RF-19 | US-11 ❌2 | Si da el tiempo (igual que RF-19) | Cubierta |
-| T-85 | L8 | Manipulación | Una rotación se corta a la mitad y retira la versión anterior con datos cifrados todavía con ella. | RS-37 | US-22 ❌7 | Si da el tiempo | Cubierta |
+| T-84 | L8 | Divulgación | El comando del instructor fija o muestra una contraseña o una semilla. | RF-19 (no implementado en `v1.0.0`, T24) | US-11 ❌2 (pendiente, T24) | Si da el tiempo (igual que RF-19) | Cubierta |
+| T-85 | L8 | Manipulación | Una rotación se corta a la mitad y retira la versión anterior con datos cifrados todavía con ella. | RS-37 (no implementado en `v1.0.0`, T24) | US-22 ❌7 (pendiente, T24) | Si da el tiempo | Cubierta |
 | T-86 | L8 | Elevación de privilegios | El *seed* de desarrollo, con contraseñas conocidas y secretos TOTP fijos, se carga fuera del entorno de desarrollo; por ejemplo, un estudiante publica la app a partir del repositorio que recibe. | RF-01 (solo en desarrollo) | US-21 ❌6 | Imprescindible | Cubierta |
 | T-87 | L9 | Suplantación | El atacante toma la cuenta de Apple de `ana` y su passkey sincronizada aparece en un dispositivo suyo. | RS-62 | — | Solo documentado | Fuera de alcance (RS-62) |
 | T-88 | L9 | Manipulación | Un autenticador declara ser otro modelo con un AAGUID falso para parecer confiable. | RS-11 (sin atestación); RF-11 (el nombre es solo una sugerencia, nunca un control) | — | Imprescindible | Fuera de alcance: la atestación está en "Fuera de alcance" |
@@ -366,7 +366,7 @@ El ADR 0002 se aceptó el 2026-11-30. El análisis del cierre de sesión parte d
 |---|---|---|---|
 | "Cerrar sesión" (RF-21) | RP-Initiated Logout en `/connect/endsession`: se cierra la sesión de Identity en ese dispositivo y se revocan los refresh tokens de esa sesión. | La web borra el ticket del `SessionStore` y su cookie. | RF-21, RS-19 |
 | Cambio de credenciales o "cerrar las demás" | `UpdateSecurityStampAsync`; las demás sesiones de Identity caen en su siguiente petición (`ValidationInterval = 0`); la actual se renueva con `RefreshSignInAsync`. Se revocan los refresh tokens de **todas** las sesiones del usuario, también los de la actual (`RevokeBySubjectAsync`), porque sin `sid` no se pueden separar (limitación de RS-22). | Todas las sesiones de la web, también la actual, caen cuando vence su access token: la renovación falla con `invalid_grant` y la web borra su cookie con `SignOutAsync`. La actual vuelve a pasar por `/connect/authorize`. | RS-22, RS-23 |
-| Restablecer la contraseña, comando del instructor | Igual, y también se cierra la sesión actual de Identity. | Igual: todas caen al fallar la renovación. | RS-22, RS-31, RF-19 |
+| Restablecer la contraseña, comando del instructor (el comando: no implementado en `v1.0.0`, T24) | Igual, y también se cierra la sesión actual de Identity. | Igual: todas caen al fallar la renovación. | RS-22, RS-31, RF-19 |
 
 **Amenazas.** Están en las tablas: T-01 (cookie después del cierre), T-04 (ventana de la versión simple), T-48 (refresh token después del cierre), T-49 (sesión más larga en otra capa), T-50 (qué tokens se revocan) y T-51 (tokens en el log al fallar la renovación).
 
