@@ -9,7 +9,7 @@ Este documento es el contrato entre los tres componentes: qué registra el servi
 
 ## 1. Componentes y puertos
 
-Puertos fijos en `localhost` (pregunta 8). El script los publica solo en `127.0.0.1` (RNF-10).
+Puertos fijos (pregunta 8, RNF-10). `up` publica estas URLs en loopback, no en la red del aula. El banco y el mismo sitio de la página de ataque van en `https://localhost`; el otro sitio es `http://127.0.0.1:7198` porque el certificado de desarrollo no cubre la IP.
 
 | Componente | URL | Notas |
 |---|---|---|
