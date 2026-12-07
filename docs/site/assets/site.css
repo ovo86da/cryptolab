@@ -140,15 +140,16 @@ h3 { color: var(--subtitle); font-size: 1.1rem; margin: 1.9rem 0 0.5rem; }
 li + li { margin-top: 0.3rem; }
 .pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 
-/* Código */
+/* Código. Los bloques son oscuros en los dos temas, como una terminal: una sola paleta para comandos y logs. */
+:root { --t-bg: #0f1a20; --t-text: #d5e0e6; }
 code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 0.1em 0.32em; border-radius: 4px; overflow-wrap: anywhere; }
-pre { margin: 0; padding: 0.95rem 1.1rem; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; }
+pre { margin: 0; padding: 0.95rem 1.1rem; overflow-x: auto; background: var(--t-bg); color: var(--t-text); border: 1px solid #33454f; border-radius: 8px; line-height: 1.65; }
 /* Las líneas largas bajan de renglón: con desplazamiento, el botón de copiar las tapaba. Al copiar no cambian. */
-pre code { background: none; padding: 0; font-size: 0.86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre code { color: inherit; background: none; padding: 0; font-size: 0.86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 kbd { font-family: var(--mono); font-size: 0.85em; padding: 0.1em 0.4em; background: var(--panel); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; }
 .code { position: relative; margin: 1rem 0; }
 .code pre { padding-right: 6rem; }
-.code button { position: absolute; top: 0.5rem; right: 0.5rem; }
+.code button { position: absolute; top: 0.5rem; right: 0.5rem; background: #1d2b33; color: var(--t-text); border-color: #4a606c; }
 pre.output { border-style: dashed; margin: 1rem 0; }
 
 /* Tablas, avisos y figuras */
@@ -178,22 +179,22 @@ figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 0.5rem; }
 details { margin: 1rem 0; border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 1rem; }
 summary { cursor: pointer; font-weight: 600; }
 
-/* Registros y auditoría. La consola es oscura en los dos temas, como una terminal. */
-.term { --t-bg: #0f1a20; --t-text: #d5e0e6; border: 1px solid #33454f; border-radius: 10px; overflow: hidden; background: var(--t-bg); }
+/* Registros y auditoría */
+.term { border: 1px solid #33454f; border-radius: 10px; overflow: hidden; background: var(--t-bg); }
 main > section > .term > figcaption, .term > figcaption { max-width: none; margin: 0; padding: 0.45rem 0.9rem; background: #1d2b33; color: #d5e0e6; font-size: 0.85rem; font-weight: 600; }
 .term > figcaption::before { content: "● ● ●"; margin-right: 0.8rem; color: #7f939e; font-size: 0.7rem; letter-spacing: 0.1em; }
-.term pre.output { margin: 0; border: 0; border-radius: 0; background: var(--t-bg); color: var(--t-text); line-height: 1.65; }
-.t-info, .t-ok { color: #5fd7a5; }
-.t-warn, .t-cause { color: #f5b95f; }
+.term pre.output { margin: 0; border: 0; border-radius: 0; }
+.t-info, .t-ok, .t-cmd { color: #5fd7a5; }
+.t-warn, .t-cause, .t-option { color: #f5b95f; }
 .t-bad, .t-forged { color: #ff9b9b; }
-.t-info, .t-warn, .t-event, .t-bad, .t-ok { font-weight: 700; }
+.t-info, .t-warn, .t-event, .t-bad, .t-ok, .t-cmd, .t-key { font-weight: 700; }
 .t-event { color: #ffffff; }
 .t-cat, .t-dim { color: #93a7b2; }
-.t-user { color: #8fb8ff; }
-.t-method { color: #7fd0e2; }
-.t-action { color: #c9b0ff; }
-.t-cred { color: #f2a6d8; }
-.t-corr { color: #c5d982; }
+.t-user, .t-path { color: #8fb8ff; }
+.t-method, .t-sub { color: #7fd0e2; }
+.t-action, .t-key { color: #c9b0ff; }
+.t-cred, .t-url, .t-slot { color: #f2a6d8; }
+.t-corr, .t-string { color: #c5d982; }
 .t-forged { text-decoration: underline wavy; text-underline-offset: 0.25em; }
 .term.is-bad { border-color: var(--attack); }
 .term.is-ok { border-color: var(--api); }
@@ -211,6 +212,9 @@ main > section > .term > figcaption, .term > figcaption { max-width: none; margi
 .k-api, .k-yes { --c: var(--api); }
 .k-no { --c: var(--attack); }
 .k-part { --c: var(--data); }
+.attacks ul { padding: 0; list-style: none; }
+.attacks li + li { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.attacks .test-name { display: block; width: fit-content; max-width: 100%; margin-top: 0.35rem; font-size: 0.78em; overflow-wrap: anywhere; }
 .cards.zones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .never > li { padding: 0.85rem 1.05rem; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--attack); border-radius: 8px; }
 .never strong, .layers strong { display: block; margin-bottom: 0.2rem; }
@@ -370,6 +374,8 @@ main > section > .term > figcaption, .term > figcaption { max-width: none; margi
 }
 
 @media print {
+  /* Sin fondo al imprimir, el texto claro no se leería. */
+  pre, pre * { background: none !important; color: #000 !important; }
   .diagrams .arch-detail article { display: block; }
   .top, .toc, .pager, .code button, .seq-bar { display: none; }
   .flow:not(.all) .seq-dock { position: static; box-shadow: none; }

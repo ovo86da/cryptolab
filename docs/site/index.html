@@ -909,7 +909,7 @@ END;</code></pre>
 <p>Si intentas cambiar una fila a mano, SQLite se niega:</p>
 <figure class="term">
 <figcaption>Terminal</figcaption>
-<pre class="output"><code><span class="t-dim">$</span> sqlite3 data/identity.db "UPDATE AuditEvents SET Result='failure' WHERE Id=1;"
+<pre class="output"><code><span class="t-dim">$</span> <span class="t-cmd">sqlite3</span> <span class="t-path">data/identity.db</span> "<span class="t-key">UPDATE</span> AuditEvents <span class="t-key">SET</span> Result=<span class="t-string">'failure'</span> <span class="t-key">WHERE</span> Id=1;"
 <span class="t-bad">Error: stepping, La auditoría solo admite inserciones. (19)</span></code></pre>
 </figure>
 <div class="warn"><p>No alcanza contra quien tiene el archivo: puede quitar los triggers o reemplazar la base. En producción haría falta un almacén aparte de solo escritura, o un usuario de base sin permiso de <code>UPDATE</code> ni <code>DELETE</code>.</p></div>
@@ -1648,6 +1648,79 @@ npx playwright test demo.spec.ts</code></pre>
 <p>No hay integración continua. El repositorio guarda el código y las pruebas se corren en local. Todo lo de abajo se comprobó en una Mac. Otros sistemas operativos no están verificados. El devcontainer no entra en <code>v1.0.0</code>; queda como mejora futura.</p>
 <p>Detén <code>up</code> antes de las E2E: usan los puertos 7101, 7102, 7103 y 7199. Las pruebas no usan tu carpeta <code>data/</code> ni tus claves.</p>
 
+<h2 id="testing-security">Qué pruebas de seguridad hay</h2>
+<p>Una prueba de seguridad intenta algo que no debería funcionar y comprueba que se rechace. Hay cuatro tipos:</p>
+<div class="table"><table>
+<thead><tr><th>Tipo</th><th>Herramienta</th><th>Qué busca</th></tr></thead>
+<tbody>
+<tr><td>Unitarias y de integración</td><td><a href="#testing-xunit">xUnit</a></td><td>Que identidad, la web y la API rechacen lo que deben</td></tr>
+<tr><td>De punta a punta</td><td><a href="#testing-playwright">Playwright</a></td><td>Los ataques y los flujos, en un navegador real</td></tr>
+<tr><td>Análisis estático (SAST)</td><td><a href="#testing-semgrep">Semgrep</a></td><td>Patrones inseguros en el código, sin ejecutarlo</td></tr>
+<tr><td>Detección de secretos</td><td><a href="#testing-gitleaks">Gitleaks</a></td><td>Claves o tokens que estén por entrar en Git</td></tr>
+</tbody></table></div>
+<p>Las dos primeras también comprueban que la aplicación funcione. Las de seguridad salen sobre todo de los casos negativos (❌) de las <a href="../user-stories.md">historias de usuario</a>. De 114 casos, 92 tienen prueba, 19 quedaron para tareas que no se hicieron en <code>v1.0.0</code> y 3 ya no aplican.</p>
+
+<h3 id="testing-attacks">Qué ataque intenta cada una</h3>
+<p>Esta es una selección. La lista completa está en <a href="../test-plan.md">el plan de pruebas</a>.</p>
+<div class="cards two attacks">
+  <div class="card-box k-identity">
+    <h4>Entrar a la cuenta</h4>
+    <ul>
+      <li><strong class="topic">Probar contraseñas hasta acertar.</strong> La cuenta se bloquea, y durante el bloqueo tampoco entra la contraseña correcta. <code class="test-name" data-file="Identity/PasswordLockoutTests.cs">PasswordSignIn_<wbr>AfterRepeatedFailures_<wbr>RejectsTheCorrectPasswordUntilTheLockoutGrows</code></li>
+      <li><strong class="topic">Entrar solo con la contraseña.</strong> No se abre la sesión: falta el código TOTP. <code class="test-name" data-file="Identity/TotpAndRecoveryTests.cs">PasswordSignIn_<wbr>WithoutTotp_<wbr>DoesNotOpenASession</code></li>
+      <li><strong class="topic">Usar otra vez un código TOTP.</strong> El segundo uso se rechaza, aunque el código siga en su ventana de tiempo. <code class="test-name" data-file="Identity/TotpAndRecoveryTests.cs">TotpSignIn_<wbr>ReusesTheSameCode_<wbr>AndRejectsIt</code></li>
+      <li><strong class="topic">Reenviar una respuesta de passkey.</strong> Se rechaza: su challenge ya se usó. <code class="test-name" data-file="Identity/PasskeyTests.cs">PasskeySignIn_<wbr>WhenTheAssertionWasAlreadyUsed_<wbr>IsRejected</code></li>
+      <li><strong class="topic">Firmar con la passkey en un sitio falso.</strong> Se rechaza: el origin firmado no es el de CryptoLab. <code class="test-name" data-file="Identity/PasskeyTests.cs">PasskeySignIn_<wbr>WithForeignOriginAndMatchingHeader_<wbr>IsRejected</code></li>
+    </ul>
+  </div>
+  <div class="card-box k-web">
+    <h4>Sesión y tokens</h4>
+    <ul>
+      <li><strong class="topic">Usar una cookie robada después del cierre.</strong> La web ya no la acepta, aunque falle la revocación en identidad. <code class="test-name" data-file="Web/WebBffTests.cs">StolenCookie_<wbr>AfterLogout_<wbr>IsRejectedEvenIfRevocationFails</code></li>
+      <li><strong class="topic">Renovar con un refresh token revocado.</strong> Identidad responde <code>invalid_grant</code> y no entrega tokens. <code class="test-name" data-file="Identity/OpenIddictTokenTests.cs">RefreshToken_<wbr>AfterRevocation_<wbr>IsRejected</code></li>
+      <li><strong class="topic">Llamar a la API con un token vencido, alterado, sin firma o de otra audiencia.</strong> Responde 401 y no muestra ninguna cuenta. <code class="test-name" data-file="Api/AccountsApiTests.cs">InvalidToken_<wbr>DoesNotReturnAccounts</code></li>
+      <li><strong class="topic">Registrar una passkey desde una sesión abierta, sin reautenticarse.</strong> Se rechaza y no se guarda ninguna passkey. <code class="test-name" data-file="Identity/ReauthenticationTests.cs">AddPasskey_<wbr>WithoutReauthentication_<wbr>IsRejected</code></li>
+    </ul>
+  </div>
+  <div class="card-box k-api">
+    <h4>Cuentas y transferencias</h4>
+    <ul>
+      <li><strong class="topic">Transferir desde la cuenta de otra persona.</strong> Responde 404, igual que con una cuenta que no existe, y los saldos no cambian. <code class="test-name" data-file="Api/TransfersApiTests.cs">CreateTransfer_<wbr>FromSomeoneElsesAccount_<wbr>ChangesNothing</code></li>
+      <li><strong class="topic">Cambiar el destino o el monto después de reautenticarse.</strong> La confirmación no sirve para otra operación: se pide una nueva. <code class="test-name" data-file="Api/StepUpApiTests.cs">CreateTransfer_<wbr>AfterReauthentication_<wbr>RejectsADifferentDestinationOrAmount</code></li>
+      <li><strong class="topic">Partir el monto para no reautenticarse.</strong> La segunda transferencia ya la pide, porque cuenta el acumulado. <code class="test-name" data-file="Api/StepUpApiTests.cs">CreateTransfer_<wbr>SplittingTheAmount_<wbr>AsksForStepUpOnTheSecond</code></li>
+      <li><strong class="topic">Gastar el mismo saldo con diez peticiones a la vez.</strong> Pasan las cinco que alcanza a pagar el saldo. Nunca queda negativo. <code class="test-name" data-file="Api/TransfersApiTests.cs">CreateTransfer_<wbr>TenParallelDebits_<wbr>LeaveTheBalanceAtZero</code></li>
+    </ul>
+  </div>
+  <div class="card-box k-no">
+    <h4>Ataques desde el navegador</h4>
+    <ul>
+      <li><strong class="topic">CSRF: otra página envía una transferencia.</strong> Responde 400: falta el token antiforgery. <code class="test-name" data-file="Web/WebBffTests.cs">TransferPost_<wbr>FromAnotherPortWithoutAntiforgery_<wbr>IsRejected</code></li>
+      <li><strong class="topic">Clickjacking: meter la confirmación en un marco.</strong> El navegador no la muestra: lo prohíben las cabeceras. <code class="test-name" data-file="Web/WebTransferTests.cs">Confirmation_<wbr>RefusesToBeFramed</code></li>
+      <li><strong class="topic">XSS: un <code>&lt;script&gt;</code> en la descripción.</strong> Se muestra como texto y no se ejecuta. <code class="test-name" data-file="Web/WebTransferTests.cs">Movements_<wbr>RenderTheDescriptionAsTextAndTheInstantInUtc</code></li>
+      <li><strong class="topic">Redirigir a un sitio ajeno después de entrar.</strong> La dirección de regreso se queda en CryptoLab. <code class="test-name" data-file="Web/WebBffTests.cs">Login_<wbr>ReturnUrlWithBackslash_<wbr>StaysOnThisHost</code></li>
+    </ul>
+  </div>
+  <div class="card-box k-part">
+    <h4>Datos y claves robados</h4>
+    <ul>
+      <li><strong class="topic">Robar la base y atacar las contraseñas.</strong> Sin <code>pepper.key</code>, lo guardado no es un hash que se pueda probar. <code class="test-name" data-file="Identity/PasswordLockoutTests.cs">StoredHash_<wbr>WithoutThePepper_<wbr>IsNotAPbkdf2Hash</code></li>
+      <li><strong class="topic">Copiar una semilla TOTP a otra cuenta.</strong> No funciona: el cifrado está atado a su dueño. <code class="test-name" data-file="Identity/TotpAndRecoveryTests.cs">AuthenticatorKey_<wbr>CopiedToAnotherUser_<wbr>DoesNotVerify</code></li>
+      <li><strong class="topic">Arrancar sin un archivo de claves.</strong> Identidad se niega a arrancar y no crea una clave nueva. <code class="test-name" data-file="Hosting/CryptoLabStartupTests.cs">Ensure_<wbr>MissingKeyFile_<wbr>RefusesWithoutCreatingOneAndDoesNotLogTheMaterial</code></li>
+    </ul>
+  </div>
+  <div class="card-box">
+    <h4>Registros y auditoría</h4>
+    <ul>
+      <li><strong class="topic">Buscar contraseñas, códigos o tokens en los logs.</strong> No aparece ninguno de los que usa la prueba. <code class="test-name" data-file="Logs/LogSecretsTests.cs">IdentityFlows_<wbr>WithShippedLogLevels_<wbr>LogNoKnownSecret</code></li>
+      <li><strong class="topic">Editar o borrar una fila de auditoría desde la aplicación.</strong> No hay ninguna operación que lo permita. <code class="test-name" data-file="Identity/AuditTests.cs">Audit_<wbr>DirectEditOrDelete_<wbr>HasNoOperation</code></li>
+      <li><strong class="topic">Falsificar una línea de log con un salto de línea.</strong> Queda dentro de la misma línea. <code class="test-name" data-file="Identity/AuditTests.cs">Audit_<wbr>UserAgentWithForgedLine_<wbr>StaysOneParameter</code></li>
+    </ul>
+  </div>
+</div>
+<p>Para correr una sola, pasa su nombre al filtro:</p>
+<pre><code>dotnet test --filter "FullyQualifiedName~TotpSignIn_ReusesTheSameCode_AndRejectsIt"</code></pre>
+<p>Para ver los ataques en el navegador, sigue <a href="#practice-attacks">Ataques</a> en la guía práctica. Las pruebas de Playwright que los repiten están en <code>attack-page.spec.ts</code> y <code>demo.spec.ts</code>.</p>
+
 <h2 id="testing-xunit">xUnit</h2>
 <p>Pruebas unitarias y de integración en <code>tests/CryptoLab.Tests</code>. Las de integración levantan cada componente en memoria, con su base SQLite y claves de prueba en una carpeta temporal.</p>
 <pre><code>dotnet test
@@ -1719,6 +1792,7 @@ docker run --rm --network none \
 <ul>
   <li><strong class="topic">Integración continua.</strong> No hay un servidor que compile ni que lance las pruebas en cada cambio. Las corres tú.</li>
   <li><strong class="topic">Análisis de composición (SCA) y SBOM.</strong> No se genera un inventario firmado de dependencias ni se consulta una base de vulnerabilidades. Las versiones están fijadas en <code>Directory.Packages.props</code> y en <code>tests/e2e/package.json</code>.</li>
+  <li><strong class="topic">Análisis dinámico (DAST).</strong> No se corre un escáner, como OWASP ZAP, contra la aplicación levantada. Los ataques de la suite están escritos uno por uno.</li>
   <li><strong class="topic">Triage local.</strong> No hay una herramienta aparte para clasificar hallazgos. Lo que encontró la revisión está escrito en <a href="../security-review.md">la revisión de seguridad</a>.</li>
 </ul>
 <p>Lo demás de esas dos secciones del plan maestro, que no sea Gitleaks ni Semgrep, tampoco está hecho. Argon2id, la introspección del access token, una CSP completa y un almacén de auditoría de solo escritura se explican como lo que haría un banco, y no están en el laboratorio.</p>

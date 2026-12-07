@@ -124,6 +124,20 @@ test('copiar entrega el comando exacto', async ({ page, context }) => {
     .toBe('dotnet run --project tools/CryptoLab.Tool -- up');
 });
 
+test('todos los bloques de código tienen color, y su texto no cambia', async ({ page, browser }) => {
+  const read = (nodes: Element[]) => nodes.map((node) => node.textContent);
+  const painted = page.locator('pre > code');
+  expect(await painted.evaluateAll((nodes) =>
+    nodes.filter((node) => !node.querySelector('[class^="t-"]')).map((node) => node.textContent))).toEqual([]);
+  // Sin JavaScript nadie colorea: ese es el texto original.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.goto(site);
+  const original = await plain.locator('pre > code').allTextContents();
+  expect(await painted.evaluateAll(read)).toEqual(original);
+  await context.close();
+});
+
 test('sin JavaScript se lee el documento entero', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, offline: true });
   const page = await context.newPage();
@@ -361,6 +375,21 @@ test('los títulos se distinguen por color en los dos temas', async ({ page }) =
       ['h1', 'h2', 'h3', 'p > .topic'].map((selector) => getComputedStyle(section.querySelector(selector)!).color));
     expect(new Set(colors).size, colorScheme).toBe(4);
   }
+});
+
+test('cada prueba de seguridad que cita el sitio existe, y los totales son los del plan de pruebas', async ({ page }) => {
+  const cited = await page.locator('.attacks .test-name').evaluateAll((nodes) =>
+    nodes.map((node) => ({ file: node.getAttribute('data-file')!, name: node.textContent! })));
+  expect(cited.length).toBeGreaterThan(0);
+  for (const { file: source, name } of cited) {
+    const code = readFileSync(path.join(repo, 'tests/CryptoLab.Tests', source), 'utf8');
+    expect(code, `${source} · ${name}`).toMatch(new RegExp(`(Task|void) ${name}\\(`));
+  }
+  const plan = readFileSync(path.join(repo, 'docs/test-plan.md'), 'utf8');
+  const count = (row: RegExp) => plan.match(row)![1];
+  await expect(page.locator('#testing')).toContainText(
+    `De ${count(/Total de casos[^|]*\| \*\*(\d+)/)} casos, ${count(/\| Cubierto \| (\d+) \|/)} tienen prueba, ` +
+    `${count(/\| Si da el tiempo[^|]*\| (\d+) \|/)} quedaron para tareas que no se hicieron en v1.0.0 y ${count(/\| No aplica[^|]*\| (\d+) \|/)} ya no aplican.`);
 });
 
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
