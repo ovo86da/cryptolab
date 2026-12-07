@@ -303,6 +303,39 @@ test('un flujo se reproduce, se pausa y responde al clic en sus filas', async ({
   await expect(flow.locator('li:visible')).toHaveCount(8);
 });
 
+test('en un monitor grande el texto va centrado y los diagramas usan más ancho', async ({ page }) => {
+  for (const width of [1360, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.goto(`${site}#flows`);
+    const area = (await page.locator('main').boundingBox())!;
+    const text = (await page.locator('#flows > p.lead').boundingBox())!;
+    const flow = (await page.locator('#flows > .flow').first().boundingBox())!;
+    for (const box of [text, flow]) {
+      const left = box.x - area.x;
+      const right = area.x + area.width - box.x - box.width;
+      expect(Math.abs(left - right), `centrado a ${width}`).toBeLessThanOrEqual(2);
+    }
+    expect(flow.width, `diagrama a ${width}`).toBeGreaterThan(text.width * 1.15);
+  }
+});
+
+test('la auditoría del sitio nombra los eventos, causas y acciones que declara el código', async ({ page }) => {
+  // Los textos fijos salen de las constantes de las dos clases que escriben la auditoría.
+  const identity = readFileSync(path.join(repo, 'src/CryptoLab.Identity/SecurityAudit.cs'), 'utf8');
+  const api = readFileSync(path.join(repo, 'src/CryptoLab.Api/TransferAudit.cs'), 'utf8');
+  const declared = [...`${identity}\n${api}`.matchAll(/public const string (\w+) = "([^"]+)"/g)]
+    .filter(([, name]) => !name.endsWith('Item')).map(([, , value]) => value);
+  expect(declared.length).toBeGreaterThan(30);
+  await page.goto(`${site}#audit`);
+  const shown = new Set(await page.locator('#audit :is(code, .pill)').allTextContents());
+  expect([...new Set(declared)].filter((value) => !shown.has(value))).toEqual([]);
+  // Las plantillas del log son las mismas, con los huecos en el mismo orden.
+  for (const source of [identity, api]) {
+    const template = /"(Auditoría \{[^"]+)"/.exec(source)![1];
+    expect(shown.has(template), template).toBe(true);
+  }
+});
+
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
   const source = readFileSync(file, 'utf8');
   expect(source).not.toMatch(/\/Users\/|~\/Documents|fuente-app/);

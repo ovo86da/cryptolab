@@ -729,76 +729,190 @@ sqlite3 data/api.db .schema</code></pre>
 <!-- ============================== Auditoría ============================== -->
 <section id="audit">
 <h1>Registros y auditoría</h1>
-<p class="lead">El log técnico es para quien opera el proceso. La auditoría es una tabla a la que solo se agregan filas.</p>
+<p class="lead">El log es para quien opera el proceso. La auditoría es una tabla a la que solo se agregan filas. El mismo hecho deja rastro en los dos, y ninguno guarda un secreto.</p>
 
 <h2 id="audit-channels">Dos canales</h2>
-<p>Cada proceso escribe un log en su consola. Ahí va una línea por evento, con huecos con nombre, para buscar sin leer una frase armada a mano. La tabla <code>AuditEvents</code> es otra cosa: vive en la base de quien emitió el hecho. Identidad anota inicios, fallos, bloqueos, reautenticaciones, cambios de credencial y cierres. La API anota transferencias aceptadas y rechazadas. Las dos tablas tienen las mismas columnas, pero no comparten filas. El id de correlación es el <code>TraceIdentifier</code> que cada proceso da a su petición, no un valor que mande el cliente: une la fila de auditoría con el log de ese mismo proceso.</p>
+<div class="cards two">
+  <div class="card-box k-web">
+    <h3>Log técnico</h3>
+    <p><strong>Qué está pasando ahora.</strong></p>
+    <ul>
+      <li>Sale por la consola de los tres componentes: identidad, web y API.</li>
+      <li>Incluye arranque, avisos, errores y una copia de cada evento de auditoría.</li>
+      <li>CryptoLab no lo guarda en un archivo: al cerrar la terminal, se pierde.</li>
+    </ul>
+  </div>
+  <div class="card-box k-identity">
+    <h3>Auditoría</h3>
+    <p><strong>Quién hizo qué, y si salió bien.</strong></p>
+    <ul>
+      <li>Es la tabla <code>AuditEvents</code>, una en <code>identity.db</code> y otra en <code>api.db</code>. La web no tiene.</li>
+      <li>Identidad anota inicios, fallos, bloqueos, reautenticaciones, cambios de credencial y cierres. La API, transferencias aceptadas y rechazadas.</li>
+      <li>Queda en disco hasta un <code>reset</code>, y no se edita ni se borra.</li>
+    </ul>
+  </div>
+</div>
+<p>Primero se inserta la fila y después se escribe su línea en el log. Si la base rechaza la fila, la línea de auditoría no se escribe.</p>
 
-<h2 id="audit-format">Formato</h2>
-<p>La fila guarda la fecha UTC, el id del usuario, el tipo, el resultado (<code>success</code> o <code>failure</code>), la IP de la conexión, el User-Agent (como máximo 512 caracteres) y el id de correlación. La IP la pone el servidor, no un encabezado elegido por quien llama.</p>
-<p>En identidad, el método, la acción, la causa y el prefijo de la passkey van en columnas propias. El log sale así, con los valores como parámetros:</p>
+<h2 id="audit-sample">Así se ve de verdad</h2>
+<p>Estas líneas salieron de un laboratorio en marcha, en una corrida de prueba. Solo se recortó el User-Agent. Cada evento ocupa dos líneas en la consola: arriba, el nivel y quién lo escribe; abajo, el mensaje. Los espacios dobles son campos vacíos.</p>
+<h3>Cinco contraseñas equivocadas</h3>
+<figure class="term">
+<figcaption>Consola de identidad · 7101</figcaption>
+<pre class="output"><code><span class="t-warn">warn</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">sign_in_failed</span> <span class="t-bad">failure</span>  <span class="t-user">usuario desconocido</span> <span class="t-method">password</span>    <span class="t-corr">0HNQKMT3OJ2FV:00000015</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span>
+<span class="t-warn">warn</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">sign_in_failed</span> <span class="t-bad">failure</span> <span class="t-user">lab-bruno</span>  <span class="t-method">password</span>    <span class="t-corr">0HNQKMT3OJ2FV:0000003B</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span>
+<span class="t-dim">      … tres fallos más de lab-bruno …</span>
+<span class="t-warn">warn</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">sign_in_failed</span> <span class="t-bad">failure</span> <span class="t-user">lab-bruno</span>  <span class="t-method">password</span>    <span class="t-corr">0HNQKMT3OJ2FV:000000D3</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span>
+<span class="t-warn">warn</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">lockout</span> <span class="t-bad">failure</span> <span class="t-user">lab-bruno</span>  <span class="t-method">password</span>    <span class="t-corr">0HNQKMT3OJ2FV:000000D3</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span></code></pre>
+</figure>
+<p>El primer intento fue con un correo que no existe: no queda lo que se escribió, sino <code>usuario desconocido</code>. El quinto fallo de Bruno deja <strong>dos</strong> eventos con el mismo id de correlación, porque es una sola petición: el fallo y el bloqueo.</p>
+<h3>Agregar una passkey</h3>
+<figure class="term">
+<figcaption>Consola de identidad · 7101</figcaption>
+<pre class="output"><code><span class="t-info">info</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">reauthentication</span> <span class="t-ok">success</span> <span class="t-user">lab-ana</span>  <span class="t-method">totp</span> <span class="t-action">add_passkey</span>   <span class="t-corr">0HNQKN02KFQT3:00000069</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">reauthentication_consumed</span> <span class="t-ok">success</span> <span class="t-user">lab-ana</span>   <span class="t-action">add_passkey</span>   <span class="t-corr">0HNQKN02KFQT3:0000007D</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Identity.SecurityAudit[0]</span>
+      Auditoría <span class="t-event">credential_change</span> <span class="t-ok">success</span> <span class="t-user">lab-ana</span>   <span class="t-action">passkey_added</span>  <span class="t-cred">rhjZ4HTZ</span> <span class="t-corr">0HNQKN02KFQT3:0000007D</span> <span class="t-dim">::1</span> <span class="t-dim">Mozilla/5.0 (…)</span></code></pre>
+</figure>
+<p>Se lee como una historia: Ana demostró que era ella, esa prueba se gastó en agregar una passkey y la passkey quedó guardada. De su id solo hay ocho caracteres.</p>
+<h3>Tres transferencias: USD 50, 6.000 y 2.000</h3>
+<figure class="term">
+<figcaption>Consola de la API · 7103</figcaption>
+<pre class="output"><code><span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferService[0]</span>
+      Transferencia aceptada False <span class="t-corr">0HNQKN02FLORG:00000005</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferAudit[0]</span>
+      Auditoría <span class="t-event">transfer_accepted</span> <span class="t-ok">success</span> <span class="t-user">lab-ana</span> <span class="t-action">no_step_up</span>  <span class="t-corr">0HNQKN02FLORG:00000005</span> <span class="t-dim">::1</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferService[0]</span>
+      Transferencia rechazada per-transfer-limit <span class="t-corr">0HNQKN02FLORG:00000009</span>
+<span class="t-warn">warn</span>: <span class="t-cat">CryptoLab.Api.TransferAudit[0]</span>
+      Auditoría <span class="t-event">transfer_rejected</span> <span class="t-bad">failure</span> <span class="t-user">lab-ana</span>  <span class="t-cause">per-transfer-limit</span> <span class="t-corr">0HNQKN02FLORG:00000009</span> <span class="t-dim">::1</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferService[0]</span>
+      Transferencia a la espera de reautenticación <span class="t-corr">0HNQKN02FLORG:0000000D</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferService[0]</span>
+      Transferencia aceptada True <span class="t-corr">0HNQKN02FLORG:0000000E</span>
+<span class="t-info">info</span>: <span class="t-cat">CryptoLab.Api.TransferAudit[0]</span>
+      Auditoría <span class="t-event">transfer_accepted</span> <span class="t-ok">success</span> <span class="t-user">lab-ana</span> <span class="t-action">step_up</span>  <span class="t-corr">0HNQKN02FLORG:0000000E</span> <span class="t-dim">::1</span></code></pre>
+</figure>
+<p>La de USD 2.000 esperó la reautenticación. Esa espera está en el log, pero no en la auditoría: todavía no se había decidido nada. Ningún monto aparece.</p>
+<div class="note"><p>En la API, la IP es la de la web y el User-Agent queda vacío. No es un error: quien llama a la API es el servidor de la web, no tu navegador. Para saber desde dónde entró la persona, mira la auditoría de identidad.</p></div>
+
+<h2 id="audit-format">Cómo leer una línea</h2>
+<p>El mensaje es una plantilla fija con huecos con nombre. En identidad son once, siempre en el mismo orden:</p>
 <pre class="output"><code>Auditoría {EventType} {Result} {UserId} {Subject} {Method} {Action} {Cause} {CredentialIdPrefix} {CorrelationId} {ClientAddress} {UserAgent}</code></pre>
-<p>En la API el motivo y el step-up reutilizan <code>Cause</code> y <code>Action</code>, para no inventar otra tabla:</p>
+<p>Con la passkey de Ana, cada hueco vale esto:</p>
+<dl class="fields">
+  <div class="field f-event"><dt>EventType</dt><dd><code>credential_change</code></dd><dd>Qué pasó</dd></div>
+  <div class="field f-ok"><dt>Result</dt><dd><code>success</code></dd><dd>Solo <code>success</code> o <code>failure</code>. Decide el nivel: <code>info</code> o <code>warn</code></dd></div>
+  <div class="field f-user"><dt>UserId</dt><dd><code>lab-ana</code></dd><dd>El id de la cuenta, no el correo</dd></div>
+  <div class="field f-user"><dt>Subject</dt><dd><em>vacío</em></dd><dd>Solo se usa para <code>usuario desconocido</code></dd></div>
+  <div class="field f-method"><dt>Method</dt><dd><em>vacío</em></dd><dd>Con qué se probó la identidad, si el evento lo tiene</dd></div>
+  <div class="field f-action"><dt>Action</dt><dd><code>passkey_added</code></dd><dd>Qué cambió, o para qué era la reautenticación</dd></div>
+  <div class="field f-cause"><dt>Cause</dt><dd><em>vacío</em></dd><dd>Por qué se cerró la sesión</dd></div>
+  <div class="field f-cred"><dt>CredentialIdPrefix</dt><dd><code>rhjZ4HTZ</code></dd><dd>Ocho caracteres del id de la passkey</dd></div>
+  <div class="field f-corr"><dt>CorrelationId</dt><dd><code>0HNQKN02KFQT3:0000007D</code></dd><dd>El <code>TraceIdentifier</code> de la petición. También va en la cabecera <code>X-Correlation-ID</code> de la respuesta</dd></div>
+  <div class="field f-dim"><dt>ClientAddress</dt><dd><code>::1</code></dd><dd>La IP de la conexión. La pone el servidor, no un encabezado</dd></div>
+  <div class="field f-dim"><dt>UserAgent</dt><dd><code>Mozilla/5.0 (…)</code></dd><dd>El navegador que dice ser, hasta 512 caracteres</dd></div>
+</dl>
+<p>La API usa las mismas columnas en su tabla, pero su línea es más corta. Si hubo step-up se guarda en <code>Action</code>, y el motivo del rechazo, en <code>Cause</code>:</p>
 <pre class="output"><code>Auditoría {EventType} {Result} {UserId} {StepUp} {Reason} {CorrelationId} {ClientAddress} {UserAgent}</code></pre>
-<p>El log de la API no lleva monto, número de cuenta, descripción ni token.</p>
+<p>Cada proceso crea su propio id de correlación y no acepta uno que mande el cliente. Une la fila, el log y la respuesta de ese proceso. No sirve para seguir una petición de la web a la API: ahí cambia.</p>
 
-<h2 id="audit-events">Qué eventos emite el código</h2>
-<p>Estos son los que una petición puede insertar. Los nombres <code>password_reset</code>, <code>password_set</code> y <code>account_deleted</code> están declarados y ningún flujo de <code>v1.0.0</code> los escribe: el restablecimiento y el borrado de cuenta no están, y poner contraseña a quien no tenía queda para más adelante.</p>
+<h2 id="audit-events">Qué eventos hay</h2>
 <h3>Identidad</h3>
-<div class="table"><table>
-<thead><tr><th>EventType</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
+<div class="table events"><table>
+<thead><tr><th>Evento</th><th>Resultado y nivel</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
 <tbody>
-<tr><td><code>sign_in</code></td><td>Passkey, TOTP o código de recuperación correctos. También el TOTP que termina de activar la cuenta. La contraseña, aunque sea buena, no abre sesión y no genera este evento</td><td><code>Method</code>: <code>passkey</code>, <code>totp</code> o <code>recovery_code</code>. En la passkey, ocho caracteres del id</td></tr>
-<tr><td><code>sign_in_failed</code></td><td>Contraseña, TOTP, passkey o código de recuperación rechazados. Si el correo no existe, el usuario es nulo</td><td><code>Method</code>. Si no existe la cuenta, <code>Subject</code> es el texto fijo <code>usuario desconocido</code></td></tr>
-<tr><td><code>lockout</code></td><td>El fallo que bloquea, o un intento durante el bloqueo</td><td><code>Method</code> del intento. Resultado <code>failure</code></td></tr>
-<tr><td><code>reauthentication</code></td><td>La prueba para una acción de la cuenta, bien o mal</td><td><code>Method</code> y <code>Action</code>: <code>add_passkey</code>, <code>delete_passkey</code>, <code>change_password</code> o <code>regenerate_recovery_codes</code>. <code>unspecified</code> no crea fila de concesión</td></tr>
-<tr><td><code>reauthentication_consumed</code></td><td>Esa prueba se gastó en el cambio, en la misma transacción</td><td><code>Action</code> con la que de verdad se consumió</td></tr>
-<tr><td><code>credential_change</code></td><td>Se activó el TOTP, cambió la contraseña, se regeneraron códigos o se agregó, renombró o eliminó una passkey</td><td><code>Action</code>: <code>totp_enabled</code>, <code>password</code>, <code>recovery_codes</code>, <code>passkey_added</code>, <code>passkey_renamed</code>, <code>passkey_removed</code>. La passkey lleva el prefijo</td></tr>
-<tr><td><code>sign_out</code></td><td>Se cerró la cookie de identidad</td><td><code>Cause</code>: <code>user</code>, <code>end_session</code>, <code>absolute_lifetime</code> o <code>security_stamp</code></td></tr>
+<tr><td><span class="pill p-ok">sign_in</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span></td><td>Passkey, TOTP o código de recuperación correctos, también en el step-up de una transferencia y al activar el TOTP. La contraseña correcta sola no abre sesión y no deja evento</td><td><code>Method</code>: <code>passkey</code>, <code>totp</code> o <code>recovery_code</code>. Con passkey, su prefijo</td></tr>
+<tr><td><span class="pill p-bad">sign_in_failed</span></td><td><span class="pill p-bad">failure</span> <span class="pill p-warn">warn</span></td><td>Contraseña, TOTP, passkey o código de recuperación rechazados</td><td><code>Method</code>. Si el correo no existe, <code>Subject</code> es <code>usuario desconocido</code>. Una passkey rechazada no lleva usuario, solo el prefijo</td></tr>
+<tr><td><span class="pill p-warn">lockout</span></td><td><span class="pill p-bad">failure</span> <span class="pill p-warn">warn</span></td><td>El fallo que bloquea, o un intento durante el bloqueo. Va después del evento del fallo</td><td><code>Method</code> del intento. <code>Action</code>, si fue al reautenticarse</td></tr>
+<tr><td><span class="pill p-id">reauthentication</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span><br><span class="pill p-bad">failure</span> <span class="pill p-warn">warn</span></td><td>La prueba para una acción de la cuenta, bien o mal</td><td><code>Method</code> y <code>Action</code>: <code>add_passkey</code>, <code>delete_passkey</code>, <code>change_password</code>, <code>regenerate_recovery_codes</code> o <code>unspecified</code>, que no autoriza nada</td></tr>
+<tr><td><span class="pill p-id">reauthentication_consumed</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span></td><td>Esa prueba se gastó. Se guarda en la misma transacción que el cambio</td><td><code>Action</code> con la que se consumió</td></tr>
+<tr><td><span class="pill p-id">credential_change</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span></td><td>Cambió una credencial</td><td><code>Action</code>: <code>totp_enabled</code>, <code>password</code>, <code>recovery_codes</code>, <code>passkey_added</code>, <code>passkey_renamed</code> o <code>passkey_removed</code>. Con passkey, su prefijo</td></tr>
+<tr><td><span class="pill p-muted">sign_out</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span></td><td>Se cerró la cookie de identidad</td><td><code>Cause</code>: <code>user</code>, <code>end_session</code>, <code>absolute_lifetime</code> o <code>security_stamp</code></td></tr>
 </tbody></table></div>
 <h3>API</h3>
-<div class="table"><table>
-<thead><tr><th>EventType</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
+<div class="table events"><table>
+<thead><tr><th>Evento</th><th>Resultado y nivel</th><th>Cuándo</th><th>Qué más lleva</th></tr></thead>
 <tbody>
-<tr><td><code>transfer_accepted</code></td><td>El dinero se asentó</td><td><code>Action</code>: <code>step_up</code> o <code>no_step_up</code>. Resultado <code>success</code></td></tr>
-<tr><td><code>transfer_rejected</code></td><td>No se hizo</td><td><code>Cause</code>, un motivo fijo: <code class="whole">not-found</code>, <code>validation</code>, <code class="whole">same-account</code>, <code class="whole">destination-unavailable</code>, <code class="whole">per-transfer-limit</code>, <code class="whole">daily-limit</code>, <code class="whole">insufficient-funds</code>, <code class="whole">idempotency-key-mismatch</code></td></tr>
+<tr><td><span class="pill p-ok">transfer_accepted</span></td><td><span class="pill p-ok">success</span> <span class="pill p-info">info</span></td><td>El dinero se movió. La fila se guarda en la misma transacción</td><td><code>Action</code>: <code>step_up</code> o <code>no_step_up</code></td></tr>
+<tr><td><span class="pill p-bad">transfer_rejected</span></td><td><span class="pill p-bad">failure</span> <span class="pill p-warn">warn</span></td><td>No se hizo</td><td><code>Cause</code>: <code>not-found</code>, <code>validation</code>, <code>same-account</code>, <code>destination-unavailable</code>, <code>per-transfer-limit</code>, <code>daily-limit</code>, <code>insufficient-funds</code> o <code>idempotency-key-mismatch</code></td></tr>
 </tbody></table></div>
-<p>No se anota el 401 de step-up: la transferencia todavía no está decidida y la misma clave puede completarse después. Tampoco la repetición con la misma clave y los mismos datos, ni el 409 de una clave que sigue en curso.</p>
-<p>Límites que producen esos motivos: más de USD 5.000 en una transferencia a un tercero, más de USD 10.000 a terceros en 24 horas, y reautenticación cuando pasa de USD 1.000 lo enviado a terceros sin reautenticarte en esas 24 horas, más la transferencia actual. Entre cuentas propias no aplican.</p>
+<p>Los límites detrás de esos motivos: más de USD 5.000 en una transferencia a un tercero, o más de USD 10.000 a terceros en 24 horas. Entre cuentas propias no aplican.</p>
+<p><strong>Lo que no deja fila en la auditoría de la API:</strong> el 401 que pide step-up, la repetición con la misma clave y los mismos datos, y el 409 de una clave en curso. Los tres sí dejan una línea en el log.</p>
+<p>En el código también están declarados <code>password_reset</code>, <code>password_set</code> y <code>account_deleted</code>, pero ningún flujo de <code>v1.0.0</code> los escribe.</p>
+
+<h2 id="audit-try">Míralo en tu máquina</h2>
+<p>Después de usar el banco un rato, pide los últimos diez eventos de identidad:</p>
+<pre><code>sqlite3 -box data/identity.db "SELECT substr(OccurredAt,12,8) AS Hora, UserId, EventType, Result, Method, Action, Cause FROM AuditEvents ORDER BY Id DESC LIMIT 10;"</code></pre>
+<p>La hora es UTC. Para las transferencias, cambia <code>identity.db</code> por <code>api.db</code>.</p>
 
 <h2 id="audit-never">Lo que nunca se registra</h2>
-<p>Ni en la tabla, ni en el log, ni en una excepción:</p>
-<ul>
-  <li>Contraseñas, también las incorrectas.</li>
-  <li>Códigos TOTP, semillas, URIs <code>otpauth://</code> y códigos de recuperación.</li>
-  <li>El contenido de los <code>.key</code> y del pepper.</li>
-  <li>Cookies, access tokens, refresh tokens, ID tokens, códigos de autorización y el <code>code_verifier</code>.</li>
-  <li>El challenge y la respuesta completos de WebAuthn. Del id de la passkey solo entran ocho caracteres del alfabeto base64url.</li>
-  <li>Lo que escribió alguien en el correo cuando la cuenta no existe. Puede ser una contraseña en el campo equivocado: queda <code>usuario desconocido</code>.</li>
-  <li>En la API, el monto, el número de cuenta y la descripción. La descripción la escribe quien transfiere y podría ser una contraseña.</li>
+<p>Ni en la tabla, ni en el log, ni en una excepción (RS-39):</p>
+<ul class="cards never">
+  <li><strong>Contraseñas</strong>Tampoco las incorrectas: suelen parecerse a la buena.</li>
+  <li><strong>TOTP y recuperación</strong>Códigos, semillas y URIs <code>otpauth://</code>.</li>
+  <li><strong>Claves</strong>El contenido de los <code>.key</code>, incluido el pepper.</li>
+  <li><strong>Sesión y tokens</strong>Cookies, access, refresh e ID tokens, códigos de autorización y el <code>code_verifier</code>.</li>
+  <li><strong>WebAuthn completo</strong>Ni el challenge ni la respuesta. De la passkey, ocho caracteres del id.</li>
+  <li><strong>Un correo que no existe</strong>Puede ser una contraseña en el campo equivocado.</li>
 </ul>
+<p>La auditoría y el log de la API tampoco llevan el monto, el número de cuenta ni la descripción. La descripción la escribe la persona, y podría contener una contraseña.</p>
+<div class="warn"><p>El log de la <strong>web</strong> sí muestra el número de la cuenta destino. El cliente HTTP de .NET escribe cada URL que llama, y una es <code>GET /v1/recipients/7350192846</code>. No es un secreto de la lista de arriba, pero en un banco real convendría subir el nivel de ese log a <code>Warning</code> o sacar el número de la URL.</p></div>
 
 <h2 id="audit-injection">Cómo se evita la inyección en el log</h2>
-<p>Los datos que vienen de fuera van como parámetros de una plantilla fija, no concatenados. Aun así, el formateador incrusta el valor en el texto, y un salto de línea fabricaría otra entrada. Antes de escribir el User-Agent, se reemplazan <code>\r</code>, <code>\n</code> y los separadores Unicode de línea por un espacio.</p>
-<p>La URL de regreso de una reautenticación no se copia: se traduce a una acción del catálogo. En la API, un motivo que no esté en la lista fija no se guarda: la operación lanza, en vez de anotar el texto que mandó el cliente.</p>
-
-<h2 id="audit-test">La prueba de los secretos</h2>
-<p><code>tests/CryptoLab.Tests/Logs/LogSecretsTests.cs</code> recorre los flujos con los niveles de log que trae cada <code>appsettings</code> y falla si en lo escrito aparece un secreto conocido. Son tres pruebas, una por componente:</p>
+<p>El User-Agent lo elige quien llama. Si trae un salto de línea, podría fabricar una línea falsa. El ejemplo es el de la prueba <code>Audit_UserAgentWithForgedLine_StaysOneParameter</code>, con la línea abreviada:</p>
+<div class="cards two">
+<figure class="term is-bad">
+<figcaption>✕ Sin limpiar: parecen dos hechos</figcaption>
+<pre class="output"><code>Auditoría <span class="t-event">sign_in_failed</span> <span class="t-bad">failure</span> … Mozilla/5.0
+<span class="t-forged">info: Sesión de administrador concedida</span></code></pre>
+</figure>
+<figure class="term is-ok">
+<figcaption>✓ CryptoLab: sigue siendo un solo hecho</figcaption>
+<pre class="output"><code>Auditoría <span class="t-event">sign_in_failed</span> <span class="t-bad">failure</span> … Mozilla/5.0  <span class="t-forged">info: Sesión de administrador concedida</span></code></pre>
+</figure>
+</div>
 <ul>
-  <li><code>IdentityFlows_WithShippedLogLevels_LogNoKnownSecret</code>: contraseñas de ana y dora, una contraseña equivocada, semillas en claro y cifradas, códigos TOTP y de recuperación, el código de autorización, el verificador PKCE, los tokens, el secreto del cliente y los bytes de los <code>.key</code>.</li>
-  <li><code>ApiFlows_WithShippedLogLevels_LogNoKnownSecret</code>: el access token, su firma, una descripción que es la contraseña de ana, cuentas, historial, titular, una transferencia, el step-up y los rechazos.</li>
-  <li><code>WebFlows_WithShippedLogLevels_LogNoKnownSecret</code>: los tokens del ticket, el código del callback, el secreto del cliente y la cookie de sesión, en el arranque, la renovación y el cierre.</li>
+  <li>Los datos van como parámetros de una plantilla fija, nunca pegados al texto.</li>
+  <li>Antes de escribir el User-Agent en el log, <code>\r</code>, <code>\n</code> y los separadores de línea Unicode se cambian por un espacio. En la tabla queda como llegó, porque ahí no puede fabricar otra fila.</li>
+  <li>La URL de regreso de una reautenticación no se copia: se traduce a una acción del catálogo.</li>
+  <li>En la API, un motivo que no esté en la lista fija no se guarda: la operación falla.</li>
 </ul>
 
-<h2 id="audit-triggers">Los triggers</h2>
-<p>Que la auditoría solo agregue filas lo garantizan dos cosas. La aplicación no tiene operación para editarla ni borrarla, y <code>SaveChanges</code> rechaza una entidad modificada o borrada. Eso no alcanza para un SQL que se salta el contexto. Por eso cada base crea dos triggers. <code>EnsureCreated</code> no los crea; el arranque los ejecuta aparte:</p>
-<pre class="output"><code>CREATE TRIGGER AuditEvents_NoUpdate
+<h2 id="audit-test">La prueba de los secretos</h2>
+<p><code>tests/CryptoLab.Tests/Logs/LogSecretsTests.cs</code> recorre los flujos con los niveles de log de cada <code>appsettings</code> y falla si aparece un secreto conocido. Hay una prueba por componente:</p>
+<div class="cards three">
+  <div class="card-box k-identity"><h3>Identidad</h3><p>Contraseñas, también una equivocada; semillas en claro y cifradas; códigos TOTP y de recuperación; el código de autorización, el verificador PKCE, los tokens y los bytes de los <code>.key</code>.</p></div>
+  <div class="card-box k-web"><h3>Web</h3><p>Los tokens de la sesión, el código del callback, el secreto del cliente y la cookie, en el inicio, la renovación y el cierre.</p></div>
+  <div class="card-box k-api"><h3>API</h3><p>El access token y su firma, el token del step-up, uno falsificado y una descripción que contiene la contraseña de Ana.</p></div>
+</div>
+<p>Además, cada prueba E2E busca al terminar las contraseñas y las semillas en la consola de los tres procesos reales.</p>
+
+<h2 id="audit-triggers">Por qué no se puede editar</h2>
+<ol class="cards layers">
+  <li class="card-box k-api"><strong>La aplicación</strong>No tiene ninguna operación para editar ni borrar eventos.</li>
+  <li class="card-box k-api"><strong>El contexto de datos</strong><code>SaveChanges</code> lanza un error si una fila de auditoría fue modificada o borrada.</li>
+  <li class="card-box k-api"><strong>La base</strong>Dos triggers rechazan <code>UPDATE</code> y <code>DELETE</code>, aunque el SQL se salte la aplicación.</li>
+</ol>
+<p>Los triggers están en las dos bases. <code>EnsureCreated</code> no los crea: el arranque los ejecuta aparte. Este es el de <code>UPDATE</code>:</p>
+<pre class="output"><code>CREATE TRIGGER IF NOT EXISTS AuditEvents_NoUpdate
 BEFORE UPDATE ON AuditEvents
 BEGIN
     SELECT RAISE(ABORT, 'La auditoría solo admite inserciones.');
 END;</code></pre>
-<p><code>AuditEvents_NoDelete</code> hace lo mismo con <code>DELETE</code>. Están en las dos bases.</p>
-<div class="warn"><p>No alcanza contra quien tiene el archivo. Puede quitar los triggers, o reemplazar la base, y editarla igual. En producción haría falta un almacén aparte de solo escritura, o un usuario de base sin permiso de <code>UPDATE</code> ni <code>DELETE</code>.</p></div>
+<p>Si intentas cambiar una fila a mano, SQLite se niega:</p>
+<figure class="term">
+<figcaption>Terminal</figcaption>
+<pre class="output"><code><span class="t-dim">$</span> sqlite3 data/identity.db "UPDATE AuditEvents SET Result='failure' WHERE Id=1;"
+<span class="t-bad">Error: stepping, La auditoría solo admite inserciones. (19)</span></code></pre>
+</figure>
+<div class="warn"><p>No alcanza contra quien tiene el archivo: puede quitar los triggers o reemplazar la base. En producción haría falta un almacén aparte de solo escritura, o un usuario de base sin permiso de <code>UPDATE</code> ni <code>DELETE</code>.</p></div>
 </section>
 
 <!-- ============================== Flujos ============================== -->
