@@ -4,7 +4,7 @@ Consulta para el día de la clase. La instalación completa, los usuarios y las 
 
 ## Antes de entrar
 
-En la Mac de la clase: .NET 10 (`dotnet --version` dentro del repositorio muestra 10.0.x), `dotnet dev-certs https --trust` ya aceptado, y el repositorio en la entrega (`main` después del merge, o `v1.0.0` cuando la etiqueta exista). Docker no hace falta para la demostración: `up` no lo usa. Hace falta solo si durante la clase se hace un commit (el hook corre Gitleaks) o un Semgrep.
+En la Mac de la clase: .NET 10 (`dotnet --version` dentro del repositorio muestra 10.0.x), `dotnet dev-certs https --trust` ya aceptado, y el repositorio en la entrega (`v1.0.0`). Docker no hace falta para la demostración: `up` no lo usa. Hace falta solo si durante la clase se hace un commit (el hook corre Gitleaks) o un Semgrep. El sitio para los estudiantes es [docs/site/index.html](site/index.html).
 
 Una vez por máquina, si `~/.cryptolab/keys` no existe:
 
@@ -53,7 +53,7 @@ Sustituye la etiqueta. Detén `up` antes: el código en disco deja de ser el que
 
 De `stage-04-scaffolding` a `stage-07-security`, `up` todavía levanta el buzón y pide Docker. No hace falta arrancarlo para enseñar el diff. La demostración en vivo del banco se hace en la entrega, no en `stage-07-security`.
 
-`v1.0.0` la pone el instructor al aceptar la entrega. Hasta ese momento el mismo contenido es `main` y `git switch --detach v1.0.0` no encuentra la etiqueta.
+`v1.0.0` es la entrega y está en el repositorio. `git switch --detach v1.0.0` la abre.
 
 ## Ataques
 

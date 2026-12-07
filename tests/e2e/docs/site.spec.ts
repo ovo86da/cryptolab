@@ -171,6 +171,66 @@ test('cada componente de la arquitectura se recorre con el teclado', async ({ pa
   }
 });
 
+test('las cajas del diagrama de arquitectura responden al clic', async ({ page }) => {
+  for (const [width, svg] of [[1280, '.arch-wide'], [390, '.arch-narrow']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${site}#architecture`);
+    const ids = await page.locator(`${svg} .node`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-node')!));
+    expect(ids).toHaveLength(9);
+    for (const id of ids) {
+      await page.locator(`${svg} [data-node="${id}"]`).click();
+      await expect(page.locator('#architecture-detail article:visible')).toHaveAttribute('data-node', id);
+      await expect(page.locator(`#architecture-picker [data-node="${id}"]`)).toHaveAttribute('aria-checked', 'true');
+    }
+  }
+});
+
+// Una flecha que termina en otra caja enseña un flujo que no existe. Se comprueba la
+// geometría: cada extremo toca el borde de la caja que nombra y el trazo no cruza otras.
+for (const [section, svg] of [['architecture', '.arch-wide'], ['threats', '.dfd']] as const) {
+  test(`las flechas de ${svg} unen las cajas que dicen unir`, async ({ page }) => {
+    await page.goto(`${site}#${section}`);
+    const wrong = await page.locator(svg).evaluate((root) => {
+      const boxes = new Map([...root.querySelectorAll('[data-node]')].map((node) =>
+        [node.getAttribute('data-node')!, (node.querySelector('.card') as SVGRectElement).getBBox()]));
+      const inside = (box: DOMRect, point: DOMPoint, margin: number): boolean =>
+        point.x > box.x - margin && point.x < box.x + box.width + margin
+        && point.y > box.y - margin && point.y < box.y + box.height + margin;
+      const touches = (box: DOMRect | undefined, point: DOMPoint): boolean =>
+        box !== undefined && inside(box, point, 1) && !inside(box, point, -1);
+      const bad: string[] = [];
+      for (const edge of root.querySelectorAll<SVGPathElement>('.edge')) {
+        const [a, b] = [edge.dataset.a!, edge.dataset.b!];
+        const length = edge.getTotalLength();
+        if (!touches(boxes.get(a), edge.getPointAtLength(0))) { bad.push(`${a} → ${b}: no sale de ${a}`); }
+        if (!touches(boxes.get(b), edge.getPointAtLength(length))) { bad.push(`${a} → ${b}: no llega a ${b}`); }
+        for (const [id, box] of boxes) {
+          for (let at = 0; at <= length; at += 2) {
+            if (inside(box, edge.getPointAtLength(at), -2)) { bad.push(`${a} → ${b}: atraviesa ${id}`); break; }
+          }
+        }
+      }
+      return bad;
+    });
+    expect(wrong).toEqual([]);
+  });
+}
+
+test('el flujo de datos tiene los límites del threat model, en su dirección', async ({ page }) => {
+  // threat-model.md, secciones 2 y 3. L6 y L8 unen varios almacenes; L7 y L11 no existen.
+  const expected: Record<string, string> = {
+    L1: 'browser>web', L2: 'browser>identity', L3: 'web>identity', L4: 'web>api', L5: 'api>identity',
+    L9: 'browser>authenticator', L10: 'client>api', L12: 'attack>identity',
+  };
+  const edges = await page.locator('.dfd .edge').evaluateAll((nodes) =>
+    (nodes as SVGPathElement[]).map((node) => [node.dataset.limit!, `${node.dataset.a}>${node.dataset.b}`]));
+  for (const [limit, route] of Object.entries(expected)) {
+    expect(edges.filter(([id]) => id === limit).map(([, found]) => found), limit).toEqual([route]);
+  }
+  const rows = await page.locator('#threats-dfd ~ .table').first().locator('tbody td:first-child').allTextContents();
+  expect([...new Set(edges.map(([id]) => id).filter((id) => id !== '—'))].sort()).toEqual([...rows].sort());
+});
+
 test('cada flujo se recorre de principio a fin con el teclado', async ({ page }) => {
   const flows = ['flow-passkey', 'flow-totp', 'flow-activate', 'flow-register', 'flow-transfer', 'flow-logout'];
   for (const id of flows) {
@@ -187,8 +247,119 @@ test('cada flujo se recorre de principio a fin con el teclado', async ({ page })
       await expect(buttons.nth(index)).toHaveAttribute('aria-current', 'step');
       const why = buttons.nth(index).locator('xpath=following-sibling::p[1]');
       expect((await why.innerText()).trim().length).toBeGreaterThan(20);
+      // La fila resaltada del diagrama une los mismos participantes que el texto del paso.
+      const route = (await buttons.nth(index).locator('.route').innerText()).split(' → ');
+      const row = page.locator(`h2#${id} + .flow .seq .row.on`);
+      await expect(row.locator('.number')).toHaveText(String(index + 1));
+      const hops = await row.locator('.hop').evaluateAll((nodes) => (nodes as SVGGElement[]).map((node) => {
+        const line = node.querySelector<SVGPathElement>('.line')!;
+        const head = (name: string): number => {
+          const box = node.ownerSVGElement!.querySelector<SVGRectElement>(`[data-actor="${name}"] rect`)!.getBBox();
+          return box.x + box.width / 2;
+        };
+        // Cada extremo cae sobre la columna de quien dice el paso.
+        const touches = Math.abs(line.getPointAtLength(0).x - head(node.dataset.from!)) < 3
+          && Math.abs(line.getPointAtLength(line.getTotalLength()).x - head(node.dataset.to!)) < 3;
+        return `${node.dataset.from}>${node.dataset.to}:${touches}`;
+      }));
+      expect(hops).toEqual(route.length === 1
+        ? [`${route[0]}>${route[0]}:true`]
+        : route.slice(1).map((to, at) => `${route[at]}>${to}:true`));
+      // Ninguna flecha queda sin decir qué lleva.
+      const messages = await row.locator('.msg').allTextContents();
+      expect(messages.filter((text) => text.trim() !== '')).toHaveLength(hops.length);
+      // La fila y su explicación quedan a la vez en pantalla, sin que el panel tape la fila.
+      await expect(why).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const band = (await page.locator(`h2#${id} + .flow .band.on`).boundingBox())!;
+        const dock = (await page.locator(`h2#${id} + .flow .seq-dock`).boundingBox())!;
+        const names = (await page.locator(`h2#${id} + .flow .seq-head`).boundingBox())!;
+        return names.y >= 55 && band.y >= names.y + names.height - 2 && band.y + band.height <= dock.y + 1;
+      }, { message: `${id}, paso ${index + 1}` }).toBe(true);
     }
     await expect(buttons.last()).toHaveAttribute('aria-current', 'step');
+  }
+});
+
+test('un flujo se reproduce, se pausa y responde al clic en sus filas', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`${site}#flow-transfer`);
+  const flow = page.locator('h2#flow-transfer + .flow');
+  const status = flow.getByRole('status');
+  await flow.getByRole('button', { name: 'Reproducir' }).click();
+  await expect(status).toHaveText('Paso 1 de 8');
+  await page.clock.runFor(6100);
+  await expect(status).toHaveText('Paso 2 de 8');
+  await flow.getByRole('button', { name: 'Pausar' }).click();
+  await page.clock.runFor(20000);
+  await expect(status).toHaveText('Paso 2 de 8');
+  await flow.locator('.seq .row').nth(3).click();
+  await expect(status).toHaveText('Paso 4 de 8');
+  await expect(flow.locator('li:visible')).toHaveCount(1);
+  await expect(flow.locator('li:visible')).toContainText('401 y el desafío');
+  await flow.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(status).toHaveText('Paso 5 de 8');
+  await flow.getByRole('button', { name: 'Ver todo el texto' }).click();
+  await expect(flow.locator('li:visible')).toHaveCount(8);
+});
+
+test('en un monitor grande el texto va centrado y los diagramas usan más ancho', async ({ page }) => {
+  for (const width of [1360, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.goto(`${site}#flows`);
+    const area = (await page.locator('main').boundingBox())!;
+    const text = (await page.locator('#flows > p.lead').boundingBox())!;
+    const flow = (await page.locator('#flows > .flow').first().boundingBox())!;
+    for (const box of [text, flow]) {
+      const left = box.x - area.x;
+      const right = area.x + area.width - box.x - box.width;
+      expect(Math.abs(left - right), `centrado a ${width}`).toBeLessThanOrEqual(2);
+    }
+    expect(flow.width, `diagrama a ${width}`).toBeGreaterThan(text.width * 1.15);
+  }
+});
+
+test('la auditoría del sitio nombra los eventos, causas y acciones que declara el código', async ({ page }) => {
+  // Los textos fijos salen de las constantes de las dos clases que escriben la auditoría.
+  const identity = readFileSync(path.join(repo, 'src/CryptoLab.Identity/SecurityAudit.cs'), 'utf8');
+  const api = readFileSync(path.join(repo, 'src/CryptoLab.Api/TransferAudit.cs'), 'utf8');
+  const declared = [...`${identity}\n${api}`.matchAll(/public const string (\w+) = "([^"]+)"/g)]
+    .filter(([, name]) => !name.endsWith('Item')).map(([, , value]) => value);
+  expect(declared.length).toBeGreaterThan(30);
+  await page.goto(`${site}#audit`);
+  const shown = new Set(await page.locator('#audit :is(code, .pill)').allTextContents());
+  expect([...new Set(declared)].filter((value) => !shown.has(value))).toEqual([]);
+  // Las plantillas del log son las mismas, con los huecos en el mismo orden.
+  for (const source of [identity, api]) {
+    const template = /"(Auditoría \{[^"]+)"/.exec(source)![1];
+    expect(shown.has(template), template).toBe(true);
+  }
+});
+
+test('cada zona del diagrama tiene su explicación, con el mismo nivel de confianza', async ({ page }) => {
+  await page.goto(`${site}#threats`);
+  const drawn = await page.locator('.dfd .ztag').allTextContents();
+  const cards = page.locator('.zones [data-zone]');
+  const zones = await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-zone')!));
+  // Las zonas son las que declara el threat model, sin otras y sin que falte una.
+  const model = readFileSync(path.join(repo, 'docs/threat-model.md'), 'utf8');
+  expect(zones).toEqual([...model.matchAll(/subgraph (Z\d+)\[/g)].map(([, id]) => id));
+  expect([...new Set(drawn.map((text) => text.split(' · ')[0]))].sort()).toEqual([...zones].sort());
+  for (const text of drawn) {
+    const [id, trust] = text.split(' · ');
+    const card = page.locator(`.zones [data-zone="${id}"]`);
+    expect((await card.locator('.pill').innerText()).toLowerCase()).toBe(trust.toLowerCase());
+    await expect(card).toContainText('Por qué.');
+  }
+});
+
+test('los títulos se distinguen por color en los dos temas', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${site}#practice`);
+    const colors = await page.locator('#practice').evaluate((section) =>
+      ['h1', 'h2', 'h3', 'p > .topic'].map((selector) => getComputedStyle(section.querySelector(selector)!).color));
+    expect(new Set(colors).size, colorScheme).toBe(4);
   }
 });
 
@@ -198,6 +369,23 @@ test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ p
   const mentions = await page.locator('main > section').evaluateAll((nodes) =>
     nodes.filter((node) => /mailpit/i.test(node.textContent!)).map((node) => node.id));
   expect(mentions).toEqual(['stages']);
+});
+
+test('el índice tiene las 16 secciones en el orden del plan', async ({ page }) => {
+  const ids = await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id));
+  expect(ids).toEqual([
+    'home', 'start', 'stages', 'architecture', 'data', 'keys', 'audit', 'flows',
+    'practice', 'testing', 'threats', 'decisions', 'ai-process', 'glossary',
+    'troubleshooting', 'references',
+  ]);
+});
+
+test('cada ejercicio cita un requisito que existe', async () => {
+  const html = readFileSync(file, 'utf8');
+  const requirements = readFileSync(path.join(repo, 'docs', 'requirements.md'), 'utf8');
+  const cited = [...html.matchAll(/data-req="([^"]+)"/g)].flatMap((match) => match[1].split(/\s+/));
+  expect(cited.length).toBeGreaterThan(15);
+  expect(cited.filter((id) => !requirements.includes(`| ${id} |`))).toEqual([]);
 });
 
 test('las versiones son las que fija el repositorio', async ({ page }) => {

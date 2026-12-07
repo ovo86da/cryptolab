@@ -1,5 +1,5 @@
 /*
- * Estilos del sitio de documentación (D01 y D02). Sin fuentes externas ni CDN: el sitio se
+ * Estilos del sitio de documentación (D01 a D03). Sin fuentes externas ni CDN: el sitio se
  * abre con file:// y sin internet. Los colores son variables para que el modo claro y el
  * oscuro compartan el resto de las reglas, incluidos los diagramas SVG.
  */
@@ -13,6 +13,9 @@
   --muted: #52616d;
   --link: #0b5c70;
   --accent: #0e4a5a;
+  --title: #0b6478;
+  --subtitle: #2a56a8;
+  --topic: #9a4a06;
   --on-accent: #ffffff;
   --code-bg: #f0f4f5;
   --note-bg: #e3eff2;
@@ -27,6 +30,8 @@
   --attack: #c02626;
   --sidebar: 17.5rem;
   --header: 3.75rem;
+  --measure: 48rem;
+  --wide: 72rem;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -40,6 +45,9 @@
   --muted: #a3b4bd;
   --link: #7fd0e2;
   --accent: #7fd0e2;
+  --title: #6fd3e8;
+  --subtitle: #a8c5ff;
+  --topic: #f2bd72;
   --on-accent: #0b1a20;
   --code-bg: #1b2830;
   --note-bg: #17313a;
@@ -55,7 +63,8 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-padding-top: calc(var(--header) + 1rem); }
+/* La letra crece poco a poco con la pantalla: 16 px en un portátil, 20 px como máximo. Parte del tamaño que eligió la persona. */
+html { font-size: clamp(100%, 80% + 0.25vw, 125%); scroll-padding-top: calc(var(--header) + 1rem); }
 body {
   margin: 0;
   background: var(--bg);
@@ -111,12 +120,22 @@ button:hover { background: var(--panel-2); }
 .toc a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .toc ul ul { margin: 0.15rem 0 0.5rem 0.9rem; border-left: 1px solid var(--border); }
 .toc ul ul a { font-size: 0.86rem; color: var(--muted); padding-block: 0.2rem; }
-main { padding: 2rem clamp(1rem, 4vw, 3.5rem) 5rem; max-width: 64rem; min-width: 0; }
+main { padding: 2rem clamp(1rem, 4vw, 3.5rem) 5rem; min-width: 0; }
+/* El texto va centrado y con un ancho cómodo de leer. Diagramas, capturas y tablas usan más si lo necesitan. */
+main > section > * { max-width: var(--measure); margin-inline: auto !important; }
+main > section > :is(figure, .flow, .cards, .fields) { max-width: var(--wide); }
+/* Un flujo más ancho también es más alto, y dejaría menos pasos a la vista. */
+main > section > .flow { max-width: 60rem; }
+main > section > .table { max-width: min(100%, var(--wide)); width: fit-content; min-width: min(100%, var(--measure)); }
+main > section > .picker { justify-content: center; max-width: var(--wide); }
+main > section > figure > figcaption { max-width: var(--measure); margin-inline: auto; }
 /* Con JavaScript se ve una sección a la vez; sin él, el documento entero. */
 .js main > section:not(.current) { display: none; }
 h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.5rem; }
-h2 { font-size: 1.4rem; line-height: 1.3; margin: 2.75rem 0 0.75rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
-h3 { font-size: 1.1rem; margin: 1.9rem 0 0.5rem; }
+/* Un color por nivel: sección, apartado y título de párrafo. Así no se confunden entre sí. */
+h2 { color: var(--title); font-size: 1.4rem; line-height: 1.3; margin: 2.75rem 0 0.75rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+h3 { color: var(--subtitle); font-size: 1.1rem; margin: 1.9rem 0 0.5rem; }
+.topic { color: var(--topic); }
 .lead { font-size: 1.12rem; color: var(--muted); margin-top: 0; }
 li + li { margin-top: 0.3rem; }
 .pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
@@ -124,7 +143,9 @@ li + li { margin-top: 0.3rem; }
 /* Código */
 code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 0.1em 0.32em; border-radius: 4px; overflow-wrap: anywhere; }
 pre { margin: 0; padding: 0.95rem 1.1rem; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; }
-pre code { background: none; padding: 0; font-size: 0.86rem; overflow-wrap: normal; }
+/* Las líneas largas bajan de renglón: con desplazamiento, el botón de copiar las tapaba. Al copiar no cambian. */
+pre code { background: none; padding: 0; font-size: 0.86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+kbd { font-family: var(--mono); font-size: 0.85em; padding: 0.1em 0.4em; background: var(--panel); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; }
 .code { position: relative; margin: 1rem 0; }
 .code pre { padding-right: 6rem; }
 .code button { position: absolute; top: 0.5rem; right: 0.5rem; }
@@ -136,6 +157,9 @@ table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); }
 th { background: var(--panel); }
 td code { overflow-wrap: normal; }
+td code.long { overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
+.compact th, .compact td { padding-inline: 0.45rem; }
 .note, .warn { margin: 1.25rem 0; padding: 0.8rem 1.1rem; border-left: 4px solid var(--note-border); background: var(--note-bg); border-radius: 0 8px 8px 0; }
 .warn { border-color: var(--warn-border); background: var(--warn-bg); }
 .note > :first-child, .warn > :first-child { margin-top: 0; }
@@ -148,17 +172,79 @@ td code { overflow-wrap: normal; }
   background: var(--accent); color: var(--on-accent); font-size: 0.85rem; font-weight: 700;
 }
 figure { margin: 1.5rem 0; }
-figure img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; }
+figure img { display: block; margin-inline: auto; max-width: min(100%, 64rem); height: auto; border: 1px solid var(--border); border-radius: 8px; }
 figure svg { display: block; width: 100%; height: auto; }
 figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 0.5rem; }
 details { margin: 1rem 0; border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 1rem; }
 summary { cursor: pointer; font-weight: 600; }
+
+/* Registros y auditoría. La consola es oscura en los dos temas, como una terminal. */
+.term { --t-bg: #0f1a20; --t-text: #d5e0e6; border: 1px solid #33454f; border-radius: 10px; overflow: hidden; background: var(--t-bg); }
+main > section > .term > figcaption, .term > figcaption { max-width: none; margin: 0; padding: 0.45rem 0.9rem; background: #1d2b33; color: #d5e0e6; font-size: 0.85rem; font-weight: 600; }
+.term > figcaption::before { content: "● ● ●"; margin-right: 0.8rem; color: #7f939e; font-size: 0.7rem; letter-spacing: 0.1em; }
+.term pre.output { margin: 0; border: 0; border-radius: 0; background: var(--t-bg); color: var(--t-text); line-height: 1.65; }
+.t-info, .t-ok { color: #5fd7a5; }
+.t-warn, .t-cause { color: #f5b95f; }
+.t-bad, .t-forged { color: #ff9b9b; }
+.t-info, .t-warn, .t-event, .t-bad, .t-ok { font-weight: 700; }
+.t-event { color: #ffffff; }
+.t-cat, .t-dim { color: #93a7b2; }
+.t-user { color: #8fb8ff; }
+.t-method { color: #7fd0e2; }
+.t-action { color: #c9b0ff; }
+.t-cred { color: #f2a6d8; }
+.t-corr { color: #c5d982; }
+.t-forged { text-decoration: underline wavy; text-underline-offset: 0.25em; }
+.term.is-bad { border-color: var(--attack); }
+.term.is-ok { border-color: var(--api); }
+.cards { display: grid; gap: 1rem; margin: 1.25rem 0; padding: 0; list-style: none; }
+.cards.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.cards.never { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.cards.three, .cards.layers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.cards > * { margin: 0; }
+.card-box { --c: var(--muted); padding: 1rem 1.15rem; background: var(--panel); border: 1px solid var(--border); border-top: 4px solid var(--c); border-radius: 10px; }
+.card-box :is(h3, h4) { margin: 0 0 0.4rem; color: var(--c); font-size: 1.1rem; }
+.card-box p { margin: 0.3rem 0; }
+.card-box ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.k-web { --c: var(--web); }
+.k-identity { --c: var(--identity); }
+.k-api, .k-yes { --c: var(--api); }
+.k-no { --c: var(--attack); }
+.k-part { --c: var(--data); }
+.cards.zones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.never > li { padding: 0.85rem 1.05rem; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--attack); border-radius: 8px; }
+.never strong, .layers strong { display: block; margin-bottom: 0.2rem; }
+.never strong::before { content: "✕ "; color: var(--attack); }
+.layers { counter-reset: layer; }
+.layers strong::before { counter-increment: layer; content: counter(layer) ". "; color: var(--c); }
+.pill { --c: var(--muted); display: inline-block; padding: 0.05rem 0.55rem; border: 1px solid var(--c); border-radius: 999px; color: var(--c); font-family: var(--mono); font-size: 0.82em; font-weight: 700; white-space: nowrap; }
+.p-ok { --c: var(--api); }
+.p-bad { --c: var(--attack); }
+.p-warn { --c: var(--data); }
+.p-id { --c: var(--identity); }
+.p-info { --c: var(--web); }
+.events td:nth-child(2) { min-width: 10.5rem; }
+.events td { line-height: 1.8; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.field { --c: var(--muted); padding: 0.65rem 0.85rem; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: 8px; }
+.field dt { font-weight: 700; }
+.field dd { margin: 0.15rem 0 0; font-size: 0.92rem; }
+.field em { color: var(--muted); }
+.f-event { --c: var(--accent); }
+.f-ok { --c: var(--api); }
+.f-user { --c: var(--web); }
+.f-action { --c: var(--identity); }
+.f-cause { --c: var(--data); }
+.f-method, .f-corr { --c: var(--note-border); }
+.f-cred { --c: var(--attack); }
 
 /* Diagramas (D02). El SVG usa las mismas variables: el modo oscuro no necesita otra hoja. */
 .picker { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0 1rem; }
 .picker button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .arch-svg { display: block; width: 100%; height: auto; }
 .arch-narrow { display: none; }
+.diagrams .arch-svg .node { cursor: pointer; }
+.diagrams .arch-svg .node:hover .card { fill: var(--panel-2); }
 .arch-svg .card { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
 .arch-svg .node.is-linked .card { stroke: var(--link); stroke-width: 2; }
 .arch-svg .node.is-on .card { stroke: var(--accent); stroke-width: 2.75; }
@@ -182,7 +268,7 @@ summary { cursor: pointer; font-weight: 600; }
 .diagrams .arch-detail article:not(.is-current) { display: none; }
 /* El diagrama no se encoge: en una pantalla angosta se desplaza dentro del recuadro. */
 .er-scroll { overflow-x: auto; max-width: 100%; }
-.er-scroll .er { width: 760px; max-width: none; height: auto; }
+.er-scroll .er { width: 100%; min-width: 760px; max-width: 60rem; margin-inline: auto; height: auto; }
 .er .box { fill: var(--bg); stroke: var(--text); stroke-width: 1.25; }
 .er .head { fill: var(--panel-2); }
 .er .title { fill: var(--text); font-family: var(--mono); font-size: 13px; font-weight: 700; }
@@ -192,22 +278,81 @@ summary { cursor: pointer; font-weight: 600; }
 .er .opt { fill: var(--bg); stroke: var(--text); stroke-width: 1.35; }
 .er .group { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
 .er .glabel { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
-.flow-svg { display: none; width: min(100%, 36rem); height: auto; margin: 0.5rem 0 1rem; }
-.diagrams .flow-svg { display: block; }
-.flow-svg .card { fill: var(--panel); stroke: var(--accent); stroke-width: 1.75; }
-.flow-svg text { fill: var(--text); font-family: system-ui, sans-serif; }
-.flow-svg .arrow { fill: none; stroke: var(--accent); stroke-width: 2; }
-.flow-svg.is-self .to, .flow-svg.is-self .to-name, .flow-svg.is-self .arrow { visibility: hidden; }
+/* Flujos: diagrama de secuencia. Lo dibuja diagrams.js desde la lista de pasos. */
+.seq-scroll { overflow-x: auto; max-width: 100%; margin-top: 1rem; }
+.seq { display: block; width: 100%; min-width: 47rem; height: auto; font-family: system-ui, sans-serif; }
+.seq .c-web { --c: var(--web); }
+.seq .c-identity { --c: var(--identity); }
+.seq .c-api { --c: var(--api); }
+.seq .c-data { --c: var(--data); }
+.seq .c-attack { --c: var(--attack); }
+.seq .c-muted { --c: var(--muted); }
+.seq .actor rect { fill: var(--bg); stroke: var(--c); stroke-width: 1.75; transition: fill 0.25s; }
+.seq .actor text { fill: var(--text); font-size: 13.5px; font-weight: 700; }
+.seq .actor.on rect { fill: var(--c); }
+.seq .actor.on text { fill: var(--bg); }
+.seq .life { stroke: var(--c); stroke-width: 1.25; stroke-dasharray: 3 5; opacity: 0.55; }
+.seq .band { fill: transparent; transition: fill 0.25s; }
+.seq .band.on { fill: var(--panel-2); }
+.seq .hit { fill: transparent; }
+.seq .cover { fill: var(--bg); }
+.seq .row { cursor: pointer; }
+.seq .row:not(.on):hover .badge { fill: var(--panel-2); }
+.seq .badge { fill: var(--bg); stroke: var(--muted); stroke-width: 1.25; }
+.seq .number { fill: var(--text); font-size: 12px; font-weight: 700; }
+.seq .on .badge { fill: var(--accent); stroke: var(--accent); }
+.seq .on .number { fill: var(--on-accent); }
+.seq .act-name { fill: var(--text); font-size: 13px; }
+.seq .on .act-name { font-weight: 700; }
+/* El borde del color del fondo separa el mensaje de las líneas que cruza. */
+.seq .msg { fill: var(--text); font-family: var(--mono); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.seq .on .msg { stroke: var(--panel-2); font-weight: 700; }
+.seq .line { fill: none; stroke: var(--c); stroke-width: 1.75; }
+.seq .tip, .seq .start { fill: var(--c); }
+.seq .on .line { stroke-width: 3; }
+.seq .dot { display: none; fill: var(--c); stroke: var(--bg); stroke-width: 2; }
+.seq .dot.on { display: inline; }
+.seq-dock { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.9rem 0.9rem; margin-top: 0.5rem; }
+.flow:not(.all) .seq-dock { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -6px 20px rgb(0 0 0 / 0.12); }
+.seq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.seq-bar .seq-play { background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-width: 7.5rem; }
+.seq-bar [aria-disabled="true"] { border-style: dashed; color: var(--muted); cursor: default; }
+.seq-status { color: var(--muted); font-size: 0.88rem; }
+.seq-all { margin-left: auto; }
 .flow ol { list-style: none; padding: 0; margin: 0; }
 .flow li { margin: 0.35rem 0 0.85rem; }
-.flow button {
+.flow ol button {
   display: block; width: 100%; text-align: left;
   background: var(--panel); border: 1px solid var(--border); padding: 0.55rem 0.8rem;
 }
-.flow button[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
+.flow ol button[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
 .flow .route { display: block; color: var(--muted); font-family: var(--mono); font-size: 0.8rem; }
 .flow .act { display: block; font-weight: 700; }
 .flow .why { margin: 0.4rem 0 0; }
+@media screen {
+  .diagrams .flow:not(.all) li:not(.is-current) { display: none; }
+  .diagrams .flow:not(.all) li { margin: 0; min-height: 10.5rem; }
+}
+
+/* Diagrama de flujo de datos (D03). data-a y data-b dicen qué une cada flecha; site.spec.ts lo comprueba. */
+.dfd-scroll { overflow-x: auto; max-width: 100%; }
+.dfd { display: block; width: 100%; min-width: 52rem; height: auto; }
+.dfd .trust-no { --c: var(--attack); }
+.dfd .trust-part { --c: var(--data); }
+.dfd .trust-yes { --c: var(--api); }
+.dfd .zone { fill: var(--c); fill-opacity: 0.07; stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.dfd .ztag { fill: var(--c); font-family: var(--mono); font-weight: 700; }
+.dfd .card { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+.dfd .name { fill: var(--text); font-family: system-ui, sans-serif; font-weight: 700; }
+.dfd .meta, .dfd .etag { fill: var(--muted); font-family: var(--mono); }
+.dfd .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.dfd .edge.out { stroke: var(--attack); stroke-dasharray: 5 4; }
+.dfd .swatch-web { fill: var(--web); }
+.dfd .swatch-identity { fill: var(--identity); }
+.dfd .swatch-api { fill: var(--api); }
+.dfd .swatch-data { fill: var(--data); }
+.dfd .swatch-attack { fill: var(--attack); }
+.dfd .swatch-muted { fill: var(--muted); }
 
 @media (max-width: 56rem) {
   .arch-wide { display: none; }
@@ -226,7 +371,8 @@ summary { cursor: pointer; font-weight: 600; }
 
 @media print {
   .diagrams .arch-detail article { display: block; }
-  .top, .toc, .pager, .code button { display: none; }
+  .top, .toc, .pager, .code button, .seq-bar { display: none; }
+  .flow:not(.all) .seq-dock { position: static; box-shadow: none; }
   .layout { display: block; }
   .js main > section:not(.current) { display: block; }
   main { max-width: none; padding: 0; }
