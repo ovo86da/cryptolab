@@ -1761,6 +1761,10 @@ npx playwright show-report</code></pre>
 <pre><code>cd tests/e2e
 npx playwright test --config playwright.capture.config.ts</code></pre>
 <p>Esa corrida también usa los puertos. Detén <code>up</code> y no lances las E2E a la vez.</p>
+<p>Si cambias este sitio, comprueba que siga bien con sus propias pruebas. Revisan los enlaces, los diagramas y que lo que se cita exista. No prueban CryptoLab, así que no hacen falta para usarlo:</p>
+<pre><code>cd tests/e2e
+npx playwright test --config playwright.site.config.ts</code></pre>
+<p>Estas no levantan ningún componente: puedes dejar <code>up</code> corriendo.</p>
 
 <h2 id="testing-gitleaks">Gitleaks</h2>
 <p>Antes de cada commit, el hook <code>.githooks/pre-commit</code> corre Gitleaks 8.30.1 en Docker sobre lo que vas a guardar. Si encuentra un secreto, o si Docker no está corriendo, el commit no entra. No lo saltes.</p>
