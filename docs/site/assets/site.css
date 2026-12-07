@@ -180,11 +180,18 @@ summary { cursor: pointer; font-weight: 600; }
 }
 .arch-detail h3 { margin-top: 0; }
 .diagrams .arch-detail article:not(.is-current) { display: none; }
-.er { width: min(100%, 36rem); height: auto; }
-.er .card { fill: var(--panel); stroke: var(--border); }
-.er .name { fill: var(--text); font-family: var(--mono); font-size: 13px; font-weight: 700; }
-.er .meta { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
-.er .rel { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+/* El diagrama no se encoge: en una pantalla angosta se desplaza dentro del recuadro. */
+.er-scroll { overflow-x: auto; max-width: 100%; }
+.er-scroll .er { width: 760px; max-width: none; height: auto; }
+.er .box { fill: var(--bg); stroke: var(--text); stroke-width: 1.25; }
+.er .head { fill: var(--panel-2); }
+.er .title { fill: var(--text); font-family: var(--mono); font-size: 13px; font-weight: 700; }
+.er .attr { fill: var(--text); font-family: var(--mono); font-size: 12px; }
+.er .key { fill: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.er .rel { fill: none; stroke: var(--text); stroke-width: 1.35; }
+.er .opt { fill: var(--bg); stroke: var(--text); stroke-width: 1.35; }
+.er .group { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 6 4; }
+.er .glabel { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
 .flow-svg { display: none; width: min(100%, 36rem); height: auto; margin: 0.5rem 0 1rem; }
 .diagrams .flow-svg { display: block; }
 .flow-svg .card { fill: var(--panel); stroke: var(--accent); stroke-width: 1.75; }

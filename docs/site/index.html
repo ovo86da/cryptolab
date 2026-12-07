@@ -415,37 +415,111 @@ git worktree remove ../cryptolab-stage-07</code></pre>
 <pre><code>sqlite3 data/identity.db .schema
 sqlite3 data/api.db .schema</code></pre>
 <p>Las filas de abajo salen de un laboratorio recién creado. Los cifrados están recortados: el tramo que sigue al prefijo cambia con tus claves y no se publica. Las tablas de auditoría, passkeys, transferencias y tokens quedan vacías hasta que usas el banco.</p>
+<p>En los diagramas, la caja es la tabla: arriba el nombre y debajo las columnas que usa el laboratorio. El asterisco es la clave primaria y la almohadilla, la foránea. En la línea, dos barras quieren decir exactamente uno; el círculo y la pata de gallo, cero o muchos. El esquema completo, con las columnas de la plantilla que aquí no salen, es el de los comandos de arriba.</p>
 
 <h2 id="data-identity">identity.db</h2>
-<figure>
-<svg class="er" viewBox="0 0 360 470" role="img" aria-labelledby="er-identity-title">
-  <title id="er-identity-title">Tablas principales de identity.db</title>
-  <rect class="card" x="16" y="8" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="30">AspNetUsers</text>
-  <text class="meta" x="32" y="48">una fila por persona</text>
-  <path class="rel" d="M180 60 V78"/>
-  <text class="meta" x="188" y="74">1 — N</text>
-  <rect class="card" x="16" y="84" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="106">AspNetUserTokens</text>
-  <text class="meta" x="32" y="124">semilla TOTP cifrada</text>
-  <path class="rel" d="M180 136 V154"/>
-  <text class="meta" x="188" y="150">1 — N</text>
-  <rect class="card" x="16" y="160" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="182">AspNetUserPasskeys</text>
-  <text class="meta" x="32" y="200">solo la clave pública</text>
-  <path class="rel" d="M180 212 V230"/>
-  <text class="meta" x="188" y="226">1 — N</text>
-  <rect class="card" x="16" y="236" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="258">ReauthenticationGrants</text>
-  <text class="meta" x="32" y="276">sesión, acción, 2 minutos</text>
-  <rect class="card" x="16" y="312" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="340">AuditEvents · sin clave foránea</text>
-  <rect class="card" x="16" y="366" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="394">TotpDataKeys · una fila</text>
-  <rect class="card" x="16" y="420" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="448">OpenIddictApplications</text>
+<figure class="er-scroll">
+<!-- Pata de gallo: la cardinalidad se lee en la línea, como en un diagrama entidad-relación. -->
+<svg class="er" viewBox="0 0 760 756" role="img" aria-labelledby="er-identity-title">
+  <title id="er-identity-title">Tablas principales de identity.db y sus claves foráneas</title>
+  <g>
+    <rect class="box" x="16" y="36" width="252" height="212"/>
+    <rect class="head" x="17.5" y="37.5" width="249" height="30"/>
+    <path class="rel" d="M16 68 H268"/>
+    <text class="title" x="142" y="58" text-anchor="middle">AspNetUsers</text>
+    <text class="key" x="24" y="86">*</text><text class="attr" x="40" y="86">Id</text>
+    <text class="attr" x="40" y="104">Email</text>
+    <text class="attr" x="40" y="122">PasswordHash</text>
+    <text class="attr" x="40" y="140">SecurityStamp</text>
+    <text class="attr" x="40" y="158">TwoFactorEnabled</text>
+    <text class="attr" x="40" y="176">AccessFailedCount</text>
+    <text class="attr" x="40" y="194">LockoutEnd</text>
+    <text class="attr" x="40" y="212">LockoutEnabled</text>
+    <text class="attr" x="40" y="230">LockoutCount</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="36" width="288" height="122"/>
+    <rect class="head" x="457.5" y="37.5" width="285" height="30"/>
+    <path class="rel" d="M456 68 H744"/>
+    <text class="title" x="600" y="58" text-anchor="middle">AspNetUserTokens</text>
+    <text class="key" x="464" y="86">* #</text><text class="attr" x="496" y="86">UserId</text>
+    <text class="key" x="464" y="104">*</text><text class="attr" x="496" y="104">LoginProvider</text>
+    <text class="key" x="464" y="122">*</text><text class="attr" x="496" y="122">Name</text>
+    <text class="attr" x="496" y="140">Value</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="180" width="288" height="104"/>
+    <rect class="head" x="457.5" y="181.5" width="285" height="30"/>
+    <path class="rel" d="M456 212 H744"/>
+    <text class="title" x="600" y="202" text-anchor="middle">AspNetUserPasskeys</text>
+    <text class="key" x="464" y="230">*</text><text class="attr" x="488" y="230">CredentialId</text>
+    <text class="key" x="464" y="248">#</text><text class="attr" x="488" y="248">UserId</text>
+    <text class="attr" x="488" y="266">Data</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="308" width="288" height="158"/>
+    <rect class="head" x="457.5" y="309.5" width="285" height="30"/>
+    <path class="rel" d="M456 340 H744"/>
+    <text class="title" x="600" y="330" text-anchor="middle">ReauthenticationGrants</text>
+    <text class="key" x="464" y="358">*</text><text class="attr" x="488" y="358">Id</text>
+    <text class="key" x="464" y="376">#</text><text class="attr" x="488" y="376">UserId</text>
+    <text class="attr" x="488" y="394">SessionId</text>
+    <text class="attr" x="488" y="412">Action</text>
+    <text class="attr" x="488" y="430">CreatedAtUnixMilliseconds</text>
+    <text class="attr" x="488" y="448">ConsumedAtUnixMilliseconds</text>
+  </g>
+  <path class="rel" d="M268 97 H428"/>
+  <path class="rel" d="M276 91 V103 M284 91 V103"/>
+  <circle class="opt" cx="436" cy="97" r="4.5"/>
+  <path class="rel" d="M444 97 L456 90 M444 97 H456 M444 97 L456 104"/>
+  <path class="rel" d="M268 232 H428"/>
+  <path class="rel" d="M276 226 V238 M284 226 V238"/>
+  <circle class="opt" cx="436" cy="232" r="4.5"/>
+  <path class="rel" d="M444 232 L456 225 M444 232 H456 M444 232 L456 239"/>
+  <path class="rel" d="M142 248 V387 H428"/>
+  <path class="rel" d="M136 260 H148 M136 268 H148"/>
+  <circle class="opt" cx="436" cy="387" r="4.5"/>
+  <path class="rel" d="M444 387 L456 380 M444 387 H456 M444 387 L456 394"/>
+  <rect class="group" x="8" y="492" width="744" height="246"/>
+  <text class="glabel" x="24" y="512">Sin clave foránea</text>
+  <g>
+    <rect class="box" x="16" y="528" width="236" height="194"/>
+    <rect class="head" x="17.5" y="529.5" width="233" height="30"/>
+    <path class="rel" d="M16 560 H252"/>
+    <text class="title" x="134" y="550" text-anchor="middle">AuditEvents</text>
+    <text class="key" x="24" y="578">*</text><text class="attr" x="40" y="578">Id</text>
+    <text class="attr" x="40" y="596">OccurredAt</text>
+    <text class="attr" x="40" y="614">UserId</text>
+    <text class="attr" x="40" y="632">EventType</text>
+    <text class="attr" x="40" y="650">Result</text>
+    <text class="attr" x="40" y="668">Action</text>
+    <text class="attr" x="40" y="686">Cause</text>
+    <text class="attr" x="40" y="704">CorrelationId</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="528" width="220" height="86"/>
+    <rect class="head" x="265.5" y="529.5" width="217" height="30"/>
+    <path class="rel" d="M264 560 H484"/>
+    <text class="title" x="374" y="550" text-anchor="middle">TotpDataKeys</text>
+    <text class="key" x="272" y="578">*</text><text class="attr" x="288" y="578">Version</text>
+    <text class="attr" x="288" y="596">WrappedKey</text>
+  </g>
+  <g>
+    <rect class="box" x="496" y="528" width="244" height="194"/>
+    <rect class="head" x="497.5" y="529.5" width="241" height="30"/>
+    <path class="rel" d="M496 560 H740"/>
+    <text class="title" x="618" y="550" text-anchor="middle">OpenIddictApplications</text>
+    <text class="key" x="504" y="578">*</text><text class="attr" x="520" y="578">Id</text>
+    <text class="attr" x="520" y="596">ClientId</text>
+    <text class="attr" x="520" y="614">ClientType</text>
+    <text class="attr" x="520" y="632">ConsentType</text>
+    <text class="attr" x="520" y="650">ClientSecret</text>
+    <text class="attr" x="520" y="668">RedirectUris</text>
+    <text class="attr" x="520" y="686">Permissions</text>
+    <text class="attr" x="520" y="704">Requirements</text>
+  </g>
 </svg>
-<figcaption>Las tres de abajo no cuelgan del usuario. La auditoría sobrevive aunque la cuenta se borre, y el cliente OIDC existe antes que cualquier persona.</figcaption>
+<figcaption>Tres tablas apuntan al usuario y se borran con él. Las del recuadro no tienen clave foránea: la auditoría sigue aunque la cuenta desaparezca, la clave de datos es una sola fila y el cliente OIDC existe antes que cualquier persona. <code>UserId</code> de la auditoría no es una clave.</figcaption>
 </figure>
 <p>Identity también crea <code>AspNetRoles</code>, <code>AspNetUserRoles</code>, <code>AspNetRoleClaims</code>, <code>AspNetUserClaims</code> y <code>AspNetUserLogins</code>. En un laboratorio nuevo están vacías: CryptoLab no usa roles ni proveedores externos. <code>OpenIddictAuthorizations</code> y <code>OpenIddictTokens</code> también nacen vacías. <code>OpenIddictScopes</code> tiene una fila, <code>cryptolab_api</code>, cuyo recurso es <code>cryptolab-api</code>. <code>openid</code> y <code>offline_access</code> son del producto y no tienen fila.</p>
 <div class="table"><table>
@@ -474,31 +548,113 @@ sqlite3 data/api.db .schema</code></pre>
 <p>El sello de seguridad también está en la fila del usuario. No se copia aquí: con él se fabrican cookies.</p>
 
 <h2 id="data-api">api.db</h2>
-<figure>
-<svg class="er" viewBox="0 0 360 560" role="img" aria-labelledby="er-api-title">
-  <title id="er-api-title">Tablas principales de api.db</title>
-  <rect class="card" x="16" y="8" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="30">Accounts</text>
-  <text class="meta" x="32" y="48">dueño = sub del token</text>
-  <path class="rel" d="M180 60 V78"/>
-  <text class="meta" x="188" y="74">1 — N · única FK</text>
-  <rect class="card" x="16" y="84" width="328" height="52" rx="8"/>
-  <text class="name" x="32" y="106">Movements</text>
-  <text class="meta" x="32" y="124">se borra con la cuenta</text>
-  <rect class="card" x="16" y="160" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="188">Transfers · ids, sin FK</text>
-  <rect class="card" x="16" y="214" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="242">IdempotencyRecords</text>
-  <rect class="card" x="16" y="268" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="296">StepUpChallenges</text>
-  <rect class="card" x="16" y="322" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="350">StepUpConsumptions</text>
-  <rect class="card" x="16" y="376" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="404">OwnerLocks</text>
-  <rect class="card" x="16" y="430" width="328" height="44" rx="8"/>
-  <text class="name" x="32" y="458">AuditEvents · sin FK</text>
+<figure class="er-scroll">
+<svg class="er" viewBox="0 0 760 744" role="img" aria-labelledby="er-api-title">
+  <title id="er-api-title">Tablas principales de api.db y su única clave foránea</title>
+  <g>
+    <rect class="box" x="16" y="48" width="280" height="158"/>
+    <rect class="head" x="17.5" y="49.5" width="277" height="30"/>
+    <path class="rel" d="M16 80 H296"/>
+    <text class="title" x="156" y="70" text-anchor="middle">Accounts</text>
+    <text class="key" x="24" y="98">*</text><text class="attr" x="40" y="98">Id</text>
+    <text class="attr" x="40" y="116">OwnerSubject</text>
+    <text class="attr" x="40" y="134">Number</text>
+    <text class="attr" x="40" y="152">Kind</text>
+    <text class="attr" x="40" y="170">BalanceCents</text>
+    <text class="attr" x="40" y="188">HolderName</text>
+  </g>
+  <g>
+    <rect class="box" x="456" y="21" width="288" height="212"/>
+    <rect class="head" x="457.5" y="22.5" width="285" height="30"/>
+    <path class="rel" d="M456 53 H744"/>
+    <text class="title" x="600" y="43" text-anchor="middle">Movements</text>
+    <text class="key" x="464" y="71">*</text><text class="attr" x="488" y="71">Id</text>
+    <text class="key" x="464" y="89">#</text><text class="attr" x="488" y="89">AccountId</text>
+    <text class="attr" x="488" y="107">OccurredAt</text>
+    <text class="attr" x="488" y="125">Kind</text>
+    <text class="attr" x="488" y="143">AmountCents</text>
+    <text class="attr" x="488" y="161">CounterpartyMaskedHolder</text>
+    <text class="attr" x="488" y="179">CounterpartyAccountLast4</text>
+    <text class="attr" x="488" y="197">BalanceAfterCents</text>
+    <text class="attr" x="488" y="215">Description</text>
+  </g>
+  <path class="rel" d="M296 127 H428"/>
+  <path class="rel" d="M304 121 V133 M312 121 V133"/>
+  <circle class="opt" cx="436" cy="127" r="4.5"/>
+  <path class="rel" d="M444 127 L456 120 M444 127 H456 M444 127 L456 134"/>
+  <rect class="group" x="8" y="260" width="744" height="466"/>
+  <text class="glabel" x="24" y="280">Sin clave foránea: guardan ids, no dependen de la fila</text>
+  <g>
+    <rect class="box" x="16" y="304" width="236" height="194"/>
+    <rect class="head" x="17.5" y="305.5" width="233" height="30"/>
+    <path class="rel" d="M16 336 H252"/>
+    <text class="title" x="134" y="326" text-anchor="middle">Transfers</text>
+    <text class="key" x="24" y="354">*</text><text class="attr" x="40" y="354">Id</text>
+    <text class="attr" x="40" y="372">OwnerSubject</text>
+    <text class="attr" x="40" y="390">SourceAccountId</text>
+    <text class="attr" x="40" y="408">DestinationAccountId</text>
+    <text class="attr" x="40" y="426">AmountCents</text>
+    <text class="attr" x="40" y="444">Kind</text>
+    <text class="attr" x="40" y="462">StepUpUsed</text>
+    <text class="attr" x="40" y="480">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="304" width="236" height="194"/>
+    <rect class="head" x="265.5" y="305.5" width="233" height="30"/>
+    <path class="rel" d="M264 336 H500"/>
+    <text class="title" x="382" y="326" text-anchor="middle">IdempotencyRecords</text>
+    <text class="key" x="272" y="354">*</text><text class="attr" x="288" y="354">Id</text>
+    <text class="attr" x="288" y="372">OwnerSubject</text>
+    <text class="attr" x="288" y="390">Key</text>
+    <text class="attr" x="288" y="408">RequestHash</text>
+    <text class="attr" x="288" y="426">StatusCode</text>
+    <text class="attr" x="288" y="444">ContentType</text>
+    <text class="attr" x="288" y="462">ResponseJson</text>
+    <text class="attr" x="288" y="480">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="512" y="304" width="232" height="140"/>
+    <rect class="head" x="513.5" y="305.5" width="229" height="30"/>
+    <path class="rel" d="M512 336 H744"/>
+    <text class="title" x="628" y="326" text-anchor="middle">StepUpChallenges</text>
+    <text class="key" x="520" y="354">*</text><text class="attr" x="536" y="354">Id</text>
+    <text class="attr" x="536" y="372">OwnerSubject</text>
+    <text class="attr" x="536" y="390">Key</text>
+    <text class="attr" x="536" y="408">RequestHash</text>
+    <text class="attr" x="536" y="426">CreatedAt</text>
+  </g>
+  <g>
+    <rect class="box" x="16" y="516" width="236" height="86"/>
+    <rect class="head" x="17.5" y="517.5" width="233" height="30"/>
+    <path class="rel" d="M16 548 H252"/>
+    <text class="title" x="134" y="538" text-anchor="middle">StepUpConsumptions</text>
+    <text class="key" x="24" y="566">*</text><text class="attr" x="40" y="566">OwnerSubject</text>
+    <text class="key" x="24" y="584">*</text><text class="attr" x="40" y="584">AuthTimeUnixSeconds</text>
+  </g>
+  <g>
+    <rect class="box" x="264" y="516" width="236" height="86"/>
+    <rect class="head" x="265.5" y="517.5" width="233" height="30"/>
+    <path class="rel" d="M264 548 H500"/>
+    <text class="title" x="382" y="538" text-anchor="middle">OwnerLocks</text>
+    <text class="key" x="272" y="566">*</text><text class="attr" x="288" y="566">Subject</text>
+    <text class="attr" x="288" y="584">Token</text>
+  </g>
+  <g>
+    <rect class="box" x="512" y="516" width="232" height="194"/>
+    <rect class="head" x="513.5" y="517.5" width="229" height="30"/>
+    <path class="rel" d="M512 548 H744"/>
+    <text class="title" x="628" y="538" text-anchor="middle">AuditEvents</text>
+    <text class="key" x="520" y="566">*</text><text class="attr" x="536" y="566">Id</text>
+    <text class="attr" x="536" y="584">OccurredAt</text>
+    <text class="attr" x="536" y="602">UserId</text>
+    <text class="attr" x="536" y="620">EventType</text>
+    <text class="attr" x="536" y="638">Result</text>
+    <text class="attr" x="536" y="656">Action</text>
+    <text class="attr" x="536" y="674">Cause</text>
+    <text class="attr" x="536" y="692">CorrelationId</text>
+  </g>
 </svg>
-<figcaption>La única clave foránea es la del movimiento hacia su cuenta. Una transferencia guarda los ids y no depende de que la fila siga existiendo.</figcaption>
+<figcaption>La única clave foránea es la del movimiento hacia su cuenta, y se borra con ella. Una transferencia guarda los ids de las cuentas y no depende de que la fila siga existiendo. La clave de <code>StepUpConsumptions</code> es la pareja de las dos columnas marcadas.</figcaption>
 </figure>
 <div class="table"><table>
 <thead><tr><th>Tabla</th><th>Qué guarda</th><th>Cómo se protege</th></tr></thead>
