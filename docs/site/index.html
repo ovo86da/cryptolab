@@ -909,7 +909,7 @@ END;</code></pre>
 <p>Si intentas cambiar una fila a mano, SQLite se niega:</p>
 <figure class="term">
 <figcaption>Terminal</figcaption>
-<pre class="output"><code><span class="t-dim">$</span> sqlite3 data/identity.db "UPDATE AuditEvents SET Result='failure' WHERE Id=1;"
+<pre class="output"><code><span class="t-dim">$</span> <span class="t-cmd">sqlite3</span> <span class="t-path">data/identity.db</span> "<span class="t-key">UPDATE</span> AuditEvents <span class="t-key">SET</span> Result=<span class="t-string">'failure'</span> <span class="t-key">WHERE</span> Id=1;"
 <span class="t-bad">Error: stepping, La auditoría solo admite inserciones. (19)</span></code></pre>
 </figure>
 <div class="warn"><p>No alcanza contra quien tiene el archivo: puede quitar los triggers o reemplazar la base. En producción haría falta un almacén aparte de solo escritura, o un usuario de base sin permiso de <code>UPDATE</code> ni <code>DELETE</code>.</p></div>

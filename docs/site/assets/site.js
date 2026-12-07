@@ -1,5 +1,5 @@
 // Comportamiento del sitio de documentación (D01): índice, una sección a la vez, buscador,
-// tema y botón de copiar. Es un script clásico, sin módulos ES ni fetch: con file:// el
+// tema, color de los bloques y botón de copiar. Es un script clásico, sin módulos ES ni fetch: con file:// el
 // navegador bloquea los dos. Por eso el buscador lee la propia página y no un índice aparte.
 // Todo texto se inserta con textContent, nunca con innerHTML: lo que se escribe en el
 // buscador no puede convertirse en HTML (OWASP, DOM based XSS Prevention Cheat Sheet).
@@ -192,6 +192,70 @@
     if (event.key === 'Enter' && position < 0) { event.preventDefault(); links[0].click(); }
     if (event.key === 'ArrowDown') { event.preventDefault(); links[Math.min(position + 1, links.length - 1)].focus(); }
     if (event.key === 'ArrowUp') { event.preventDefault(); (position > 0 ? links[position - 1] : input).focus(); }
+  });
+
+  // --- Color de los bloques ---
+  // Parte el texto en trozos y le da una clase a cada uno. El texto no cambia: copiar y buscar
+  // siguen igual, y sin JavaScript el bloque se lee en un solo color.
+  var subcommands = /^(git|dotnet|npm|npx|brew|docker)$/;
+  var sqlToken = /('[^']*')|\b(SELECT|AS|FROM|WHERE|IN|ORDER|BY|DESC|LIMIT|CREATE|TRIGGER|IF|NOT|EXISTS|BEFORE|UPDATE|ON|BEGIN|END|RAISE|ABORT|SET)\b/g;
+
+  function paint(target, text, pattern, classes) {
+    var last = 0;
+    text.replace(pattern, function (match) {
+      var groups = Array.prototype.slice.call(arguments, 1, 1 + classes.length);
+      var at = arguments[1 + classes.length];
+      target.append(text.slice(last, at), element('span', match, classes[groups.findIndex(Boolean)]));
+      last = at + match.length;
+      return match;
+    });
+    target.append(text.slice(last));
+  }
+
+  function wordClass(word) {
+    if (word === '\\' || word === '--') { return 't-dim'; }
+    if (word[0] === '-') { return 't-option'; }
+    if (word[0] === '<') { return 't-slot'; }
+    if (/^https?:/.test(word)) { return 't-url'; }
+    return /[/~]|\.[a-z]/.test(word) ? 't-path' : '';
+  }
+
+  function paintCommand(target, text) {
+    var previous = '';
+    var position = 0; // 0: programa; 1: subcomando; 2: lo demás.
+    (text.match(/"[^"]*"|\s+|[^\s"]+/g) || []).forEach(function (token) {
+      if (/^\s/.test(token)) {
+        // Una línea que sigue a «\» continúa el mismo comando.
+        if (token.indexOf('\n') >= 0 && previous !== '\\') { position = 0; }
+        target.append(token);
+        return;
+      }
+      if (/^"(SELECT|UPDATE) /.test(token)) {
+        paint(target, token, sqlToken, ['t-string', 't-key']);
+      } else if (token[0] === '"') {
+        target.append(element('span', token, 't-string'));
+      } else {
+        var name = position === 0 ? 't-cmd' : (position === 1 && /^[a-z][a-z-]*$/.test(token) ? 't-sub' : wordClass(token));
+        target.append(name ? element('span', token, name) : token);
+      }
+      position = position === 0 && subcommands.test(token) ? 1 : 2;
+      previous = token;
+    });
+  }
+
+  document.querySelectorAll('pre > code').forEach(function (code) {
+    // Los logs ya traen sus colores en el HTML.
+    if (code.children.length > 0) { return; }
+    var text = code.textContent;
+    code.textContent = '';
+    if (!code.parentElement.classList.contains('output')) {
+      paintCommand(code, text);
+    } else if (/^CREATE /.test(text)) {
+      paint(code, text, sqlToken, ['t-string', 't-key']);
+    } else {
+      // Campos de una plantilla de log, o la letra con que git marca un archivo cambiado o borrado.
+      paint(code, text, /(\{\w+\})|^(M)(?= )|^(D)(?= )/gm, ['t-action', 't-warn', 't-bad']);
+    }
   });
 
   // --- Copiar ---

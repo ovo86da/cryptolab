@@ -124,6 +124,20 @@ test('copiar entrega el comando exacto', async ({ page, context }) => {
     .toBe('dotnet run --project tools/CryptoLab.Tool -- up');
 });
 
+test('todos los bloques de código tienen color, y su texto no cambia', async ({ page, browser }) => {
+  const read = (nodes: Element[]) => nodes.map((node) => node.textContent);
+  const painted = page.locator('pre > code');
+  expect(await painted.evaluateAll((nodes) =>
+    nodes.filter((node) => !node.querySelector('[class^="t-"]')).map((node) => node.textContent))).toEqual([]);
+  // Sin JavaScript nadie colorea: ese es el texto original.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.goto(site);
+  const original = await plain.locator('pre > code').allTextContents();
+  expect(await painted.evaluateAll(read)).toEqual(original);
+  await context.close();
+});
+
 test('sin JavaScript se lee el documento entero', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, offline: true });
   const page = await context.newPage();
