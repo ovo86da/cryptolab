@@ -150,6 +150,48 @@ test('en una pantalla angosta nada desborda y el índice se abre con su botón',
   await expect(page.locator('#toc')).toBeVisible();
 });
 
+test('cada componente de la arquitectura se recorre con el teclado', async ({ page }) => {
+  await page.goto(`${site}#architecture`);
+  const order = ['browser', 'web', 'identity', 'api', 'idpdb', 'apidb', 'keys', 'tool', 'attack'];
+  const radios = page.locator('#architecture-picker [role="radio"]');
+  await expect(radios).toHaveCount(order.length);
+  await radios.first().focus();
+  for (let index = 0; index < order.length; index++) {
+    if (index > 0) {
+      await page.keyboard.press('ArrowRight');
+    }
+    const id = order[index];
+    await expect(radios.nth(index)).toBeFocused();
+    await expect(radios.nth(index)).toHaveAttribute('aria-checked', 'true');
+    const article = page.locator(`#architecture-detail article[data-node="${id}"]`);
+    await expect(article).toBeVisible();
+    await expect(article).toContainText('Función');
+    await expect(article).toContainText('Conexiones');
+    await expect(page.locator(`.arch-wide [data-node="${id}"]`)).toHaveClass(/is-on/);
+  }
+});
+
+test('cada flujo se recorre de principio a fin con el teclado', async ({ page }) => {
+  const flows = ['flow-passkey', 'flow-totp', 'flow-activate', 'flow-register', 'flow-transfer', 'flow-logout'];
+  for (const id of flows) {
+    await page.goto(`${site}#${id}`);
+    const buttons = page.locator(`h2#${id} + .flow ol button`);
+    const count = await buttons.count();
+    expect(count, id).toBeGreaterThan(4);
+    await buttons.first().focus();
+    for (let index = 0; index < count; index++) {
+      if (index > 0) {
+        await page.keyboard.press('ArrowDown');
+      }
+      await expect(buttons.nth(index)).toBeFocused();
+      await expect(buttons.nth(index)).toHaveAttribute('aria-current', 'step');
+      const why = buttons.nth(index).locator('xpath=following-sibling::p[1]');
+      expect((await why.innerText()).trim().length).toBeGreaterThan(20);
+    }
+    await expect(buttons.last()).toHaveAttribute('aria-current', 'step');
+  }
+});
+
 test('sin rutas personales, y Mailpit solo en "Recorrer las etapas"', async ({ page }) => {
   const source = readFileSync(file, 'utf8');
   expect(source).not.toMatch(/\/Users\/|~\/Documents|fuente-app/);
