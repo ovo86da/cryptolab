@@ -70,3 +70,6 @@ security/reports/
 coverage/
 *.coverage
 *.log
+
+## VScode config
+.vscode/settings.json
