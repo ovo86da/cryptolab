@@ -396,7 +396,7 @@ El índice conserva el orden que pidió el instructor: inicio, empezar, etapas, 
 ### D01 · Base del sitio y secciones de entrada
 
 - **Prioridad:** Imprescindible · **Rol:** Frontend · **Depende de:** `v1.0.0`
-- **Leer:** `README.md`; `global.json`, `Directory.Packages.props` y `tests/e2e/package.json`; plan maestro §5, §6, §7 y §9; ADR 0001 y 0002; "Dónde estamos en el proceso" de la bitácora; los títulos de este plan; "Problemas conocidos" de `instructor-guide.md`; `.claude/agents/`, `.claude/skills/`, `.claude/rules/` y `.githooks/pre-commit`; `tools/CryptoLab.Tool`; los mensajes de las etiquetas (`git tag -n9`) y `git diff --stat` entre etiquetas consecutivas.
+- **Leer:** `README.md`; `global.json`, `Directory.Packages.props` y `tests/e2e/package.json`; plan maestro §5, §6, §7 y §9; ADR 0001 y 0002; "Dónde estamos en el proceso" de la bitácora; los títulos de este plan; "Problemas conocidos" de `preparation-guide.md`; `.claude/agents/`, `.claude/skills/`, `.claude/rules/` y `.githooks/pre-commit`; `tools/CryptoLab.Tool`; los mensajes de las etiquetas (`git tag -n9`) y `git diff --stat` entre etiquetas consecutivas.
 - **Qué hace:**
   - La base: `index.html`, `site.css`, `site.js` y `site.spec.ts` con su configuración.
   - **Inicio:** qué es CryptoLab y qué demuestra; que corre en local en una Mac; el stack con las versiones exactas de los archivos; las decisiones de arquitectura principales; y cómo se construyó: 11 pasos y tareas pequeñas, una por una (T01 a T20, las correcciones S01 a S04 y las de la entrega, sin sus ids repetidos).
@@ -427,14 +427,14 @@ El índice conserva el orden que pidió el instructor: inicio, empezar, etapas, 
 ### D03 · Guía práctica, pruebas, threat model y cierre
 
 - **Prioridad:** Imprescindible · **Rol:** Frontend Tester · **Depende de:** D02
-- **Leer:** "Demostración en clase" y "Limitaciones del laboratorio que se documentan" de los requisitos; `test-plan.md` sin el inventario; `tests/e2e/support/` y las specs `demo`, `attack-page` y `account-navigation`; "Ataques" de `instructor-guide.md`; "Semgrep" del README; `security-review.md`, resumen, estado de los hallazgos y §5; `threat-model.md` §1, §2, §3, §6 y §7, y de §4 solo las amenazas que se citen; los títulos de `abuse-cases.md` y los casos que se citen. Como lista de ejercicios, fuera del repositorio: `~/Documents/Curso/guia-prueba-manual.md`, anterior al paso 11 y con notas del instructor, que no se copian.
+- **Leer:** "Demostración en clase" y "Limitaciones del laboratorio que se documentan" de los requisitos; `test-plan.md` sin el inventario; `tests/e2e/support/` y las specs `demo`, `attack-page` y `account-navigation`; "Ataques" de `preparation-guide.md`; "Semgrep" del README; `security-review.md`, resumen, estado de los hallazgos y §5; `threat-model.md` §1, §2, §3, §6 y §7, y de §4 solo las amenazas que se citen; los títulos de `abuse-cases.md` y los casos que se citen. Como lista de ejercicios, fuera del repositorio: `~/Documents/Curso/guia-prueba-manual.md`, anterior al paso 11 y con notas del instructor, que no se copian.
 - **Qué hace:**
   - **Capturas:** `capture.spec.ts` recorre cada pantalla con el laboratorio y los ayudantes que ya usan las E2E, y guarda los PNG en `docs/site/img/` con nombre y tamaño fijos. No entra en la corrida normal de `npx playwright test`.
   - **Guía práctica:** demostración principal, gestión de la cuenta, transferencias, ataques, sesión, mirar por dentro y pruebas automáticas. Cada ejercicio lleva objetivo, pasos, qué deberías ver (con captura), por qué y requisito. Lo que se mira en DevTools, la terminal o la base va como texto, no como captura.
   - **Pruebas y herramientas:** xUnit, Playwright con autenticador virtual, Gitleaks y Semgrep: cómo se ejecutan, qué cubren y dónde entran en el flujo de trabajo. Lo que solo está en la teoría (CI, SCA, SBOM, triage local y lo demás de §9 y §10 del plan maestro que no se hizo) va marcado "solo teoría".
   - **Threat model:** diagrama de flujo de datos con los límites de confianza, STRIDE con una amenaza real por categoría, casos de abuso elegidos con su prueba, y riesgos aceptados.
   - **Glosario** y **Referencias** de todo el sitio.
-  - **Cierre:** enlace al sitio en el README; corregir en el README y en `instructor-guide.md` las frases que dicen que `v1.0.0` podría no existir; fecha final y lectura completa del sitio como estudiante.
+  - **Cierre:** enlace al sitio en el README; corregir en el README y en `preparation-guide.md` las frases que dicen que `v1.0.0` podría no existir; fecha final y lectura completa del sitio como estudiante.
 - **Capturas que aporta el instructor**, ya entregadas en `~/Documents/Curso/capturas/` y revisadas (solo muestran `localhost` y `ana@cryptolab.test`). Se copian a `docs/site/img/`: `touch-id-register.png` (registrar la passkey), `touch-id-login.png` (entrar con ella) y `touch-id-step-up.png` (confirmar los USD 2.000).
 - **Si no cabe en la sesión:** se detiene con la guía práctica y las pruebas terminadas, y el threat model, el glosario, las referencias y el cierre pasan a D04, con la aprobación del instructor.
 - **Hecho cuando:** las 16 secciones están en el índice; `capture.spec.ts` regenera todas las capturas desde un laboratorio nuevo; `site.spec.ts` pasa; cada ejercicio cita un requisito que existe y se comprobó con una E2E o a mano, y lo que no se comprobó se dice; `dotnet build`, `dotnet test` y `npx playwright test` pasan, y las cantidades de pruebas del sitio son las de esa corrida; Gitleaks y la corrida de Semgrep del README terminan sin hallazgos; y `git diff v1.0.0 -- src tools openapi.yaml global.json Directory.Packages.props` sale vacío: el sitio describe la misma aplicación que la etiqueta.
@@ -455,8 +455,8 @@ El índice conserva el orden que pidió el instructor: inicio, empezar, etapas, 
 ## Fuera de este plan
 
 - AGENTS.md, rules, hooks y MCP: paso 6 del recorrido y §13 del plan maestro. Hecho en la etiqueta `stage-03-agent-setup`.
-- README de instalación nativa y guía del instructor: entrega del paso 11 (etiqueta `v1.0.0`). El devcontainer no entra en v1.0.0; queda como mejora futura (2026-12-07).
-- La guía del instructor advierte que reiniciar el servidor de identidad cierra las sesiones (RS-57, RS-58). No hay buzón: ningún componente envía correo.
+- README de instalación nativa y guía de preparación: entrega del paso 11 (etiqueta `v1.0.0`). El devcontainer no entra en v1.0.0; queda como mejora futura (2026-12-07).
+- La guía de preparación advierte que reiniciar el servidor de identidad cierra las sesiones (RS-57, RS-58). No hay buzón: ningún componente envía correo.
 
 ## Cobertura
 

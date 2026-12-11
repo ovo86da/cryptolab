@@ -1,7 +1,7 @@
 # CryptoLab — Plan maestro
 
 **Versión:** 0.7 · 3 de diciembre de 2026  
-**Estado:** pasos 1 a 11 hechos (etiqueta `v1.0.0`): la aplicación está completa, probada, revisada y documentada (README y `docs/instructor-guide.md`). Sigue la preparación de la clase. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
+**Estado:** pasos 1 a 11 hechos (etiqueta `v1.0.0`): la aplicación está completa, probada, revisada y documentada (README y `docs/preparation-guide.md`). Sigue la preparación de la clase. El detalle de cada paso está en la tabla "Dónde estamos en el proceso" de `docs/decision-log.md`.
 
 ## 1. Objetivo y autoridad del documento
 Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por IA, criptografía y autenticación moderna. Simular un proyecto empresarial real: requisitos, diseño, implementación, pruebas, seguridad y aprobación humana. Este documento es la referencia general para instructor y agentes; no autoriza implementar decisiones pendientes. Los ADR aprobados y contratos detallarán las decisiones técnicas. Ante contradicciones, detener la tarea y consultar al instructor. Actualizar este plan cuando se aprueben cambios; conservar historial en Git. Las decisiones del día a día se registran en `docs/decision-log.md`.
@@ -11,7 +11,7 @@ Preparar un curso práctico de cuatro horas sobre desarrollo seguro asistido por
 - CryptoLab: aplicación terminada, compilada, probada y revisada antes de clase. Los estudiantes reciben el repositorio completo, con etiquetas por etapa; sin secretos ni soluciones del examen.
 - Mini app de passkeys: se genera en vivo en clase con unos pocos prompts (ver §5). Repositorio aparte, con punto de partida preparado, prompts en orden y etiquetas de respaldo.
 - Documentación, configuraciones, prompts, scripts, pruebas y evidencias reales reutilizables.
-- Guía del instructor: instalación, comandos, demostraciones, resultados esperados y alternativas ante fallos.
+- Guía de preparación: instalación, comandos, demostraciones, resultados esperados y alternativas ante fallos.
 - Examen de selección múltiple de 25 minutos, con 20 preguntas, y solucionario separado.
 
 Trabajar teoría y proyecto en paralelo: discutir concepto → aprobar decisión → producir archivos → delegar tarea acotada → comprobar resultados → actualizar presentación.

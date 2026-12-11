@@ -1,4 +1,4 @@
-# Guía del instructor
+# Guía de preparación
 
 Consulta para el día de la clase. La instalación completa, los usuarios y las etiquetas están en el [README](../README.md). Aquí solo está lo que se hace en el aula.
 
