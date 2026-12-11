@@ -5,7 +5,7 @@ Laboratorio del curso de desarrollo seguro: un banco ficticio, con datos fictici
 La clase corre con el SDK de .NET 10 instalado en la máquina (macOS, Linux o Windows). No hay contenedor de desarrollo en esta entrega: queda como mejora futura. No hay CI: las pruebas se corren en local y el repositorio solo guarda el código. Ningún componente envía correo; no hay buzón.
 
 - **Sitio para los estudiantes:** [docs/site/index.html](docs/site/index.html). Se abre con doble clic, sin servidor y sin internet.
-- **Guía del instructor:** [docs/instructor-guide.md](docs/instructor-guide.md)
+- **Guía de preparación:** [docs/preparation-guide.md](docs/preparation-guide.md)
 - **Plan maestro:** [CRYPTOLAB-MASTER-PLAN.md](CRYPTOLAB-MASTER-PLAN.md)
 - **Decisiones:** [docs/decision-log.md](docs/decision-log.md) y [docs/adr/](docs/adr/)
 
@@ -119,7 +119,7 @@ Detén `up` antes.
 dotnet run --project tools/CryptoLab.Tool -- reset
 ```
 
-Borra las bases de `data/`. Al volver a arrancar en Development, cada componente crea la suya con los usuarios y los saldos de abajo. No toca las claves. Las passkeys que el navegador guardó en el llavero siguen ahí: después de un `reset` hay que borrarlas a mano (ver la guía del instructor).
+Borra las bases de `data/`. Al volver a arrancar en Development, cada componente crea la suya con los usuarios y los saldos de abajo. No toca las claves. Las passkeys que el navegador guardó en el llavero siguen ahí: después de un `reset` hay que borrarlas a mano (ver la guía de preparación).
 
 ## Usuarios de laboratorio
 
@@ -199,7 +199,7 @@ De `stage-04-scaffolding` a `stage-07-security`, `up` todavía arranca el buzón
 | `stage-05-implementation` | La aplicación de T04 a T20, con el ensayo E2E de la demostración. |
 | `stage-06-testing` | Lo anterior más el plan de pruebas y el inventario de casos negativos. |
 | `stage-07-security` | Revisión de seguridad y correcciones S01 a S04: reautenticación ligada a la sesión y a la acción, CSRF, política de contraseñas y la lista de rutas publicadas. |
-| `v1.0.0` | La entrega de la clase: lo de `stage-07-security`, más las correcciones del ensayo (navegación de la cuenta) y sin buzón. Este README y la guía del instructor. La etiqueta está en el repositorio. |
+| `v1.0.0` | La entrega de la clase: lo de `stage-07-security`, más las correcciones del ensayo (navegación de la cuenta) y sin buzón. Este README y la guía de preparación. La etiqueta está en el repositorio. |
 
 ## Usar con Claude Code o Cursor
 

@@ -12,7 +12,7 @@
 //   (US-20 ❌3). Aquí está la otra mitad de la fila: la misma clave dos veces en la API.
 //
 // La passkey es la del autenticador virtual de Chromium (RNF-06). Touch ID y Safari no
-// se pueden automatizar: la guía del instructor los comprueba a mano.
+// se pueden automatizar: la guía de preparación los comprueba a mano.
 import { cp, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
