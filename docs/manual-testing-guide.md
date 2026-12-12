@@ -47,13 +47,14 @@ Agrega **Ana** y **Bruno** a tu app autenticadora: elige introducir la clave a m
 
 El laboratorio usa tres archivos secretos, que se crean con `keys init` en el paso siguiente:
 
-| Archivo | Para qué se usa aquí | En producción |
-|---|---|---|
-| `master.key` | Cifra la clave de datos, que a su vez cifra las semillas TOTP | KMS o HSM. Es el caso típico: la clave maestra nunca sale de ahí y la app le pide descifrar la clave de datos |
-| `pepper.key` | Cifra los hashes de las contraseñas | KMS o HSM. También sirve un gestor de secretos, pero entonces la clave llega a la memoria de la app |
-| `web-client.secret` | Es la "contraseña" con la que el banco se identifica ante el servidor de identidad | Gestor de secretos (AWS Secrets Manager, Azure Key Vault Secrets, Vault) |
+| Clave | Para qué se usa aquí | En producción, dónde vive | En producción, ¿la cifras tú? |
+|---|---|---|---|
+| `master.key` | Cifra la clave de datos, que a su vez cifra las semillas TOTP | KMS o HSM. Es el caso típico: se crea ahí y nunca sale; la app le pide descifrar la clave de datos | No |
+| Clave de datos (no es un archivo) | Cifra las semillas TOTP. Se guarda en la base de datos, cifrada con `master.key` | En tu base de datos, cifrada por la clave maestra | Sí, pidiéndoselo al KMS |
+| `pepper.key` | Cifra los hashes de las contraseñas | KMS o HSM: se crea ahí y no sale. También sirve un gestor de secretos, pero entonces la clave llega a la memoria de la app | No |
+| `web-client.secret` | Es la "contraseña" con la que el banco se identifica ante el servidor de identidad | Gestor de secretos (AWS Secrets Manager, Azure Key Vault Secrets, Vault), que lo cifra al guardarlo | No |
 
-En este laboratorio se guardan en la carpeta `~/.cryptolab/keys` (en Windows, `%USERPROFILE%\.cryptolab\keys`), fuera del repositorio. Tenerlas en archivos es solo para mostrar el patrón. Los permisos y cómo usar otra carpeta están en la sección [Claves del README](../README.md#claves).
+En este laboratorio, los tres archivos se guardan sin cifrar en la carpeta `~/.cryptolab/keys` (en Windows, `%USERPROFILE%\.cryptolab\keys`), fuera del repositorio. Tenerlos en archivos es solo para mostrar el patrón. Los permisos y cómo usar otra carpeta están en la sección [Claves del README](../README.md#claves).
 
 ### Arrancar
 
