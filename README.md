@@ -5,6 +5,7 @@ Laboratorio del curso de desarrollo seguro: un banco ficticio, con datos fictici
 La clase corre con el SDK de .NET 10 instalado en la máquina (macOS, Linux o Windows). No hay contenedor de desarrollo en esta entrega: queda como mejora futura. No hay CI: las pruebas se corren en local y el repositorio solo guarda el código. Ningún componente envía correo; no hay buzón.
 
 - **Sitio para los estudiantes:** [docs/site/index.html](docs/site/index.html). Se abre con doble clic, sin servidor y sin internet.
+- **Guía de prueba manual:** [docs/manual-testing-guide.md](docs/manual-testing-guide.md). Para usar el banco por primera vez y probar a mano sus controles, paso a paso.
 - **Guía de preparación:** [docs/preparation-guide.md](docs/preparation-guide.md)
 - **Plan maestro:** [CRYPTOLAB-MASTER-PLAN.md](CRYPTOLAB-MASTER-PLAN.md)
 - **Decisiones:** [docs/decision-log.md](docs/decision-log.md) y [docs/adr/](docs/adr/)
