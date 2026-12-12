@@ -109,7 +109,9 @@ Escuchan en loopback: otra máquina de la red del aula no llega. No hay puerto d
 
 `keys init` crea `master.key`, `pepper.key` y `web-client.secret` en `~/.cryptolab/keys` (en Windows, `%USERPROFILE%\.cryptolab\keys`). Una vez por máquina. Si ya existe alguno de los tres, no crea ninguno ni cambia nada: perder una clave deja ilegibles las semillas TOTP y los hashes. En macOS y Linux los archivos quedan en modo `600` y la carpeta en `700`. En Windows no se aplica ese modo: el archivo hereda la ACL de la carpeta del usuario (limitación de RS-35).
 
-Otra carpeta: `--keys-path <carpeta>` o la variable `CryptoLab__KeysPath`. Las claves en un archivo son solo para mostrar el patrón; en producción irían en un KMS o un HSM.
+**Usar otra carpeta (opcional).** Para guardar las claves en un sitio distinto de `~/.cryptolab/keys`, agrega `--keys-path <carpeta>` a `keys init` y también a `up`, o define la variable `CryptoLab__KeysPath` antes de ejecutarlos. Elige una carpeta fuera del repositorio.
+
+Guardar las claves en archivos es solo para mostrar el patrón. En producción, `master.key` y `pepper.key` irían en un KMS o un HSM, y `web-client.secret` en un gestor de secretos.
 
 ### Volver al estado inicial
 
