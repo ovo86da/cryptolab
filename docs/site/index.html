@@ -2110,6 +2110,923 @@ docker run --rm --network none \
 <pre><code>git log --oneline --grep=S04</code></pre>
 </section>
 
+<!-- ============================== Código ============================== -->
+<section id="code">
+<h1>Código</h1>
+<p class="lead">Las passkeys por dentro: el código que las registra, las guarda y las usa para entrar, con qué protege cada paso y qué ataque evita.</p>
+<p>Los números de línea corresponden al estado actual del repositorio. Si el código cambia, busca por el nombre del método. Las rutas parten de la carpeta <code>cryptolab/</code>. En VS Code o Cursor, <code>Cmd+P</code>, pega la ruta con la línea (<code>archivo.cs:61</code>) y pulsa Enter.</p>
+
+<h2 id="code-intro">Intro</h2>
+<h3>Los cuatro proyectos</h3>
+<div class="table"><table>
+<thead><tr><th>Proyecto</th><th>Qué es</th><th>Dirección</th></tr></thead>
+<tbody>
+<tr><td><code>CryptoLab.Identity</code></td><td>Comprueba quién eres: contraseña, TOTP, passkeys y emisión de tokens</td><td><code>https://localhost:7101</code></td></tr>
+<tr><td><code>CryptoLab.Web</code></td><td>Las pantallas del banco. Es un BFF: guarda los tokens en el servidor y al navegador le da una cookie</td><td><code>https://localhost:7102</code></td></tr>
+<tr><td><code>CryptoLab.Api</code></td><td>Las cuentas y transferencias. Valida el token y decide si la operación se permite</td><td><code>https://localhost:7103</code></td></tr>
+<tr><td><code>CryptoLab.Common</code></td><td>Biblioteca con el código que usan los otros tres. No se ejecuta sola</td><td>No tiene</td></tr>
+</tbody></table></div>
+<p>El banco son tres aplicaciones separadas. Identity comprueba quién eres, Web muestra las pantallas y la API mueve el dinero. Common no es una cuarta aplicación: es código compartido que las otras tres incluyen al compilar. Todo lo de passkeys está en Identity. La web y la API nunca ven la credencial.</p>
+
+<h3>Qué hay en Common</h3>
+<div class="table"><table>
+<thead><tr><th>Archivo</th><th>Para qué sirve</th></tr></thead>
+<tbody>
+<tr><td><code>CryptoLabStartup.cs</code>, <code>CryptoLabOptions.cs</code></td><td>Comprueban la configuración y las claves. Si falta algo, la app no arranca</td></tr>
+<tr><td><code>CryptoLabHostExtensions.cs</code></td><td>Manejo de errores y cabeceras contra el clickjacking</td></tr>
+<tr><td><code>LabKeys.cs</code></td><td>Representa <code>master.key</code> y <code>pepper.key</code>. Los archivos están fuera del repositorio y solo los carga Identity</td></tr>
+<tr><td><code>CryptoLabDataProtection.cs</code></td><td>Claves con las que ASP.NET Core protege, entre otras cosas, las cookies. Viven en la memoria de cada proceso</td></tr>
+<tr><td><code>LocalReturnUrl.cs</code></td><td>Evita que un <code>returnUrl</code> lleve a otro sitio (open redirect)</td></tr>
+<tr><td><code>StepUpBinding.cs</code></td><td>Liga la reautenticación a un desafío concreto</td></tr>
+<tr><td><code>LabPeople.cs</code></td><td>Usuarios de prueba, con el mismo id en Identity y en la API</td></tr>
+</tbody></table></div>
+<p>Compartir código no es compartir datos: Identity usa <code>data/identity.db</code> y la API usa <code>data/api.db</code>.</p>
+
+<h3>Cómo funciona una passkey</h3>
+<p>Una passkey es un par de claves. La privada firma y se queda en el autenticador o en su gestor de passkeys. La pública verifica y es la que guarda el servidor.</p>
+<p>Hay dos momentos. En el <strong>registro</strong> se crea el par y el servidor guarda la clave pública. En el <strong>inicio de sesión</strong> el servidor manda un número aleatorio, el challenge; el autenticador lo firma y el servidor comprueba la firma.</p>
+<div class="table"><table>
+<thead><tr><th>Momento</th><th>Navegador</th><th>Servidor</th></tr></thead>
+<tbody>
+<tr><td>Registro</td><td><code>navigator.credentials.create()</code></td><td><code>PerformPasskeyAttestationAsync</code> y <code>AddOrUpdatePasskeyAsync</code></td></tr>
+<tr><td>Inicio de sesión</td><td><code>navigator.credentials.get()</code></td><td><code>PasskeySignInAsync</code></td></tr>
+</tbody></table></div>
+<p>Dos objetos de ASP.NET Core Identity aparecen todo el tiempo: <strong><code>UserManager</code></strong> administra los datos del usuario (buscarlo y guardar, listar o borrar sus passkeys) y <strong><code>SignInManager</code></strong> se encarga de la autenticación (crear challenges, comprobar respuestas y abrir la sesión).</p>
+
+<h2 id="code-tour">El recorrido</h2>
+<p>Sigue la vida de una passkey, desde que se registra hasta que se usa para entrar. En cada paso se ve también <strong>qué protege</strong> y <strong>qué ataque evita</strong>.</p>
+<div class="table"><table>
+<thead><tr><th>Parada</th><th>Archivo</th></tr></thead>
+<tbody>
+<tr><td><a href="#code-stop-1">1. La librería</a></td><td><a href="../../src/CryptoLab.Identity/CryptoLabIdentityHost.cs"><code>src/CryptoLab.Identity/CryptoLabIdentityHost.cs:66</code></a></td></tr>
+<tr><td><a href="#code-stop-2">2. El navegador</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:20</code></a></td></tr>
+<tr><td><a href="#code-stop-3">3. El registro</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:45</code></a> y <a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:142</code></a></td></tr>
+<tr><td><a href="#code-stop-4">4. La base de datos</a></td><td><a href="../../src/CryptoLab.Identity/Data/ApplicationDbContext.cs"><code>src/CryptoLab.Identity/Data/ApplicationDbContext.cs:10</code></a></td></tr>
+<tr><td><a href="#code-stop-5">5. La configuración</a></td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:61</code></a></td></tr>
+<tr><td><a href="#code-stop-6">6. El inicio de sesión</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Login.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Login.razor:93</code></a> y <a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:261</code></a></td></tr>
+<tr><td><a href="#code-stop-7">7. El challenge de un solo uso</a></td><td><a href="../../src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs"><code>src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs:55</code></a></td></tr>
+<tr><td><a href="#code-stop-8">8. El phishing</a></td><td><a href="../../tools/CryptoLab.AttackPage/wwwroot/passkey.js"><code>tools/CryptoLab.AttackPage/wwwroot/passkey.js:18</code></a></td></tr>
+<tr><td><a href="#code-stop-9">9. Las pruebas</a></td><td><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:172</code></a></td></tr>
+<tr><td><a href="#code-stop-10">10. Common</a></td><td><a href="../../src/CryptoLab.Common/LocalReturnUrl.cs"><code>src/CryptoLab.Common/LocalReturnUrl.cs:17</code></a></td></tr>
+</tbody></table></div>
+<div class="table"><table>
+<thead><tr><th>Parte</th><th>Paradas</th><th>Qué cuenta</th></tr></thead>
+<tbody>
+<tr><td>Preparación</td><td>1</td><td>Dónde se activan las passkeys: la librería hace la criptografía</td></tr>
+<tr><td>Registro</td><td>2, 3, 4</td><td>El navegador crea las claves, el servidor valida y guarda la pública, y en la base solo queda la pública</td></tr>
+<tr><td>Configuración</td><td>5</td><td>Qué passkeys acepta el servidor: dominio, huella obligatoria y origin exacto</td></tr>
+<tr><td>Inicio de sesión</td><td>6</td><td>El navegador firma el challenge y el servidor comprueba la firma</td></tr>
+<tr><td>Defensas</td><td>7, 8, 9</td><td>Replay (challenge de un solo uso), phishing (origin) y las pruebas que lo demuestran</td></tr>
+<tr><td>Extra</td><td>10</td><td>Por qué el código de seguridad compartido va en un solo sitio</td></tr>
+</tbody></table></div>
+<p>Tres ideas recorren todas las paradas:</p>
+<ol class="steps">
+  <li>El servidor solo guarda la clave pública.</li>
+  <li>La firma está ligada al sitio y al challenge, y por eso resiste el phishing.</li>
+  <li>La librería hace la criptografía, pero la configuración, el challenge de un solo uso y la reautenticación son responsabilidad nuestra.</li>
+</ol>
+
+<!-- Parada 1 -->
+<h2 id="code-stop-1">Parada 1. La librería</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Identity/CryptoLabIdentityHost.cs"><code>src/CryptoLab.Identity/CryptoLabIdentityHost.cs:66</code></a>. El paquete es <code>Microsoft.AspNetCore.Identity.EntityFrameworkCore</code>, en <code>Directory.Packages.props:17</code>.</p>
+<p><strong class="topic">Dónde estamos:</strong> en el arranque del servidor de identidad. Este código se ejecuta una vez, al iniciar la app, y decide qué piezas va a usar.</p>
+<p>No programamos la criptografía de las passkeys ni instalamos una librería externa de WebAuthn. La trae ASP.NET Core Identity, que en .NET 10 ya incluye passkeys; nosotros la activamos y la configuramos. En seguridad no se programa la criptografía a mano: se usa una librería probada y se configura bien. Todo el recorrido muestra esa división del trabajo.</p>
+
+<h3>Paso 1. Activar Identity</h3>
+<p>Líneas 66 a 69:</p>
+<pre><code>builder.Services.AddIdentityCore&lt;ApplicationUser&gt;(options =&gt;
+    {
+        options.SignIn.RequireConfirmedAccount = true;
+        options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;</code></pre>
+<ul>
+  <li><code>AddIdentityCore&lt;ApplicationUser&gt;</code> activa ASP.NET Core Identity. <code>ApplicationUser</code> es nuestra clase de usuario.</li>
+  <li><code>options =&gt; { ... }</code> es una función donde se ajusta la configuración.</li>
+  <li><code>RequireConfirmedAccount = true</code> exige que la cuenta esté confirmada para entrar.</li>
+  <li><code>SchemaVersion = Version3</code> elige la versión de las tablas que incluye passkeys.</li>
+</ul>
+<p>Identity crea sus propias tablas: <code>AspNetUsers</code>, <code>AspNetRoles</code> y otras. Ese conjunto se llama el <strong>esquema</strong>, y cada cambio es una versión. Las anteriores guardan usuarios, contraseñas, roles y logins externos, pero no tienen dónde guardar passkeys. La versión 3, que llegó con .NET 10, añade <code>AspNetUserPasskeys</code>. Sin esa línea no habría dónde guardar la clave pública.</p>
+
+<h3>Paso 2. Dónde se guarda y quién gestiona el inicio</h3>
+<p>Líneas 86 a 88:</p>
+<pre><code>.AddEntityFrameworkStores&lt;ApplicationDbContext&gt;()
+.AddUserManager&lt;CryptoLabUserManager&gt;()
+.AddSignInManager&lt;CryptoLabSignInManager&gt;()</code></pre>
+<ul>
+  <li><code>AddEntityFrameworkStores</code> guarda los datos en nuestra base con Entity Framework, que convierte objetos de C# en filas de una tabla.</li>
+  <li><code>AddUserManager</code> y <code>AddSignInManager</code> registran nuestras versiones de los dos gestores. Heredan de las de Microsoft y les añaden controles, que se ven en las paradas 6 y 7.</li>
+</ul>
+
+<h3>Paso 3. Aplicar la configuración de passkeys</h3>
+<p>Línea 96:</p>
+<pre><code>PasskeyOptions.Add(builder.Services);</code></pre>
+<p>Llama a la configuración de seguridad de la <a href="#code-stop-5">parada 5</a>.</p>
+
+<!-- Parada 2 -->
+<h2 id="code-stop-2">Parada 2. El navegador: crear y usar la passkey</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:20</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en el JavaScript que se ejecuta en el navegador cuando la persona pulsa «Agregar passkey» o «Entrar con passkey».</p>
+<p>Ese JavaScript es un <strong>mensajero</strong>. No hace criptografía: lleva datos del servidor al autenticador y de vuelta. La criptografía la hace el <strong>autenticador</strong>: Touch ID, Windows Hello, el llavero de iCloud o de Google, el teléfono o una llave USB. Nuestro JavaScript nunca recibe la huella ni la clave privada.</p>
+<pre><code>Servidor  ──opciones (challenge)──▶  JavaScript  ──▶  Autenticador
+Servidor  ◀──respuesta (clave o firma)──  JavaScript  ◀──  Autenticador</code></pre>
+<div class="table"><table>
+<thead><tr><th></th><th>Registro</th><th>Inicio de sesión</th></tr></thead>
+<tbody>
+<tr><td>Función de JavaScript</td><td><code>createCredential</code></td><td><code>requestCredential</code></td></tr>
+<tr><td>Ruta del servidor</td><td><code>/Account/PasskeyCreationOptions</code></td><td><code>/Account/PasskeyRequestOptions</code></td></tr>
+<tr><td>API del navegador</td><td><code>credentials.create()</code></td><td><code>credentials.get()</code></td></tr>
+<tr><td>Qué hace el autenticador</td><td>Genera el par de claves</td><td>Firma el challenge con la clave privada que ya tiene</td></tr>
+<tr><td>Qué vuelve al servidor</td><td>La clave pública</td><td>Una firma</td></tr>
+</tbody></table></div>
+
+<h3>Registro, paso 1. Pedir las opciones al servidor</h3>
+<p>Líneas 20 a 25:</p>
+<pre><code>async function createCredential(headers, signal) {
+    const optionsResponse = await fetchWithErrorHandling('/Account/PasskeyCreationOptions', {
+        method: 'POST',
+        headers,
+        signal,
+    });</code></pre>
+<ul>
+  <li>Hace un <code>POST</code> al servidor de identidad.</li>
+  <li><code>fetchWithErrorHandling</code> es una función nuestra (línea 7): usa <code>fetch</code>, envía las cookies y lanza un error si la respuesta falla.</li>
+  <li><code>headers</code> lleva el token antiforgery, que protege contra CSRF.</li>
+  <li><code>signal</code> permite cancelar la operación.</li>
+</ul>
+<p>El servidor responde con un JSON como este, de una ejecución de las pruebas, recortado y con el id de Ana:</p>
+<pre><code>{
+  "rp": { "name": "localhost", "id": "localhost" },
+  "user": {
+    "id": "bGFiLWFuYQ",
+    "name": "ana@cryptolab.test",
+    "displayName": "ana@cryptolab.test"
+  },
+  "challenge": "xHT2Sq1lxfNq2crZMNrYB4p_FKy0U8Epk7J979Jq_fI",
+  "pubKeyCredParams": [
+    { "type": "public-key", "alg": -7 },
+    { "type": "public-key", "alg": -257 }
+  ],
+  "timeout": 300000,
+  "excludeCredentials": [],
+  "authenticatorSelection": {
+    "residentKey": "preferred",
+    "userVerification": "required"
+  },
+  "attestation": "none"
+}</code></pre>
+<div class="table"><table>
+<thead><tr><th>Parámetro</th><th>Función</th></tr></thead>
+<tbody>
+<tr><td><code>rp</code></td><td>Relying Party: el servicio para el que se crea la passkey. Aquí es <code>localhost</code></td></tr>
+<tr><td><code>user</code></td><td>La cuenta dueña de la passkey. <code>bGFiLWFuYQ</code> es <code>lab-ana</code> en Base64URL</td></tr>
+<tr><td><code>challenge</code></td><td>32 bytes aleatorios. Ligan la respuesta a esta petición y ayudan a evitar el replay</td></tr>
+<tr><td><code>pubKeyCredParams</code></td><td>Algoritmos aceptados, por orden de preferencia. <code>-7</code> es ES256 y <code>-257</code> es RS256. La respuesta real trae nueve</td></tr>
+<tr><td><code>timeout</code></td><td>Tiempo sugerido: 300.000 ms, es decir, 5 minutos</td></tr>
+<tr><td><code>excludeCredentials</code></td><td>Passkeys que el usuario ya tiene, para no registrar dos veces el mismo autenticador</td></tr>
+<tr><td><code>residentKey</code></td><td><code>preferred</code>: prefiere una passkey descubrible, que permite entrar sin escribir el correo</td></tr>
+<tr><td><code>userVerification</code></td><td><code>required</code>: exige huella, rostro o PIN</td></tr>
+<tr><td><code>attestation</code></td><td><code>none</code>: no pide pruebas de la marca o el modelo del autenticador</td></tr>
+</tbody></table></div>
+
+<h3>Registro, pasos 2 y 3. Leer el JSON y convertirlo</h3>
+<p>Líneas 26 y 27:</p>
+<pre><code>const optionsJson = await optionsResponse.json();
+const options = PublicKeyCredential.parseCreationOptionsFromJSON(optionsJson);</code></pre>
+<p>JSON no puede llevar datos binarios, así que el challenge y los identificadores viajan como texto Base64URL, y WebAuthn los necesita en bytes: el texto <code>"AQIDBA"</code> se convierte en <code>01 02 03 04</code>. <code>parseCreationOptionsFromJSON</code> es una función nativa del navegador. Solo convierte formatos: no genera claves, no cifra y no valida el challenge.</p>
+
+<h3>Registro, paso 4. Crear la passkey</h3>
+<p>Línea 28:</p>
+<pre><code>return await navigator.credentials.create({ publicKey: options, signal });</code></pre>
+<p>Aquí empieza la criptografía y aparece el aviso de la huella. El navegador habla con un autenticador: el del equipo (Touch ID, Windows Hello), un gestor de passkeys (llavero de iCloud o de Google), un teléfono por QR o una llave USB o NFC. El autenticador verifica a la persona, genera el par de claves, conserva la privada y devuelve la pública:</p>
+<pre><code>{
+  id: "J9WF0tKe5vh84EDSlysLCg",
+  type: "public-key",
+  response: {
+    clientDataJSON: "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRl…",
+    attestationObject: "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRo…",
+    transports: ["internal"]
+  }
+}</code></pre>
+<div class="table"><table>
+<thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td>El identificador de la passkey nueva</td></tr>
+<tr><td><code>clientDataJSON</code></td><td>Lo que anotó el navegador: operación, challenge y origin</td></tr>
+<tr><td><code>attestationObject</code></td><td>Los datos del autenticador, incluida la <strong>clave pública</strong></td></tr>
+<tr><td><code>transports</code></td><td>Cómo se llega al autenticador. <code>internal</code> es el propio equipo</td></tr>
+</tbody></table></div>
+<p>Al decodificar <code>clientDataJSON</code> se lee:</p>
+<pre><code>{
+  "type": "webauthn.create",
+  "challenge": "xHT2Sq1lxfNq2crZMNrYB4p_FKy0U8Epk7J979Jq_fI",
+  "origin": "https://localhost:7101",
+  "crossOrigin": false
+}</code></pre>
+<p>Es el mismo challenge del paso 1. El <code>origin</code> lo escribe <strong>el navegador</strong>, no nuestro código, así que una página falsa no puede ponerse uno que no es suyo. Es la base de la defensa contra el phishing de la <a href="#code-stop-8">parada 8</a>.</p>
+
+<h3>Inicio de sesión: <code>requestCredential</code></h3>
+<p>Líneas 31 a 40:</p>
+<pre><code>async function requestCredential(email, mediation, headers, signal) {
+    const optionsResponse = await fetchWithErrorHandling(`/Account/PasskeyRequestOptions?username=${email}`, {
+        method: 'POST',
+        headers,
+        signal,
+    });
+    const optionsJson = await optionsResponse.json();
+    const options = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJson);
+    return await navigator.credentials.get({ publicKey: options, mediation, signal });
+}</code></pre>
+<p>Sigue los mismos cuatro pasos, pero con <code>credentials.get()</code>: el autenticador ya no genera claves, firma el challenge. Las opciones traen <code>allowCredentials</code>, las passkeys de la cuenta que el servidor acepta, y <code>mediation</code> permite que el navegador ofrezca la passkey en el autocompletado del campo de correo.</p>
+
+<h3>Cómo llega la respuesta al servidor</h3>
+<p>Líneas 95 a 97:</p>
+<pre><code>const credential = await this.obtainCredential(useConditionalMediation, signal);
+const credentialJson = JSON.stringify(credential);
+formData.append(`${this.attrs.name}.CredentialJson`, credentialJson);</code></pre>
+<p><code>JSON.stringify</code> convierte la credencial en texto, que viaja en un campo del formulario llamado <code>CredentialJson</code>. Las líneas 114 y 115 envían el formulario. Ese nombre vuelve a salir en C# en las paradas 3 y 6.</p>
+<div class="note"><p>Para verlo con datos reales: abre las herramientas del navegador, pestaña Red, y agrega una passkey. La respuesta de la petición <code>PasskeyCreationOptions</code> es el JSON del paso 1.</p></div>
+
+<!-- Parada 3 -->
+<h2 id="code-stop-3">Parada 3. El registro: validar y guardar</h2>
+<p><strong class="topic">Dónde estamos:</strong> en el servidor, antes y después de que el navegador cree la passkey. Hay dos archivos, uno para cada momento:</p>
+<pre><code>1. Navegador pide opciones  ──▶  Servidor: ¿se reautenticó? → entrega el challenge
+2. (el navegador crea la passkey, parada 2)
+3. Navegador envía la passkey ──▶  Servidor: valida → guarda → cierra las otras sesiones</code></pre>
+<div class="table"><table>
+<thead><tr><th>Control</th><th>Qué evita</th></tr></thead>
+<tbody>
+<tr><td>Reautenticación antes del challenge</td><td>Que quien robó una sesión abierta registre <strong>su</strong> passkey y se quede con la cuenta</td></tr>
+<tr><td>Validar antes de guardar</td><td>Guardar algo que mandó el navegador sin comprobarlo</td></tr>
+<tr><td>Gastar la reautenticación al guardar</td><td>Usar una misma reautenticación para varias passkeys</td></tr>
+<tr><td>Cerrar las otras sesiones</td><td>Que un atacante con otra sesión abierta siga dentro</td></tr>
+</tbody></table></div>
+
+<h3>Primer archivo: entregar el challenge</h3>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:45</code></a>. Es la ruta <code>/Account/PasskeyCreationOptions</code> a la que llama el JavaScript.</p>
+<p><strong class="topic">Paso 1. Publicar la ruta y comprobar la petición.</strong> Líneas 45 a 57:</p>
+<pre><code>accountGroup.MapPost("/PasskeyCreationOptions", async (
+    HttpContext context,
+    [FromServices] UserManager&lt;ApplicationUser&gt; userManager,
+    [FromServices] SignInManager&lt;ApplicationUser&gt; signInManager,
+    [FromServices] IAntiforgery antiforgery) =&gt;
+{
+    await antiforgery.ValidateRequestAsync(context);
+
+    var user = await userManager.GetUserAsync(context.User);
+    if (user is null)
+    {
+        return Results.NotFound($"Unable to load user with ID '{userManager.GetUserId(context.User)}'.");
+    }</code></pre>
+<ul>
+  <li><code>MapPost</code>: «cuando llegue un <code>POST</code> a esta ruta, ejecuta esta función». Es como <code>app.post()</code> en Express.</li>
+  <li><code>[FromServices]</code>: ASP.NET Core entrega el objeto ya creado (inyección de dependencias).</li>
+  <li><code>ValidateRequestAsync</code> comprueba el token antiforgery, contra CSRF.</li>
+  <li><code>GetUserAsync</code> busca al usuario de la sesión actual. Si no existe, responde 404.</li>
+</ul>
+<p><strong class="topic">Paso 2. Exigir una reautenticación reciente.</strong> Líneas 62 a 66:</p>
+<pre><code>var grants = context.RequestServices.GetRequiredService&lt;ReauthenticationGrantStore&gt;();
+if (!await grants.HasFreshAsync(user, context.User, SecurityAudit.ActionAddPasskey))
+{
+    return Results.Content("Hace falta reautenticarse.", statusCode: StatusCodes.Status403Forbidden);
+}</code></pre>
+<p><code>HasFreshAsync</code> pregunta: «¿esta persona volvió a confirmar quién es hace menos de 2 minutos, en esta sesión y para agregar una passkey?». Si no, responde 403 y no entrega ningún challenge. Una sesión robada no basta para registrar una passkey propia y quedarse con la cuenta.</p>
+<p><strong class="topic">Paso 3. Generar las opciones.</strong> Líneas 68 a 76:</p>
+<pre><code>var userId = await userManager.GetUserIdAsync(user);
+var userName = await userManager.GetUserNameAsync(user) ?? "User";
+var optionsJson = await signInManager.MakePasskeyCreationOptionsAsync(new()
+{
+    Id = userId,
+    Name = userName,
+    DisplayName = userName
+});
+return TypedResults.Content(optionsJson, contentType: "application/json");</code></pre>
+<ul>
+  <li><code>a ?? b</code> usa <code>a</code> y, si es nulo, <code>b</code>.</li>
+  <li><code>MakePasskeyCreationOptionsAsync</code> es de Identity. Genera el challenge aleatorio y arma el JSON de la parada 2. <code>Id</code>, <code>Name</code> y <code>DisplayName</code> son su bloque <code>user</code>.</li>
+  <li>Guarda el estado de la operación en una cookie protegida que dura 5 minutos, para comparar el challenge después.</li>
+</ul>
+
+<h3>Segundo archivo: validar y guardar</h3>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:142</code></a>. Es el método <code>AddPasskey</code>, que se ejecuta al enviar el formulario con el <code>CredentialJson</code>. Antes de estas líneas vuelve a comprobar la reautenticación y el límite de 10 passkeys. Un archivo <code>.razor</code> mezcla HTML y C#: es la pantalla y su lógica.</p>
+<p><strong class="topic">Paso 4. Validar la respuesta del navegador.</strong> Líneas 142 a 147:</p>
+<pre><code>var attestationResult = await SignInManager.PerformPasskeyAttestationAsync(Input.CredentialJson);
+if (!attestationResult.Succeeded)
+{
+    RedirectManager.RedirectToCurrentPageWithStatus($"Error: no se pudo agregar la passkey. {attestationResult.Failure.Message}", HttpContext);
+    return;
+}</code></pre>
+<p><code>PerformPasskeyAttestationAsync</code>, de Identity, comprueba que el challenge sea el que se entregó, que el origin y el dominio sean los nuestros y que se verificó a la persona. Si algo falla, muestra un error y <code>return</code> termina el método: no se guarda nada.</p>
+<p><strong class="topic">Paso 5. Guardarla.</strong> Líneas 149 a 154:</p>
+<pre><code>var passkey = attestationResult.Passkey;
+var added = await Reauthentication.ConsumeAndAsync(user, HttpContext.User, SecurityAudit.ActionAddPasskey, async () =&gt;
+{
+    var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, passkey);
+    return addPasskeyResult.Succeeded;
+});</code></pre>
+<ul>
+  <li><code>attestationResult.Passkey</code> es la passkey ya validada, con su id y su clave pública.</li>
+  <li><code>AddOrUpdatePasskeyAsync</code> la escribe en la base. No hay un <code>INSERT</code> nuestro: lo hace Identity.</li>
+  <li><code>ConsumeAndAsync</code> gasta la reautenticación y ejecuta la función en una sola transacción: o se hacen las dos cosas o ninguna.</li>
+</ul>
+<p><strong class="topic">Paso 6. Cerrar las demás sesiones.</strong> Líneas 164 y 165:</p>
+<pre><code>// Agregar una passkey cierra las demás sesiones y revoca todos los refresh tokens (RS-22).
+await Sessions.RevokeOtherSessionsAsync(user);</code></pre>
+<p>Cambiar las credenciales cierra las otras sesiones del usuario y revoca sus refresh tokens. Después el hecho queda en la auditoría.</p>
+<div class="note"><p>En WebAuthn, <em>attestation</em> es la respuesta del registro y <em>assertion</em> la del inicio de sesión. Por eso los métodos se llaman <code>PerformPasskeyAttestationAsync</code> y <code>PerformPasskeyAssertionAsync</code>.</p></div>
+
+<!-- Parada 4 -->
+<h2 id="code-stop-4">Parada 4. Qué queda en la base de datos</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Identity/Data/ApplicationDbContext.cs"><code>src/CryptoLab.Identity/Data/ApplicationDbContext.cs:10</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en la clase que representa la base de datos del servidor de identidad, y en la propia base.</p>
+<p>El servidor solo guarda la <strong>clave pública</strong>. La privada no está en ninguna parte de la base: nunca salió del dispositivo de la persona. Esa es la gran diferencia con una contraseña. Quien roba una tabla de contraseñas puede probar contraseñas contra los hashes sin conexión. Quien roba esta tabla tiene claves públicas: sirven para comprobar firmas, no para crearlas.</p>
+
+<h3>El código</h3>
+<p>Línea 10:</p>
+<pre><code>public class ApplicationDbContext(DbContextOptions&lt;ApplicationDbContext&gt; options) : IdentityDbContext&lt;ApplicationUser&gt;(options)</code></pre>
+<p>Los dos puntos (<code>:</code>) significan «hereda de». Nuestra base recibe las tablas de <code>IdentityDbContext</code>, entre ellas <code>AspNetUserPasskeys</code>, la que trae <code>SchemaVersion = Version3</code> de la parada 1. Por eso no hay una clase nuestra llamada «Passkey» ni un <code>CREATE TABLE</code>.</p>
+
+<h3>La tabla</h3>
+<p>Desde <code>cryptolab/</code>, con una passkey de Ana ya registrada (después de <code>reset</code> la tabla está vacía):</p>
+<pre><code>sqlite3 -readonly data/identity.db ".schema AspNetUserPasskeys"
+
+sqlite3 -readonly data/identity.db "select UserId, hex(CredentialId), json_remove(Data,'\$.AttestationObject','\$.ClientDataJson') from AspNetUserPasskeys;"</code></pre>
+<div class="table"><table>
+<thead><tr><th>Columna</th><th>Qué guarda</th></tr></thead>
+<tbody>
+<tr><td><code>CredentialId</code></td><td>El identificador de la passkey. No es secreto</td></tr>
+<tr><td><code>UserId</code></td><td>El dueño, por ejemplo <code>lab-ana</code></td></tr>
+<tr><td><code>Data</code></td><td>Un JSON con la clave pública y los demás datos</td></tr>
+</tbody></table></div>
+<p>La segunda consulta quita dos campos largos para que se lea bien. El JSON de <code>Data</code> se parece a este (recortado):</p>
+<pre><code>{
+  "IsBackedUp": true,
+  "IsUserVerified": true,
+  "Name": "ana-passkey-mac",
+  "PublicKey": "A5010203262001215820689E…",
+  "SignCount": 0,
+  "Transports": ["hybrid", "internal"]
+}</code></pre>
+<div class="table"><table>
+<thead><tr><th>Campo</th><th>Qué significa</th></tr></thead>
+<tbody>
+<tr><td><code>PublicKey</code></td><td>La clave pública, en formato COSE</td></tr>
+<tr><td><code>IsUserVerified</code></td><td>El autenticador verificó a la persona al registrarla</td></tr>
+<tr><td><code>IsBackedUp</code></td><td>La passkey está respaldada, normalmente por un gestor que la sincroniza</td></tr>
+<tr><td><code>SignCount</code></td><td>Contador de firmas. Muchas passkeys sincronizadas lo dejan en 0; vuelve a salir en la parada 7</td></tr>
+<tr><td><code>Transports</code></td><td><code>internal</code> es el propio equipo; <code>hybrid</code>, usar un teléfono desde otro equipo</td></tr>
+</tbody></table></div>
+<p>Los primeros bytes de <code>PublicKey</code> se pueden leer:</p>
+<div class="table"><table>
+<thead><tr><th>Bytes</th><th>Significado</th></tr></thead>
+<tbody>
+<tr><td><code>A5</code></td><td>Siguen cinco datos</td></tr>
+<tr><td><code>01 02</code></td><td>Tipo de clave: curva elíptica</td></tr>
+<tr><td><code>03 26</code></td><td>Algoritmo: <code>-7</code>, es decir, ES256</td></tr>
+<tr><td><code>20 01</code></td><td>Curva: P-256</td></tr>
+<tr><td><code>21 58 20 …</code></td><td>Coordenada X, de 32 bytes. Después viene la Y</td></tr>
+</tbody></table></div>
+<p>Ese <code>-7</code> es el mismo que el servidor ofreció en <code>pubKeyCredParams</code> en la parada 2: lo que se pidió es lo que se guardó.</p>
+<div class="warn"><p>Esto no hace inofensivo el robo de la base. Y si un atacante pudiera <em>escribir</em> en ella, podría poner su propia clave pública y entrar con su passkey. La clave pública no es secreta, pero su integridad sí hay que protegerla.</p></div>
+
+<!-- Parada 5 -->
+<h2 id="code-stop-5">Parada 5. La configuración de seguridad</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:61</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en la configuración que activa el paso 3 de la parada 1. Aquí se decide qué passkeys acepta el servidor.</p>
+<p>Usar la librería no basta: hay que configurarla bien. Identity hace la criptografía, pero las reglas las decidimos nosotros: para qué dominio vale la passkey, si exige huella y desde qué página se aceptan las respuestas.</p>
+
+<h3>Paso 1. Las opciones simples</h3>
+<p>Líneas 61 a 65:</p>
+<pre><code>services.Configure&lt;IdentityPasskeyOptions&gt;(options =&gt;
+{
+    options.ServerDomain = RelyingPartyId;
+    options.UserVerificationRequirement = UserVerificationRequired;
+    options.AttestationConveyancePreference = AttestationNone;</code></pre>
+<p>Los nombres de la derecha son constantes definidas más arriba, en las líneas 17, 30 y 37:</p>
+<div class="table"><table>
+<thead><tr><th>Opción</th><th>Valor</th><th>Qué consigue</th></tr></thead>
+<tbody>
+<tr><td><code>ServerDomain</code></td><td><code>localhost</code></td><td>La passkey queda ligada a este dominio (el RP ID)</td></tr>
+<tr><td><code>UserVerificationRequirement</code></td><td><code>required</code></td><td>Exige huella, rostro o PIN; no basta con tocar el dispositivo</td></tr>
+<tr><td><code>AttestationConveyancePreference</code></td><td><code>none</code></td><td>Acepta autenticadores de cualquier marca</td></tr>
+</tbody></table></div>
+<p>Son los valores del JSON de la parada 2: <code>rp.id</code>, <code>userVerification</code> y <code>attestation</code>. Allí se veían; aquí se deciden.</p>
+
+<h3>Paso 2. La comprobación del origin</h3>
+<p>Líneas 66 a 71:</p>
+<pre><code>    // La lista es de un solo origin. crossOrigin es un iframe de otro sitio
+    // (WebAuthn nivel 3): tampoco entra, aunque el origin del cliente coincidiera.
+    options.ValidateOrigin = static context =&gt; ValueTask.FromResult(
+        !context.CrossOrigin
+        &amp;&amp; string.Equals(context.Origin, RelyingPartyOrigin, StringComparison.Ordinal));
+});</code></pre>
+<ul>
+  <li><code>ValidateOrigin</code> es una función que Identity ejecuta en cada registro y en cada inicio de sesión. Devuelve verdadero o falso.</li>
+  <li><code>!context.CrossOrigin</code> rechaza una operación hecha desde un iframe de otro sitio.</li>
+  <li><code>string.Equals(..., StringComparison.Ordinal)</code> compara el texto exacto con <code>https://localhost:7101</code> (línea 24): protocolo, dominio y puerto.</li>
+  <li><code>&amp;&amp;</code> exige las dos condiciones. <code>ValueTask.FromResult</code> solo envuelve el resultado en el tipo que pide Identity.</li>
+</ul>
+
+<h3>RP ID y origin no son lo mismo</h3>
+<div class="table"><table>
+<thead><tr><th></th><th>Ejemplo</th><th>Incluye el puerto</th></tr></thead>
+<tbody>
+<tr><td>RP ID</td><td><code>localhost</code></td><td>No</td></tr>
+<tr><td>Origin</td><td><code>https://localhost:7101</code></td><td>Sí</td></tr>
+</tbody></table></div>
+<p>La página de ataque está en <code>https://localhost:7199</code>. Comparte el RP ID, así que el navegador sí le deja usar la passkey; su origin es otro, y <code>ValidateOrigin</code> la rechaza. Sin esta comprobación, el phishing de la <a href="#code-stop-8">parada 8</a> funcionaría.</p>
+<p>Sin la lista fija, Identity acepta el origin si coincide con el header <code>Origin</code> de la misma petición. Pero un atacante que reenvía la petición desde su propio programa escribe ese header como quiere: sería comprobar a alguien con una credencial que escribió él mismo. Por eso se compara con un valor fijo en el código.</p>
+
+<!-- Parada 6 -->
+<h2 id="code-stop-6">Parada 6. El inicio de sesión</h2>
+<p><strong class="topic">Dónde estamos:</strong> en el servidor, cuando llega la respuesta firmada por <code>credentials.get()</code>. Es el reflejo de la parada 3: allí el servidor guardaba la clave pública y aquí la usa para comprobar la firma.</p>
+<p>El servidor <strong>no compara ningún secreto</strong>. No conoce la clave privada: solo comprueba, con la clave pública guardada, que quien responde la tiene.</p>
+
+<h3>Qué llega</h3>
+<pre><code>{
+  "id": "6Y6Q5yBOYbm3nUdUzmHing",
+  "type": "public-key",
+  "response": {
+    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0…",
+    "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmi…",
+    "signature": "MEUCIQC7iLTbc3bemgl1H0JPjCke…",
+    "userHandle": "bGFiLWFuYQ"
+  }
+}</code></pre>
+<div class="table"><table>
+<thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td>Qué passkey se usó. Sirve para buscar su clave pública</td></tr>
+<tr><td><code>clientDataJSON</code></td><td>Operación (<code>webauthn.get</code>), challenge y origin</td></tr>
+<tr><td><code>authenticatorData</code></td><td>Hash del RP ID, indicadores como «persona verificada» y contador de firmas</td></tr>
+<tr><td><code>signature</code></td><td>La firma hecha con la clave privada</td></tr>
+<tr><td><code>userHandle</code></td><td>El id del usuario, en Base64URL</td></tr>
+</tbody></table></div>
+<p>La firma cubre <code>authenticatorData</code> y el hash SHA-256 de <code>clientDataJSON</code>. Si cambia un solo byte de cualquiera de los dos, deja de ser válida.</p>
+
+<h3>El formulario</h3>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Login.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Login.razor:93</code></a>, líneas 93 a 98:</p>
+<pre><code>SignInResult result;
+if (!string.IsNullOrEmpty(Input.Passkey?.CredentialJson))
+{
+    // When performing passkey sign-in, don't perform form validation.
+    result = await SignInManager.PasskeySignInAsync(Input.Passkey.CredentialJson);
+}</code></pre>
+<ul>
+  <li>Contraseña y passkey usan el mismo formulario. Si llega <code>CredentialJson</code>, es un inicio con passkey; si no, el <code>else</code> sigue con la contraseña.</li>
+  <li><code>Input.Passkey?.CredentialJson</code> lee <code>CredentialJson</code> solo si <code>Passkey</code> no es nulo.</li>
+  <li><code>result</code> indica si la persona entró, si falló o si la cuenta está bloqueada.</li>
+</ul>
+
+<h3>La comprobación</h3>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:261</code></a>, línea 261:</p>
+<pre><code>public override async Task&lt;SignInResult&gt; PasskeySignInAsync(string credentialJson)</code></pre>
+<p><code>override</code> significa que este método reemplaza al de Identity: cuando <code>Login.razor</code> llama a <code>PasskeySignInAsync</code>, se ejecuta el nuestro. <code>Task&lt;SignInResult&gt;</code> equivale a una <code>Promise</code> de JavaScript que más adelante entrega un resultado.</p>
+<p><strong class="topic">Paso 1. Reservar el challenge.</strong> Líneas 276 a 281:</p>
+<pre><code>if (!_consumedChallenges.TryReserve(credentialJson))
+{
+    Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
+    await RecordSignInAsync(null, SignInResult.Failed, SecurityAudit.MethodPasskey, prefix);
+    return SignInResult.Failed;
+}</code></pre>
+<p><code>TryReserve</code> anota el challenge como usado y devuelve <code>false</code> si ya estaba anotado. En ese caso es una repetición: se registra en el log y en la auditoría, y se rechaza <strong>sin comprobar la firma</strong>. Este control es nuestro; se ve por dentro en la <a href="#code-stop-7">parada 7</a>.</p>
+<p><strong class="topic">Paso 2. Dejar que Identity compruebe la firma.</strong> Líneas 283 a 286:</p>
+<pre><code>var result = await base.PasskeySignInAsync(credentialJson);
+var userId = result.Succeeded ? UserManager.GetUserId(Context.User) : null;
+await RecordSignInAsync(userId, result, SecurityAudit.MethodPasskey, prefix);
+return result;</code></pre>
+<ul>
+  <li><code>base.PasskeySignInAsync</code> llama al método original. Identity busca la passkey por su <code>id</code>, comprueba el challenge, el origin (con el <code>ValidateOrigin</code> de la parada 5) y la verificación de la persona, y verifica la firma con la clave pública guardada.</li>
+  <li>Si todo es correcto y la cuenta no está bloqueada, abre la sesión.</li>
+  <li><code>RecordSignInAsync</code> guarda el resultado en la auditoría, sin la firma ni el challenge.</li>
+</ul>
+<div class="table"><table>
+<thead><tr><th>Quién</th><th>Qué hace</th></tr></thead>
+<tbody>
+<tr><td>Identity, la librería</td><td>La criptografía: verificar la firma, el challenge y el origin</td></tr>
+<tr><td>Nosotros</td><td>El challenge de un solo uso y la auditoría</td></tr>
+</tbody></table></div>
+<p>Nuestro método <strong>envuelve</strong> al de la librería. La passkey no pide TOTP porque ya combina dos factores: el dispositivo que tiene la clave y la huella, el rostro o el PIN.</p>
+
+<!-- Parada 7 -->
+<h2 id="code-stop-7">Parada 7. El challenge de un solo uso</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs"><code>src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs:55</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> dentro de <code>TryReserve</code>, el método que llama la línea 276 de la parada 6.</p>
+<p>Una firma válida solo debe servir una vez. Si alguien captura una respuesta correcta y la vuelve a enviar, el servidor tiene que rechazarla aunque la firma sea auténtica. Ese ataque se llama <strong>replay</strong>. Es como una entrada de cine: aunque sea auténtica, solo se usa una vez.</p>
+
+<h3>Por qué hace falta, si Identity ya comprueba el challenge</h3>
+<p>Identity comprueba que el challenge sea el que se entregó, pero lo guarda en una cookie, y eso no basta:</p>
+<ul>
+  <li>Si el atacante captura la respuesta junto con su cookie, puede reenviar las dos y el challenge sigue coincidiendo.</li>
+  <li>Borrar la cookie del navegador de la víctima no invalida la copia que tiene el atacante.</li>
+  <li>El contador de firmas tampoco ayuda con las passkeys sincronizadas.</li>
+</ul>
+
+<h3>El contador de firmas</h3>
+<p>Algunos autenticadores llevan un número que sube cada vez que firman. Viaja dentro de <code>authenticatorData</code>, cubierto por la firma, así que nadie puede cambiarlo sin romperla. El servidor guarda el último valor (<code>SignCount</code>, de la parada 4) y exige que el nuevo sea mayor:</p>
+<div class="table"><table>
+<thead><tr><th>Momento</th><th>Llega</th><th>Guardado</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Ana entra</td><td>5</td><td>4</td><td>5 &gt; 4: se acepta y se guarda 5</td></tr>
+<tr><td>El atacante reenvía esa respuesta</td><td>5</td><td>5</td><td>5 no es mayor que 5: <strong>se rechaza</strong></td></tr>
+</tbody></table></div>
+<p>Las passkeys sincronizadas (llavero de iCloud, gestor de Google) viven en varios dispositivos a la vez y no pueden llevar un contador común, así que mandan siempre 0. Cuando llega 0 y lo guardado también es 0, WebAuthn dice que no se compare:</p>
+<div class="table"><table>
+<thead><tr><th>Momento</th><th>Llega</th><th>Guardado</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Ana entra</td><td>0</td><td>0</td><td>Sin contador: no se comprueba</td></tr>
+<tr><td>El atacante reenvía</td><td>0</td><td>0</td><td>Sin contador: <strong>no detecta nada</strong></td></tr>
+</tbody></table></div>
+<p>La passkey de Ana de la parada 4 tiene <code>"SignCount": 0</code>: es sincronizada. Por eso CryptoLab no depende del contador y anota cada challenge usado.</p>
+
+<h3>Paso 1. Sacar el challenge de la respuesta</h3>
+<p>Líneas 55 a 60:</p>
+<pre><code>public bool TryReserve(string credentialJson)
+{
+    if (!TryReadKey(credentialJson, out var key))
+    {
+        return true;
+    }</code></pre>
+<p><code>TryReadKey</code> abre el JSON, decodifica <code>clientDataJSON</code> y extrae el challenge. <code>out var key</code> es la forma de C# de devolver un segundo valor: el método dice si pudo leerlo y deja el challenge en <code>key</code>. Si no se puede leer, devuelve <code>true</code> sin anotar nada. No es un agujero: Identity rechaza después esa respuesta mal formada.</p>
+
+<h3>Paso 2. Cuánto tiempo recordarlo</h3>
+<p>Líneas 62 a 64:</p>
+<pre><code>// La vida sale de la cookie de estado. AuthenticatorTimeout es otra cifra y
+// puede vencer mientras el ticket, renovado, sigue sirviendo.
+var lifetime = _cookies.Get(IdentityConstants.TwoFactorUserIdScheme).ExpireTimeSpan;</code></pre>
+<p>Usa la misma duración que la cookie del challenge: 5 minutos. Pasado ese tiempo la cookie ya no sirve y no hace falta recordarlo.</p>
+
+<h3>Paso 3. Comprobar y anotar</h3>
+<p>Líneas 65 a 74:</p>
+<pre><code>lock (_gate)
+{
+    if (_cache.TryGetValue(key, out _))
+    {
+        return false;
+    }
+
+    _cache.Set(key, Array.Empty&lt;byte&gt;(), lifetime);
+    return true;
+}</code></pre>
+<ul>
+  <li><code>_cache</code> es una memoria temporal dentro del proceso.</li>
+  <li><code>TryGetValue</code> pregunta si el challenge ya está. Si está, devuelve <code>false</code>: es una repetición.</li>
+  <li><code>Set</code> lo anota. El valor es un arreglo vacío porque solo importa que la clave exista.</li>
+  <li><code>lock</code> deja pasar una petición a la vez. Sin él, dos peticiones simultáneas podrían preguntar «¿está?» antes de que alguna lo anote, y pasarían las dos: una <strong>condición de carrera</strong>.</li>
+</ul>
+<div class="note"><p>Esta lista vive en la memoria de un proceso. En producción, con varios servidores, haría falta una caché distribuida.</p></div>
+
+<!-- Parada 8 -->
+<h2 id="code-stop-8">Parada 8. El ataque de phishing</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../tools/CryptoLab.AttackPage/wwwroot/passkey.js"><code>tools/CryptoLab.AttackPage/wwwroot/passkey.js:18</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en la página del atacante. Es un relay: se pone en medio entre la víctima y el servidor real. Aquí se ve fallar contra la defensa de la parada 5.</p>
+
+<h3>Paso 1. El atacante consigue un challenge real</h3>
+<p>Líneas 20 y 21:</p>
+<pre><code>const started = await fetch('/relay/options', { method: 'POST' });
+const challenge = await started.json();</code></pre>
+<p>La página llama al servidor del atacante, y este pide un challenge al servidor de identidad. Cualquiera puede pedirlo: no es un secreto.</p>
+
+<h3>Paso 2. Pide a la víctima que lo firme</h3>
+<p>Líneas 27 a 31:</p>
+<pre><code>let credential;
+try {
+  credential = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options),
+  });</code></pre>
+<p>Es el mismo <code>credentials.get()</code> de la parada 2, ejecutado en la página falsa. Si el dominio no corresponde al RP ID, el navegador lanza un error y el ataque termina aquí.</p>
+
+<h3>Paso 3. Mira qué origin quedó en la respuesta</h3>
+<p>Líneas 42 a 44:</p>
+<pre><code>// El origin que el navegador puso dentro de lo que firmó: el servidor lo compara con su lista.
+const clientData = JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON));
+steps.push(`2. El navegador firmó. El origin dentro de la respuesta es ${clientData.origin}.`);</code></pre>
+<p>Decodifica <code>clientDataJSON</code> para mostrarlo en pantalla. El origin es el de la página del atacante: lo escribió el navegador y quedó cubierto por la firma. Si el atacante lo cambia, la firma deja de ser válida.</p>
+
+<h3>Paso 4. Reenvía la respuesta al servidor real</h3>
+<p>Líneas 46 a 50:</p>
+<pre><code>const submitted = await fetch('/relay/submit', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ relayId: challenge.relayId, credential: JSON.stringify(credential) }),
+});</code></pre>
+<p>El servidor del atacante la envía al formulario de inicio. <code>ValidateOrigin</code> la rechaza.</p>
+
+<h3>Las dos barreras</h3>
+<p>Con el laboratorio levantado y una passkey de Ana registrada, abre cada página y pulsa el botón de la passkey:</p>
+<div class="table"><table>
+<thead><tr><th>Página</th><th>Qué pasa</th><th>Quién lo detiene</th></tr></thead>
+<tbody>
+<tr><td><code>https://localhost:7199/passkey.html</code></td><td>El navegador firma, porque el dominio también es <code>localhost</code></td><td>El servidor: el origin no es el suyo</td></tr>
+<tr><td><code>http://127.0.0.1:7198/passkey.html</code></td><td>El navegador no ofrece la passkey</td><td>El navegador: el dominio es otro</td></tr>
+</tbody></table></div>
+<p>Con una contraseña o un código TOTP, la víctima podría escribirlos en la página falsa y el atacante los usaría. Con una passkey, no hay nada que escribir.</p>
+
+<!-- Parada 9 -->
+<h2 id="code-stop-9">Parada 9. Las pruebas</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:172</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en una prueba automática que hace de atacante: envía una firma alterada y comprueba que el servidor la rechaza. No basta con probar que Ana puede entrar: hay que probar que el atacante no puede.</p>
+
+<h3>Paso 1. Preparar el escenario</h3>
+<p>Líneas 172 a 180:</p>
+<pre><code>[Fact]
+public async Task PasskeySignIn_WithTamperedSignature_IsRejected()
+{
+    // US-02 ❌7: se cambia un byte de la firma. Identity la verifica con la clave pública
+    // guardada (PasskeyHandler.PerformAssertionCoreAsync, release/10.0) y la rechaza.
+    await using var lab = await PasskeyLab.StartAsync();
+    await lab.EnsureUserAsync("ana@cryptolab.test");
+    using var authenticator = VirtualAuthenticator.Create();
+    Assert.True(await lab.AddPasskeyAsync(authenticator, userVerified: true));</code></pre>
+<ul>
+  <li><code>[Fact]</code> marca el método como una prueba de xUnit.</li>
+  <li>El nombre dice el caso y el resultado: «inicio con passkey, con firma alterada, se rechaza».</li>
+  <li><code>PasskeyLab.StartAsync</code> arranca un servidor de identidad para la prueba.</li>
+  <li><code>VirtualAuthenticator</code> es un autenticador simulado: crea claves y firma sin pedir una huella.</li>
+  <li><code>Assert.True</code> exige que el registro de la passkey funcione.</li>
+</ul>
+
+<h3>Paso 2. Firmar y alterar la firma</h3>
+<p>Líneas 182 a 189:</p>
+<pre><code>lab.Client.ReplaceCookies(new Dictionary&lt;string, string&gt;());
+var options = await lab.RequestOptionsAsync("ana@cryptolab.test");
+var credential = authenticator.CreateAssertion(
+    options,
+    PasskeyOptions.RelyingPartyOrigin,
+    userVerified: true,
+    tamperSignature: true);
+var result = await lab.ReadAssertionAsync(credential);</code></pre>
+<p><code>ReplaceCookies</code> vacía las cookies para empezar sin sesión. <code>tamperSignature: true</code> pide alterar la firma, y lo hace <code>VirtualAuthenticator.cs</code>, líneas 75 a 79:</p>
+<pre><code>var signature = Sign(authData, clientData);
+if (tamperSignature)
+{
+    signature[^1] ^= 0x01;
+}</code></pre>
+<p><code>signature[^1]</code> es el último byte y <code>^= 0x01</code> cambia un solo bit.</p>
+
+<h3>Paso 3. Comprobar el rechazo</h3>
+<p>Líneas 191 a 193:</p>
+<pre><code>Assert.False(result.Succeeded);
+Assert.Equal("The assertion signature was invalid.", result.Detail);
+Assert.False(await lab.IsAuthenticatedAsync());</code></pre>
+<p>Exige tres cosas: que falle, que el motivo sea la firma inválida y no otro error, y que no quede una sesión abierta.</p>
+
+<h3>Ejecutarlas</h3>
+<pre><code>dotnet test --filter PasskeyTests</code></pre>
+<p>Ejecútalas con la app detenida, para no compilar con <code>up</code> en marcha. Otras pruebas del mismo archivo cubren los ataques de las paradas anteriores:</p>
+<div class="table"><table>
+<thead><tr><th>Ataque</th><th>Línea de <code>PasskeyTests.cs</code></th></tr></thead>
+<tbody>
+<tr><td>Respuesta creada en otro origin</td><td>147</td></tr>
+<tr><td>Firma alterada</td><td>173</td></tr>
+<tr><td>Respuesta reenviada (replay)</td><td>197</td></tr>
+<tr><td>Varios replays a la vez</td><td>290</td></tr>
+</tbody></table></div>
+
+<!-- Parada 10 -->
+<h2 id="code-stop-10">Parada 10. Por qué existe Common</h2>
+<p><strong class="topic">Archivo:</strong> <a href="../../src/CryptoLab.Common/LocalReturnUrl.cs"><code>src/CryptoLab.Common/LocalReturnUrl.cs:17</code></a></p>
+<p><strong class="topic">Dónde estamos:</strong> en un filtro que usan Identity y la web. Recibe la dirección a la que hay que volver después de iniciar sesión y devuelve la misma, o un texto vacío si es peligrosa.</p>
+<p>Si no se valida esa dirección, un atacante puede preparar un enlace que empieza en el banco y termina en su sitio. La web tenía su propia copia de este filtro y no rechazaba los tabuladores ni los saltos de línea; fue un hallazgo real, el H-04. Ahora hay una sola copia. Un control de seguridad duplicado acaba siendo distinto en cada sitio, y el atacante usa el más débil.</p>
+
+<h3>Paso 1. Rechazar lo vacío y los caracteres de control</h3>
+<p>Líneas 17 a 22:</p>
+<pre><code>public static string Normalize(string? url)
+{
+    if (string.IsNullOrEmpty(url) || HasControl(url))
+    {
+        return "";
+    }</code></pre>
+<p><code>HasControl</code> busca tabuladores y saltos de línea. El navegador los elimina al leer una URL, así que una barra, un tabulador y otra barra se convierten en <code>//</code>.</p>
+
+<h3>Paso 2. Revisar las rutas que empiezan por <code>/</code></h3>
+<p>Líneas 24 a 33:</p>
+<pre><code>if (url[0] == '/')
+{
+    // /foo es local. //foo y /\foo el navegador los manda a otro host.
+    if (url.Length &gt; 1 &amp;&amp; url[1] is '/' or '\\')
+    {
+        return "";
+    }
+
+    return url;
+}</code></pre>
+<div class="table"><table>
+<thead><tr><th>Dirección</th><th>Adónde va</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>/Account/Manage</code></td><td>A nuestro sitio</td><td>Se acepta</td></tr>
+<tr><td><code>//sitio-malo.test</code></td><td>A otro sitio</td><td>Se rechaza</td></tr>
+<tr><td><code>/\sitio-malo.test</code></td><td>A otro sitio: el navegador lee <code>\</code> como <code>/</code></td><td>Se rechaza</td></tr>
+</tbody></table></div>
+<p>Las líneas 35 a 51 tratan el resto, como <code>https:</code> o <code>javascript:</code>.</p>
+
+<!-- Conceptos-Práctica -->
+<h2 id="code-concepts">Conceptos-Práctica</h2>
+<p>Cada concepto de passkeys, con las líneas del código donde se ve. Una parte no aparece en nuestro código porque la resuelve ASP.NET Core Identity; en esos casos se indica.</p>
+<div class="table"><table>
+<thead><tr><th>Concepto</th><th>Dónde verlo</th></tr></thead>
+<tbody>
+<tr><td><a href="#code-concept-rp">Relying Party (RP)</a></td><td><a href="../../src/CryptoLab.Identity/CryptoLabIdentityHost.cs"><code>src/CryptoLab.Identity/CryptoLabIdentityHost.cs:96</code></a></td></tr>
+<tr><td><a href="#code-concept-rpid">RP ID</a></td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:17</code></a><br><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:63</code></a></td></tr>
+<tr><td><a href="#code-concept-origin">Origin</a></td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:24</code></a><br><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:68</code></a></td></tr>
+<tr><td><a href="#code-concept-challenge">Challenge</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:89</code></a><br><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:276</code></a></td></tr>
+<tr><td><a href="#code-concept-credential-id">Credential ID</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:51</code></a></td></tr>
+<tr><td><a href="#code-concept-user-handle">User handle</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:70</code></a></td></tr>
+<tr><td><a href="#code-concept-keys">Clave pública y privada</a></td><td><a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:28</code></a><br><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:152</code></a><br><a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:39</code></a></td></tr>
+<tr><td><a href="#code-concept-up-uv">UP y UV</a></td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:64</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/VirtualAuthenticator.cs"><code>tests/CryptoLab.Tests/Identity/VirtualAuthenticator.cs:100</code></a></td></tr>
+<tr><td><a href="#code-concept-attestation">Atestación</a></td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:37</code></a><br><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:65</code></a></td></tr>
+<tr><td><a href="#code-concept-be-bs">Flags BE y BS</a></td><td><a href="../../tests/CryptoLab.Tests/Identity/IdentitySessionTests.cs"><code>tests/CryptoLab.Tests/Identity/IdentitySessionTests.cs:549</code></a></td></tr>
+<tr><td><a href="#code-concept-sign-count">signCount</a></td><td><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:432</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs"><code>tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs:326</code></a></td></tr>
+</tbody></table></div>
+
+<h3 id="code-concept-rp">Relying Party (RP)</h3>
+<p>Tu aplicación, la que confía en la passkey. Aquí es el servidor de identidad, el proyecto <code>CryptoLab.Identity</code>.</p>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabIdentityHost.cs"><code>src/CryptoLab.Identity/CryptoLabIdentityHost.cs:96</code></a>. Línea 96, donde se activan sus opciones:</p>
+<pre><code>PasskeyOptions.Add(builder.Services);</code></pre>
+
+<h3 id="code-concept-rpid">RP ID</h3>
+<p>El dominio al que queda ligada la credencial. En el laboratorio, <code>localhost</code>, sin puerto.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:17</code></a>. Línea 17:</p>
+<pre><code>public const string RelyingPartyId = "localhost";</code></pre>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:63</code></a>. Línea 63, donde se aplica:</p>
+<pre><code>options.ServerDomain = RelyingPartyId;</code></pre>
+
+<h3 id="code-concept-origin">Origin</h3>
+<p>Esquema, host y puerto desde donde se llama. En el laboratorio, <code>https://localhost:7101</code>.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:24</code></a>. Línea 24:</p>
+<pre><code>public const string RelyingPartyOrigin = "https://localhost:7101";</code></pre>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:68</code></a>. Líneas 68 a 70, donde se comprueba:</p>
+<pre><code>options.ValidateOrigin = static context =&gt; ValueTask.FromResult(
+    !context.CrossOrigin
+    &amp;&amp; string.Equals(context.Origin, RelyingPartyOrigin, StringComparison.Ordinal));</code></pre>
+
+<h3 id="code-concept-challenge">Challenge</h3>
+<p>Valor aleatorio de un solo uso que el servidor pide firmar. Lo genera Identity al crear las opciones; nuestro código se asegura de que no se use dos veces.</p>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:89</code></a>. Línea 89, las opciones del inicio de sesión:</p>
+<pre><code>var optionsJson = await signInManager.MakePasskeyRequestOptionsAsync(user);</code></pre>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:276</code></a>. Líneas 276 a 281, el rechazo de un challenge repetido:</p>
+<pre><code>if (!_consumedChallenges.TryReserve(credentialJson))
+{
+    Logger.LogWarning("Inicio con passkey rechazado: el challenge ya se usó.");
+    await RecordSignInAsync(null, SignInResult.Failed, SecurityAudit.MethodPasskey, prefix);
+    return SignInResult.Failed;
+}</code></pre>
+<p>El registro de los ya usados se explica en la <a href="#code-stop-7">parada 7</a>.</p>
+
+<h3 id="code-concept-credential-id">Credential ID</h3>
+<p>El identificador de la passkey. No es secreto.</p>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:51</code></a>. Línea 51, para mostrarlo en la lista de passkeys:</p>
+<pre><code>var credentialId = Base64Url.EncodeToString(passkey.CredentialId);</code></pre>
+<p>En la auditoría solo se guardan sus primeros 8 caracteres: <a href="../../src/CryptoLab.Identity/SecurityAudit.cs"><code>src/CryptoLab.Identity/SecurityAudit.cs:35</code></a>.</p>
+
+<h3 id="code-concept-user-handle">User handle</h3>
+<p>Identificador opaco del usuario. Nunca el correo.</p>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs"><code>src/CryptoLab.Identity/Components/Account/IdentityComponentsEndpointRouteBuilderExtensions.cs:70</code></a>. Líneas 70 a 75:</p>
+<pre><code>var optionsJson = await signInManager.MakePasskeyCreationOptionsAsync(new()
+{
+    Id = userId,
+    Name = userName,
+    DisplayName = userName
+});</code></pre>
+<p>El user handle es <code>Id</code>. <code>Name</code> y <code>DisplayName</code> llevan el nombre de usuario, que sirve para que la persona reconozca la cuenta.</p>
+
+<h3 id="code-concept-keys">Clave pública y privada</h3>
+<p>La pública se guarda en el servidor; la privada no se entrega nunca.</p>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:28</code></a>. Línea 28, el autenticador crea el par:</p>
+<pre><code>return await navigator.credentials.create({ publicKey: options, signal });</code></pre>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:152</code></a>. Línea 152, el servidor guarda la pública:</p>
+<pre><code>var addPasskeyResult = await UserManager.AddOrUpdatePasskeyAsync(user, passkey);</code></pre>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js"><code>src/CryptoLab.Identity/Components/Account/Shared/PasskeySubmit.razor.js:39</code></a>. Línea 39, el autenticador firma con la privada:</p>
+<pre><code>return await navigator.credentials.get({ publicKey: options, mediation, signal });</code></pre>
+<p>No hay ninguna línea que lea la clave privada: el código solo pide al navegador que se use.</p>
+
+<h3 id="code-concept-up-uv">UP y UV</h3>
+<p>Presencia del usuario (un toque) y verificación (biometría o PIN).</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:64</code></a>. Línea 64, donde se exige UV:</p>
+<pre><code>options.UserVerificationRequirement = UserVerificationRequired;</code></pre>
+<p><a href="../../tests/CryptoLab.Tests/Identity/VirtualAuthenticator.cs"><code>tests/CryptoLab.Tests/Identity/VirtualAuthenticator.cs:100</code></a>. Líneas 100 a 109, los dos bits en el autenticador simulado de las pruebas:</p>
+<pre><code>const byte UserPresent = 0x01;
+const byte UserVerified = 0x04;
+const byte AttestedCredentialData = 0x40;
+
+var rpIdHash = SHA256.HashData(Encoding.UTF8.GetBytes(PasskeyOptions.RelyingPartyId));
+byte flags = UserPresent;
+if (userVerified)
+{
+    flags |= UserVerified;
+}</code></pre>
+<p>UP no se configura: lo comprueba Identity.</p>
+
+<h3 id="code-concept-attestation">Atestación</h3>
+<p>Prueba opcional del modelo de autenticador. El laboratorio no la pide.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:37</code></a>. Línea 37:</p>
+<pre><code>public const string AttestationNone = "none";</code></pre>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:65</code></a>. Línea 65, donde se aplica:</p>
+<pre><code>options.AttestationConveyancePreference = AttestationNone;</code></pre>
+<p><code>PerformPasskeyAttestationAsync</code> se llama igual aunque no se pida esa prueba: valida la respuesta del registro.</p>
+
+<h3 id="code-concept-be-bs">Flags BE y BS</h3>
+<p>Si la passkey se puede respaldar y si está respaldada, es decir, sincronizada.</p>
+<p><a href="../../tests/CryptoLab.Tests/Identity/IdentitySessionTests.cs"><code>tests/CryptoLab.Tests/Identity/IdentitySessionTests.cs:549</code></a>. Líneas 549 a 550, en una credencial de prueba:</p>
+<pre><code>isBackupEligible: false,
+isBackedUp: false,</code></pre>
+<p>El código de <code>src/</code> no toma decisiones con estos flags: los lee y los guarda Identity. <code>IsBackedUp</code> se ve en la base, en la <a href="#code-stop-4">parada 4</a>.</p>
+
+<h3 id="code-concept-sign-count">signCount</h3>
+<p>Contador de firmas del autenticador.</p>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:432</code></a>. Línea 432, donde se guarda al reautenticarse:</p>
+<pre><code>var saved = await UserManager.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey);</code></pre>
+<p><a href="../../tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs"><code>tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs:326</code></a>. Línea 326, la prueba:</p>
+<pre><code>Assert.Equal(2u, Assert.Single(await lab.PasskeysAsync("ana@cryptolab.test")).SignCount);</code></pre>
+<p>En el inicio de sesión lo guarda Identity. Por qué no basta contra el replay está en la <a href="#code-stop-7">parada 7</a>.</p>
+
+<!-- Verificaciones-Práctica -->
+<h2 id="code-checks">Verificaciones-Práctica</h2>
+<p>Qué se comprueba cuando llega la respuesta de una passkey y qué ataque evita cada comprobación. Debajo de la tabla, cada verificación se explica con el mismo número.</p>
+<div class="table"><table>
+<thead><tr><th>Verificación</th><th>Qué evita</th><th>Quién la hace</th><th>Dónde verla</th><th>Prueba</th></tr></thead>
+<tbody>
+<tr><td><a href="#code-check-type">1. Tipo</a><br>El tipo es <code>webauthn.create</code> o <code>webauthn.get</code>, según la ceremonia</td><td>Usar la respuesta de una ceremonia en otra</td><td>Identity</td><td><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:142</code></a><br><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:283</code></a></td><td>Sin prueba propia: lo comprueba Identity</td></tr>
+<tr><td><a href="#code-check-challenge">2. Challenge</a><br>El challenge coincide, no expiró y se usa una sola vez</td><td>Replay: reutilizar una respuesta capturada</td><td>Identity lo compara; nosotros garantizamos el uso único</td><td><a href="../../src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs"><code>src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs:55</code></a><br><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:276</code></a><br><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:396</code></a></td><td><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:197</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:228</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:258</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:290</code></a></td></tr>
+<tr><td><a href="#code-check-origin">3. Origin</a><br>El origin es el esperado</td><td>Phishing desde otro origin</td><td>Nuestra regla, que ejecuta Identity</td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:68</code></a></td><td><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:147</code></a></td></tr>
+<tr><td><a href="#code-check-rpid">4. Hash del RP ID</a><br>El hash del RP ID coincide</td><td>Usar credenciales de otro sitio</td><td>Identity, con nuestro dominio</td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:63</code></a></td><td>Sin prueba propia: lo comprueba Identity</td></tr>
+<tr><td><a href="#code-check-flags">5. Flags UP y UV</a><br>Flags UP y UV según la política</td><td>Aceptar sin presencia ni verificación del usuario</td><td>Identity; nosotros exigimos UV</td><td><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:64</code></a></td><td>UV: <a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:38</code></a><br><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:53</code></a><br>UP: sin prueba propia</td></tr>
+<tr><td><a href="#code-check-signature">6. Firma</a><br>La firma es válida con la clave pública guardada</td><td>Respuestas alteradas o falsificadas</td><td>Identity</td><td><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:283</code></a></td><td><a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:173</code></a></td></tr>
+<tr><td><a href="#code-check-owner">7. Dueño de la credencial</a><br>La credencial pertenece al usuario de la sesión</td><td>Usar o borrar la passkey de otro (IDOR)</td><td>Nosotros</td><td><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:423</code></a><br><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/DeletePasskey.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/DeletePasskey.razor:89</code></a><br><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/RenamePasskey.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/RenamePasskey.razor:72</code></a></td><td>Borrado: <a href="../../tests/CryptoLab.Tests/Identity/PasskeyTests.cs"><code>tests/CryptoLab.Tests/Identity/PasskeyTests.cs:379</code></a></td></tr>
+<tr><td><a href="#code-check-counter">8. Contador</a><br>Contador: si no es cero, debe aumentar</td><td>Señal de un autenticador clonado</td><td>Identity lo compara; nosotros lo guardamos al reautenticar</td><td><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:432</code></a></td><td><a href="../../tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs"><code>tests/CryptoLab.Tests/Identity/ReauthenticationTests.cs:326</code></a><br>Solo prueba que se guarda, no que se rechace uno menor</td></tr>
+</tbody></table></div>
+<p>«Sin prueba propia» significa que la comprobación ocurre dentro de la librería (ASP.NET Core Identity) y que el laboratorio no tiene una prueba dedicada a ese caso.</p>
+
+<h3 id="code-check-type">1. Tipo</h3>
+<p>La respuesta dice para qué se creó: <code>webauthn.create</code> al registrar o <code>webauthn.get</code> al entrar. Identity comprueba que sea el que toca. En nuestro código solo se ve la llamada: un método para cada ceremonia.</p>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/Passkeys.razor:142</code></a>. Línea 142, en el registro:</p>
+<pre><code>var attestationResult = await SignInManager.PerformPasskeyAttestationAsync(Input.CredentialJson);</code></pre>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:283</code></a>. Línea 283, en el inicio de sesión:</p>
+<pre><code>var result = await base.PasskeySignInAsync(credentialJson);</code></pre>
+
+<h3 id="code-check-challenge">2. Challenge</h3>
+<p>Son tres comprobaciones. Identity compara el challenge con el que guardó en una cookie. Esa cookie dura 5 minutos, y por eso el challenge vence. El uso único lo añadimos nosotros: si alguien copia la cookie y la respuesta, sin esta anotación podría usarlas otra vez.</p>
+<p><a href="../../src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs"><code>src/CryptoLab.Identity/ConsumedPasskeyChallenges.cs:65</code></a>. Líneas 65 a 74, dentro de <code>TryReserve</code>:</p>
+<pre><code>lock (_gate)
+{
+    if (_cache.TryGetValue(key, out _))
+    {
+        return false;
+    }
+
+    _cache.Set(key, Array.Empty&lt;byte&gt;(), lifetime);
+    return true;
+}</code></pre>
+<p>Si el challenge ya estaba anotado, devuelve <code>false</code> y se rechaza. El <code>lock</code> evita que dos copias enviadas a la vez pasen las dos.</p>
+
+<h3 id="code-check-origin">3. Origin</h3>
+<p>El navegador escribe en la respuesta desde qué página se hizo. Nosotros escribimos la regla que dice cuál se acepta, e Identity la ejecuta en cada registro y en cada inicio.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:68</code></a>. Líneas 68 a 70:</p>
+<pre><code>options.ValidateOrigin = static context =&gt; ValueTask.FromResult(
+    !context.CrossOrigin
+    &amp;&amp; string.Equals(context.Origin, RelyingPartyOrigin, StringComparison.Ordinal));</code></pre>
+
+<h3 id="code-check-rpid">4. Hash del RP ID</h3>
+<p>El autenticador incluye en la respuesta un hash del dominio. Identity calcula el hash del nuestro y los compara. Nosotros solo le decimos cuál es el dominio: <code>localhost</code>.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:63</code></a>. Línea 63:</p>
+<pre><code>options.ServerDomain = RelyingPartyId;</code></pre>
+
+<h3 id="code-check-flags">5. Flags UP y UV</h3>
+<p>La respuesta trae un bit que indica si la persona tocó el dispositivo (UP) y otro que indica si usó huella, rostro o PIN (UV). Identity los lee. Nosotros configuramos que UV sea obligatorio.</p>
+<p><a href="../../src/CryptoLab.Identity/PasskeyOptions.cs"><code>src/CryptoLab.Identity/PasskeyOptions.cs:64</code></a>. Línea 64:</p>
+<pre><code>options.UserVerificationRequirement = UserVerificationRequired;</code></pre>
+
+<h3 id="code-check-signature">6. Firma</h3>
+<p>Identity busca la clave pública guardada y comprueba con ella la firma. Si cambia un solo byte, falla. Ocurre dentro de esta llamada:</p>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:283</code></a>. Línea 283:</p>
+<pre><code>var result = await base.PasskeySignInAsync(credentialJson);</code></pre>
+
+<h3 id="code-check-owner">7. Dueño de la credencial</h3>
+<p>Una firma válida demuestra que la passkey es auténtica, no que sea de quien tiene la sesión. Esa comparación la hacemos nosotros.</p>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:422</code></a>. Líneas 422 a 428, al reautenticarse:</p>
+<pre><code>var assertedId = await UserManager.GetUserIdAsync(assertion.User);
+if (!string.Equals(assertedId, user.Id, StringComparison.Ordinal))
+{
+    // La passkey es de otra cuenta. El fallo cuenta para quien tiene la sesión.
+    Logger.LogWarning("Reautenticación con passkey rechazada: la credencial es de otro usuario.");
+    return await CountFailureAsync(user, lockoutOnFailure: true);
+}</code></pre>
+<p><a href="../../src/CryptoLab.Identity/Components/Account/Pages/Manage/DeletePasskey.razor"><code>src/CryptoLab.Identity/Components/Account/Pages/Manage/DeletePasskey.razor:89</code></a>. Línea 89, al eliminar:</p>
+<pre><code>passkey = await UserManager.GetPasskeyAsync(user, credentialId);</code></pre>
+<p>Al eliminar, la búsqueda incluye el usuario de la sesión: si la passkey es de otra persona, no la encuentra y no borra nada. Al cambiar el nombre se hace igual.</p>
+
+<h3 id="code-check-counter">8. Contador</h3>
+<p>Algunos autenticadores envían un número que sube con cada firma. Identity lo compara con el último guardado: si no subió, puede haber una copia del autenticador. Para que esa comparación sirva hay que guardar el valor nuevo; al reautenticarse lo hacemos nosotros.</p>
+<p><a href="../../src/CryptoLab.Identity/CryptoLabSignInManager.cs"><code>src/CryptoLab.Identity/CryptoLabSignInManager.cs:432</code></a>. Línea 432:</p>
+<pre><code>var saved = await UserManager.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey);</code></pre>
+
+<h2 id="code-faq">Preguntas frecuentes</h2>
+<ul>
+  <li><strong class="topic">¿La huella llega al servidor?</strong> No. El dispositivo la comprueba localmente. El servidor solo recibe la indicación de que se verificó a la persona.</li>
+  <li><strong class="topic">¿Qué pasa si pierdo el dispositivo?</strong> Si la passkey está sincronizada, se recupera desde el gestor. Si no, en CryptoLab se entra con contraseña y TOTP, o con otra passkey registrada. Se permiten hasta 10 por usuario.</li>
+  <li><strong class="topic">¿Por qué la passkey no pide TOTP?</strong> Porque ya combina dos factores: el dispositivo o gestor que tiene la clave, y la huella, el rostro o el PIN.</li>
+  <li><strong class="topic">¿La passkey hace segura toda la aplicación?</strong> No. Protege el inicio de sesión. Si alguien roba la cookie después, ya tiene la sesión; por eso las operaciones sensibles piden reautenticarse.</li>
+</ul>
+</section>
+
 <!-- ============================== Glosario ============================== -->
 <section id="glossary">
 <h1>Glosario</h1>
