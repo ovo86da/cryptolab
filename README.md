@@ -5,6 +5,7 @@ Laboratorio del curso de desarrollo seguro: un banco ficticio, con datos fictici
 La clase corre con el SDK de .NET 10 instalado en la máquina (macOS, Linux o Windows). No hay contenedor de desarrollo en esta entrega: queda como mejora futura. No hay CI: las pruebas se corren en local y el repositorio solo guarda el código. Ningún componente envía correo; no hay buzón.
 
 - **Sitio para los estudiantes:** [docs/site/index.html](docs/site/index.html). Se abre con doble clic, sin servidor y sin internet.
+- **Guía de prueba manual:** [docs/manual-testing-guide.md](docs/manual-testing-guide.md). Para usar el banco por primera vez y probar a mano sus controles, paso a paso.
 - **Guía de preparación:** [docs/preparation-guide.md](docs/preparation-guide.md)
 - **Plan maestro:** [CRYPTOLAB-MASTER-PLAN.md](CRYPTOLAB-MASTER-PLAN.md)
 - **Decisiones:** [docs/decision-log.md](docs/decision-log.md) y [docs/adr/](docs/adr/)
@@ -109,7 +110,9 @@ Escuchan en loopback: otra máquina de la red del aula no llega. No hay puerto d
 
 `keys init` crea `master.key`, `pepper.key` y `web-client.secret` en `~/.cryptolab/keys` (en Windows, `%USERPROFILE%\.cryptolab\keys`). Una vez por máquina. Si ya existe alguno de los tres, no crea ninguno ni cambia nada: perder una clave deja ilegibles las semillas TOTP y los hashes. En macOS y Linux los archivos quedan en modo `600` y la carpeta en `700`. En Windows no se aplica ese modo: el archivo hereda la ACL de la carpeta del usuario (limitación de RS-35).
 
-Otra carpeta: `--keys-path <carpeta>` o la variable `CryptoLab__KeysPath`. Las claves en un archivo son solo para mostrar el patrón; en producción irían en un KMS o un HSM.
+**Usar otra carpeta (opcional).** Para guardar las claves en un sitio distinto de `~/.cryptolab/keys`, agrega `--keys-path <carpeta>` a `keys init` y también a `up`, o define la variable `CryptoLab__KeysPath` antes de ejecutarlos. Elige una carpeta fuera del repositorio.
+
+Guardar las claves en archivos es solo para mostrar el patrón. En producción, `master.key` y `pepper.key` irían en un KMS o un HSM, y `web-client.secret` en un gestor de secretos.
 
 ### Volver al estado inicial
 
